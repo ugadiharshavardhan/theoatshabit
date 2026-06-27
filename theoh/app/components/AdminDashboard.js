@@ -1,0 +1,3053 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { 
+  IndianRupee, Inbox, Users, Plus, Check, ChevronRight, Trash2, 
+  Settings, Award, Sparkles, LogOut, Lock, Search, Filter, 
+  MapPin, Phone, User, Tag, ShoppingBag, Eye, Calendar, RefreshCw,
+  Menu, X
+} from "lucide-react";
+
+const formatPrice = (val) => {
+  if (val === undefined || val === null) return "0.00";
+  const num = parseFloat(val);
+  return isNaN(num) ? "0.00" : num.toFixed(2);
+};
+
+export default function AdminDashboard({ 
+  menuItems = [], 
+  activeOrders = [], 
+  stats = null,
+  logs = [],
+  categories = [],
+  products = [],
+  addons = [],
+  offers = [],
+  coupons = [],
+  customers = [],
+  payments = [],
+  settings = {},
+  updates = [],
+  events = [],
+  onUpdateOrderStatus,
+  onRefreshData
+}) {
+  // Password Authentication State
+  const [password, setPassword] = useState("");
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [authError, setAuthError] = useState("");
+
+  // Tab Navigation State
+  const [activeTab, setActiveTab] = useState("dashboard"); // dashboard, orders, products, categories, addons, offers, coupons, coins, customers, payments, analytics, settings, updates, events
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+
+  // Search and Filter States
+  const [orderFilter, setOrderFilter] = useState("All"); // All, Pending, Preparing, Delivering, Completed, Cancelled
+  const [orderSearch, setOrderSearch] = useState("");
+  const [productSearch, setProductSearch] = useState("");
+  const [customerSearch, setCustomerSearch] = useState("");
+  const [categorySearch, setCategorySearch] = useState("");
+  const [addonSearch, setAddonSearch] = useState("");
+  const [offerSearch, setOfferSearch] = useState("");
+  const [couponSearch, setCouponSearch] = useState("");
+  const [coinSearch, setCoinSearch] = useState("");
+  const [paymentSearch, setPaymentSearch] = useState("");
+  const [updateSearch, setUpdateSearch] = useState("");
+  const [eventSearch, setEventSearch] = useState("");
+  const [paymentDateFilter, setPaymentDateFilter] = useState("");
+  const [customerDateFilter, setCustomerDateFilter] = useState("");
+
+  // Modal / Detail views state
+  const [selectedOrder, setSelectedOrder] = useState(null);
+  const [selectedCustomer, setSelectedCustomer] = useState(null);
+  const [editingCustomerFields, setEditingCustomerFields] = useState(null); // null or { phone, name, address }
+
+  // Form states for CRUD
+  const [productForm, setProductForm] = useState(null); // null or { mode: 'create'|'edit', id?: number, name, price, category_id, calories, rating, description, image, in_stock }
+  const [categoryForm, setCategoryForm] = useState(null); // null or { mode: 'create'|'edit', id?: number, name }
+  const [addonForm, setAddonForm] = useState(null); // null or { mode: 'create'|'edit', id?: number, product_id, name, price }
+  const [offerForm, setOfferForm] = useState(null); // null or { mode: 'create'|'edit', id?: number, title, badge, description, promo_code }
+  const [couponForm, setCouponForm] = useState(null); // null or { mode: 'create'|'edit', code?: string, discount_percent, is_active, phone_restriction }
+  const [coinAdjustForm, setCoinAdjustForm] = useState(null); // null or { phone, actionType: 'add'|'remove'|'reset', amount: 100 }
+  const [updateForm, setUpdateForm] = useState(null); // null or { mode: 'create'|'edit', id?: number, title, subtitle, content, tag, image_url }
+  const [eventForm, setEventForm] = useState(null); // null or { mode: 'create'|'edit', id?: number, title, location, event_date, description, requires_registration, image_url }
+  const [selectedEventRegs, setSelectedEventRegs] = useState(null); // null or { eventTitle, list: [] }
+
+  // Local copy of products for optimistic stock toggle (instant UI update)
+  const [localProducts, setLocalProducts] = useState(products);
+  useEffect(() => { setLocalProducts(products); }, [products]);
+  const [selectedSellingDate, setSelectedSellingDate] = useState(() => {
+    const today = new Date();
+    const offset = today.getTimezoneOffset();
+    const localToday = new Date(today.getTime() - (offset * 60 * 1000));
+    return localToday.toISOString().split("T")[0];
+  });
+  const [settingsState, setSettingsState] = useState({
+    restaurant_name: "The OH Reserve",
+    restaurant_phone: "+1 (800) 902-1402",
+    restaurant_email: "concierge@theohreserve.com",
+    restaurant_address: "Shibuya / NY",
+    delivery_charge: "15.00",
+    packing_charge: "10.00",
+    gst_percent: "8.0",
+    minimum_order: "50.00",
+    coins_earned_ratio: "1.0",
+    order_reward_count_trigger: "6",
+    reward_coupon_discount: "15.0",
+    open_time: "12:00",
+    close_time: "23:00"
+  });
+
+  // Load Auth Status from Session Storage
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const savedAuth = sessionStorage.getItem("theoh_admin_authenticated");
+      if (savedAuth === "true") {
+        setIsAuthenticated(true);
+      }
+    }
+  }, []);
+
+  // Sync settings when loaded
+  useEffect(() => {
+    if (settings && Object.keys(settings).length > 0) {
+      setSettingsState(prev => ({
+        ...prev,
+        ...settings
+      }));
+    }
+  }, [settings]);
+
+  const handleLogin = (e) => {
+    e.preventDefault();
+    if (password === "theohadmin") {
+      setIsAuthenticated(true);
+      setAuthError("");
+      sessionStorage.setItem("theoh_admin_authenticated", "true");
+    } else {
+      setAuthError("Invalid access credentials.");
+    }
+  };
+
+  const handleLogout = () => {
+    setIsAuthenticated(false);
+    sessionStorage.removeItem("theoh_admin_authenticated");
+  };
+
+  // Generic DB mutation post handler
+  const executeAction = async (payload) => {
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data.success) {
+        if (onRefreshData) onRefreshData();
+        return { success: true, data: data.data };
+      } else {
+        alert("Operation Error: " + data.error);
+        return { success: false, error: data.error };
+      }
+    } catch (err) {
+      console.error(err);
+      alert("Network communication error.");
+      return { success: false, error: err.message };
+    }
+  };
+
+  // Status transitions
+  const getNextStatusConfig = (currentStatus) => {
+    switch (currentStatus) {
+      case "Pending":
+        return { label: "Accept Order", status: "Accepted", statusClass: "accepted" };
+      case "Accepted":
+        return { label: "Initiate Preparing", status: "Culinary Preparation", statusClass: "preparing" };
+      case "Culinary Preparation":
+      case "Preparing":
+        return { label: "Set Ready & Plated", status: "Ready for Pickup", statusClass: "ready" };
+      case "Ready for Pickup":
+      case "Ready":
+        return { label: "Deploy Courier", status: "Plated / Out for Delivery", statusClass: "delivering" };
+      case "Plated / Out for Delivery":
+      case "delivering":
+        return { label: "Complete Delivery", status: "Delivered & Plated", statusClass: "delivered" };
+      default:
+        return null;
+    }
+  };
+
+  const triggerStatusUpdate = async (orderId, nextStatus, nextClass) => {
+    const res = await executeAction({
+      action: "update-order-status",
+      orderId,
+      status: nextStatus,
+      statusClass: nextClass
+    });
+    if (res.success && selectedOrder && selectedOrder.id === orderId) {
+      setSelectedOrder(prev => ({ ...prev, status: nextStatus, statusClass: nextClass }));
+    }
+  };
+
+  // Product CRUD
+  const handleProductSubmit = async (e) => {
+    e.preventDefault();
+    const action = productForm.mode === "create" ? "product-create" : "product-update";
+    const payload = {
+      action,
+      product: {
+        category_id: parseInt(productForm.category_id, 10),
+        name: productForm.name,
+        price: parseFloat(productForm.price),
+        calories: parseInt(productForm.calories || 350, 10),
+        rating: parseFloat(productForm.rating || 4.8),
+        description: productForm.description,
+        image: productForm.image,
+        in_stock: productForm.in_stock
+      }
+    };
+    if (productForm.mode === "edit") {
+      payload.id = productForm.id;
+    }
+    const res = await executeAction(payload);
+    if (res.success) {
+      setProductForm(null);
+    }
+  };
+
+  const handleProductDelete = async (id) => {
+    if (confirm("Are you sure you want to delete this product?")) {
+      await executeAction({ action: "product-delete", id });
+    }
+  };
+
+  // Optimistic stock toggle — update UI instantly, sync API in background
+  const handleStockToggle = async (prod) => {
+    const newStockState = !prod.in_stock;
+    // 1. Flip immediately in local state (zero-latency)
+    setLocalProducts(prev =>
+      prev.map(p => p.id === prod.id ? { ...p, in_stock: newStockState } : p)
+    );
+    // 2. Persist to DB in background
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "product-update",
+          id: prod.id,
+          product: {
+            category_id: prod.category_id,
+            name: prod.name,
+            price: prod.price,
+            calories: prod.calories,
+            rating: prod.rating,
+            description: prod.description,
+            image: prod.image,
+            in_stock: newStockState
+          }
+        })
+      });
+      const data = await res.json();
+      if (!data.success) {
+        // Revert on failure
+        setLocalProducts(prev =>
+          prev.map(p => p.id === prod.id ? { ...p, in_stock: prod.in_stock } : p)
+        );
+        alert("Stock update failed: " + data.error);
+      }
+    } catch (err) {
+      // Revert on network error
+      setLocalProducts(prev =>
+        prev.map(p => p.id === prod.id ? { ...p, in_stock: prod.in_stock } : p)
+      );
+      console.error("Stock toggle error:", err);
+    }
+  };
+
+  // Category CRUD
+  const handleCategorySubmit = async (e) => {
+    e.preventDefault();
+    const action = categoryForm.mode === "create" ? "category-create" : "category-update";
+    const payload = {
+      action,
+      category: { name: categoryForm.name }
+    };
+    if (categoryForm.mode === "edit") {
+      payload.id = categoryForm.id;
+    }
+    const res = await executeAction(payload);
+    if (res.success) {
+      setCategoryForm(null);
+    }
+  };
+
+  const handleCategoryDelete = async (id) => {
+    if (confirm("Are you sure you want to delete this category? All its products will be orphaned.")) {
+      await executeAction({ action: "category-delete", id });
+    }
+  };
+
+  // Addon CRUD
+  const handleAddonSubmit = async (e) => {
+    e.preventDefault();
+    const action = addonForm.mode === "create" ? "addon-create" : "addon-update";
+    const payload = {
+      action,
+      addon: {
+        name: addonForm.name,
+        price: parseFloat(addonForm.price)
+      }
+    };
+    if (addonForm.mode === "create") {
+      if (addonForm.category_id === "all") {
+        payload.addon.category_id = "all";
+      } else {
+        payload.addon.category_id = parseInt(addonForm.category_id, 10);
+      }
+    } else {
+      if (addonForm.ids && addonForm.ids.length > 0) {
+        payload.ids = addonForm.ids;
+      } else {
+        payload.id = addonForm.id;
+      }
+      payload.addon.category_id = addonForm.category_id === "all" ? "all" : parseInt(addonForm.category_id, 10);
+    }
+    const res = await executeAction(payload);
+    if (res.success) {
+      setAddonForm(null);
+    }
+  };
+
+  const handleAddonDelete = async (idOrIds) => {
+    if (confirm("Are you sure you want to delete this addon?")) {
+      if (Array.isArray(idOrIds)) {
+        await executeAction({ action: "addon-delete", ids: idOrIds });
+      } else {
+        await executeAction({ action: "addon-delete", id: idOrIds });
+      }
+    }
+  };
+
+  // Offer CRUD
+  const handleOfferSubmit = async (e) => {
+    e.preventDefault();
+    const action = offerForm.mode === "create" ? "offer-create" : "offer-update";
+    const payload = {
+      action,
+      offer: {
+        title: offerForm.title,
+        badge: offerForm.badge,
+        description: offerForm.description,
+        promo_code: offerForm.promo_code
+      }
+    };
+    if (offerForm.mode === "edit") {
+      payload.id = offerForm.id;
+    }
+    const res = await executeAction(payload);
+    if (res.success) {
+      setOfferForm(null);
+    }
+  };
+
+  const handleOfferDelete = async (id) => {
+    if (confirm("Are you sure you want to delete this offer?")) {
+      await executeAction({ action: "offer-delete", id });
+    }
+  };
+
+  // Coupon CRUD
+  const handleCouponSubmit = async (e) => {
+    e.preventDefault();
+    const action = couponForm.mode === "create" ? "coupon-create" : "coupon-update";
+    const payload = {
+      action,
+      code: couponForm.code,
+      coupon: {
+        discount_percent: parseFloat(couponForm.discount_percent),
+        is_active: couponForm.is_active,
+        phone_restriction: couponForm.phone_restriction || null
+      }
+    };
+    const res = await executeAction(payload);
+    if (res.success) {
+      setCouponForm(null);
+    }
+  };
+
+  const handleCouponDelete = async (code) => {
+    if (confirm(`Are you sure you want to delete coupon ${code}?`)) {
+      await executeAction({ action: "coupon-delete", code });
+    }
+  };
+
+  // Coin Adjustment
+  const handleCoinAdjustSubmit = async (e) => {
+    e.preventDefault();
+    const res = await executeAction({
+      action: "coin-adjust",
+      phone: coinAdjustForm.phone,
+      actionType: coinAdjustForm.actionType,
+      amount: parseInt(coinAdjustForm.amount, 10)
+    });
+    if (res.success) {
+      setCoinAdjustForm(null);
+    }
+  };
+
+  // Global Settings save
+  const handleSettingsSubmit = async (e) => {
+    e.preventDefault();
+    const res = await executeAction({
+      action: "settings-update",
+      settings: settingsState
+    });
+    if (res.success) {
+      alert("System Settings saved successfully!");
+    }
+  };
+
+  // Business Updates CRUD
+  const handleUpdateSubmit = async (e) => {
+    e.preventDefault();
+    const action = updateForm.mode === "create" ? "update-create" : "update-update";
+    const payload = {
+      action,
+      id: updateForm.id || null,
+      update: {
+        title: updateForm.title,
+        subtitle: updateForm.subtitle || "",
+        content: updateForm.content,
+        tag: updateForm.tag || "New Store",
+        image_url: updateForm.image_url || "/masala_oats.png"
+      }
+    };
+    const res = await executeAction(payload);
+    if (res.success) {
+      setUpdateForm(null);
+    }
+  };
+
+  const handleUpdateDelete = async (id) => {
+    if (confirm("Are you sure you want to delete this business update?")) {
+      await executeAction({ action: "update-delete", id });
+    }
+  };
+
+  // Stall Events CRUD
+  const handleEventSubmit = async (e) => {
+    e.preventDefault();
+    const action = eventForm.mode === "create" ? "event-create" : "event-update";
+    const payload = {
+      action,
+      id: eventForm.id || null,
+      event: {
+        title: eventForm.title,
+        location: eventForm.location,
+        event_date: eventForm.event_date,
+        description: eventForm.description,
+        requires_registration: !!eventForm.requires_registration,
+        image_url: eventForm.image_url || "/south_indian_upma.png"
+      }
+    };
+    const res = await executeAction(payload);
+    if (res.success) {
+      setEventForm(null);
+    }
+  };
+
+  const handleEventDelete = async (id) => {
+    if (confirm("Are you sure you want to delete this event?")) {
+      await executeAction({ action: "event-delete", id });
+    }
+  };
+
+  const handleViewRegistrations = async (eventId, eventTitle) => {
+    const res = await executeAction({ action: "event-registrations-get", eventId });
+    if (res.success && res.data) {
+      setSelectedEventRegs({
+        eventTitle,
+        list: res.data
+      });
+    }
+  };
+
+  // Authentication Login Screen
+  if (!isAuthenticated) {
+    return (
+      <div className="admin-login-overlay">
+        <div className="login-card glass-dark-effect">
+          <div className="login-header-icon">
+            <Lock className="icon-gold" size={32} />
+          </div>
+          <h3>Chef's Vault Login</h3>
+          <p>Please enter the security password to unlock the private console.</p>
+          <form onSubmit={handleLogin}>
+            <div className="input-group">
+              <label>Console Key</label>
+              <input 
+                type="password" 
+                placeholder="Enter password..."
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+            </div>
+            {authError && <p className="auth-error-msg">{authError}</p>}
+            <button type="submit" className="btn-primary" style={{ width: "100%", justifyContent: "center" }}>
+              Unlock Console <Sparkles size={16} />
+            </button>
+          </form>
+          <div className="auth-hint">
+            <span>Hint: password is <strong>theohadmin</strong></span>
+          </div>
+        </div>
+
+        <style jsx>{`
+          .admin-login-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: #0A0B09;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+          }
+          .login-card {
+            width: 100%;
+            max-width: 400px;
+            padding: 40px;
+            border-radius: 12px;
+            border: 1px solid rgba(46, 125, 50, 0.3);
+            text-align: center;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+          }
+          .login-header-icon {
+            display: inline-block;
+            padding: 15px;
+            background: rgba(46, 125, 50, 0.15);
+            border-radius: 50%;
+            margin-bottom: 20px;
+          }
+          .login-card h3 {
+            font-family: "Playfair Display", serif;
+            color: #fff;
+            font-size: 24px;
+            margin-bottom: 10px;
+          }
+          .login-card p {
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 13px;
+            margin-bottom: 30px;
+            line-height: 1.5;
+          }
+          .auth-error-msg {
+            color: #C62828;
+            font-size: 12px;
+            margin: 5px 0 15px 0;
+            text-align: left;
+          }
+          .auth-hint {
+            margin-top: 25px;
+            color: rgba(255,255,255,0.4);
+            font-size: 11px;
+          }
+        `}</style>
+      </div>
+    );
+  }
+
+  const getTopSellingCreations = () => {
+    const itemsMap = {};
+    activeOrders.forEach(order => {
+      if (!order.createdAt) return;
+      const orderDate = new Date(order.createdAt);
+      const offset = orderDate.getTimezoneOffset();
+      const localOrderDate = new Date(orderDate.getTime() - (offset * 60 * 1000));
+      const orderDateStr = localOrderDate.toISOString().split("T")[0];
+
+      if (orderDateStr === selectedSellingDate) {
+        if (order.itemsList && Array.isArray(order.itemsList)) {
+          order.itemsList.forEach(item => {
+            if (!itemsMap[item.name]) {
+              itemsMap[item.name] = {
+                name: item.name,
+                orders: 0,
+                revenue: 0
+              };
+            }
+            itemsMap[item.name].orders += item.quantity || 0;
+            itemsMap[item.name].revenue += (item.quantity || 0) * parseFloat(item.price || 0);
+          });
+        }
+      }
+    });
+
+    return Object.values(itemsMap)
+      .sort((a, b) => b.orders - a.orders)
+      .map((item, index) => ({
+        rank: index + 1,
+        name: item.name,
+        orders: item.orders,
+        rev: `₹${item.revenue.toFixed(2)}`
+      }));
+  };
+
+  const topSellingCreations = getTopSellingCreations();
+
+  const renderEmptyState = (message = "No records found") => (
+    <div className="glass-effect" style={{
+      padding: "40px 20px",
+      textAlign: "center",
+      borderRadius: "8px",
+      border: "1px solid rgba(46, 125, 50, 0.2)",
+      display: "flex",
+      flexDirection: "column",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: "12px",
+      marginTop: "20px"
+    }}>
+      <Inbox className="text-muted" size={40} style={{ opacity: 0.5, color: "#2E7D32" }} />
+      <h5 style={{ margin: 0, fontSize: "16px", color: "rgba(255, 255, 255, 0.8)", fontFamily: "Playfair Display, serif" }}>{message}</h5>
+      <p style={{ margin: 0, fontSize: "12px", color: "rgba(255, 255, 255, 0.4)", maxWidth: "300px", lineHeight: "1.5" }}>
+        Adjust your search filters or check again later.
+      </p>
+    </div>
+  );
+
+  // Filters for Orders
+  const getFilteredOrders = () => {
+    let list = activeOrders;
+    // Status filters
+    if (orderFilter !== "All") {
+      list = list.filter(o => {
+        if (orderFilter === "Pending") return o.status === "Pending";
+        if (orderFilter === "Preparing") return o.status === "Culinary Preparation" || o.status === "Preparing";
+        if (orderFilter === "Delivering") return o.status === "Plated / Out for Delivery" || o.status === "delivering";
+        if (orderFilter === "Completed") return o.status === "Delivered & Plated" || o.status === "Delivered";
+        if (orderFilter === "Cancelled") return o.status === "Cancelled";
+        return true;
+      });
+    }
+    // Search filter
+    if (orderSearch.trim()) {
+      const q = orderSearch.toLowerCase();
+      list = list.filter(o => 
+        o.id.toLowerCase().includes(q) || 
+        o.customerName.toLowerCase().includes(q) ||
+        o.customerPhone.includes(q)
+      );
+    }
+    return list;
+  };
+
+  const filteredOrdersList = getFilteredOrders();
+
+  // Filters for Products (uses localProducts for instant optimistic stock updates)
+  const filteredProductsList = localProducts.filter(p =>
+    p.name.toLowerCase().includes(productSearch.toLowerCase()) ||
+    p.categoryName.toLowerCase().includes(productSearch.toLowerCase())
+  );
+
+  // Filters for Customers
+  const getFilteredCustomers = () => {
+    let list = customers;
+    if (customerSearch.trim()) {
+      const q = customerSearch.toLowerCase();
+      list = list.filter(c =>
+        c.name.toLowerCase().includes(q) ||
+        c.phone.includes(q)
+      );
+    }
+    if (customerDateFilter) {
+      list = list.filter(c => {
+        if (!c.lastOrderDate) return false;
+        const lastOrderDate = new Date(c.lastOrderDate);
+        const offset = lastOrderDate.getTimezoneOffset();
+        const localLastOrderDate = new Date(lastOrderDate.getTime() - (offset * 60 * 1000));
+        const lastOrderDateStr = localLastOrderDate.toISOString().split("T")[0];
+        return lastOrderDateStr === customerDateFilter;
+      });
+    }
+    return list;
+  };
+  const filteredCustomersList = getFilteredCustomers();
+
+  // Filters for Payments
+  const getFilteredPayments = () => {
+    let list = payments;
+    if (paymentSearch.trim()) {
+      const q = paymentSearch.toLowerCase();
+      list = list.filter(p =>
+        (p.customerName && p.customerName.toLowerCase().includes(q)) ||
+        (p.customerPhone && p.customerPhone.includes(q)) ||
+        p.orderId.toLowerCase().includes(q) ||
+        p.paymentId.toLowerCase().includes(q)
+      );
+    }
+    if (paymentDateFilter) {
+      list = list.filter(p => {
+        if (!p.date) return false;
+        const payDate = new Date(p.date);
+        const offset = payDate.getTimezoneOffset();
+        const localPayDate = new Date(payDate.getTime() - (offset * 60 * 1000));
+        const payDateStr = localPayDate.toISOString().split("T")[0];
+        return payDateStr === paymentDateFilter;
+      });
+    }
+    return list;
+  };
+  const filteredPaymentsList = getFilteredPayments();
+
+  // Filters for Categories
+  const getFilteredCategories = () => {
+    let list = categories;
+    if (categorySearch.trim()) {
+      const q = categorySearch.toLowerCase();
+      list = list.filter(c => c.name.toLowerCase().includes(q));
+    }
+    return list;
+  };
+  const filteredCategoriesList = getFilteredCategories();
+
+  // Filters for Addons
+  const getFilteredAddons = () => {
+    let list = addons;
+    if (addonSearch.trim()) {
+      const q = addonSearch.toLowerCase();
+      list = list.filter(a => a.name.toLowerCase().includes(q));
+    }
+    return list;
+  };
+  const filteredAddonsList = getFilteredAddons();
+
+  // Filters for Offers
+  const getFilteredOffers = () => {
+    let list = offers;
+    if (offerSearch.trim()) {
+      const q = offerSearch.toLowerCase();
+      list = list.filter(o => 
+        o.title.toLowerCase().includes(q) || 
+        (o.promo_code && o.promo_code.toLowerCase().includes(q))
+      );
+    }
+    return list;
+  };
+  const filteredOffersList = getFilteredOffers();
+
+  // Filters for Coupons
+  const getFilteredCoupons = () => {
+    let list = coupons;
+    if (couponSearch.trim()) {
+      const q = couponSearch.toLowerCase();
+      list = list.filter(c => 
+        c.code.toLowerCase().includes(q) || 
+        (c.phone_restriction && c.phone_restriction.includes(q))
+      );
+    }
+    return list;
+  };
+  const filteredCouponsList = getFilteredCoupons();
+
+  // Filters for Coins
+  const getFilteredCoinsList = () => {
+    let list = customers;
+    if (coinSearch.trim()) {
+      const q = coinSearch.toLowerCase();
+      list = list.filter(c => 
+        c.name.toLowerCase().includes(q) || 
+        c.phone.includes(q)
+      );
+    }
+    return list;
+  };
+  const filteredCoinsList = getFilteredCoinsList();
+
+  // Filters for Business Updates
+  const getFilteredUpdates = () => {
+    let list = updates || [];
+    if (updateSearch.trim()) {
+      const q = updateSearch.toLowerCase();
+      list = list.filter(u => 
+        u.title.toLowerCase().includes(q) || 
+        (u.subtitle && u.subtitle.toLowerCase().includes(q)) || 
+        u.content.toLowerCase().includes(q) ||
+        u.tag.toLowerCase().includes(q)
+      );
+    }
+    return list;
+  };
+  const filteredUpdatesList = getFilteredUpdates();
+
+  // Filters for Stall Events
+  const getFilteredEvents = () => {
+    let list = events || [];
+    if (eventSearch.trim()) {
+      const q = eventSearch.toLowerCase();
+      list = list.filter(e => 
+        e.title.toLowerCase().includes(q) || 
+        e.location.toLowerCase().includes(q) || 
+        e.description.toLowerCase().includes(q)
+      );
+    }
+    return list;
+  };
+  const filteredEventsList = getFilteredEvents();
+
+  return (
+    <div className="admin-console-layout">
+      {/* Sidebar Navigation */}
+      <aside className={`console-sidebar glass-dark-effect ${isSidebarOpen ? "open" : ""}`}>
+        <div className="sidebar-brand" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div>
+            <span className="brand-logo-txt">THE OH !</span>
+            <span className="brand-subtitle-txt">!!ఓట్స్ హాబిట్!!</span>
+          </div>
+          <button className="sidebar-close-btn-mobile" onClick={() => setIsSidebarOpen(false)} aria-label="Close Sidebar" style={{ background: "transparent", border: "none", color: "#fff", cursor: "pointer", display: "none" }}>
+            <X size={20} />
+          </button>
+        </div>
+        <nav className="sidebar-nav-links">
+          {[
+            { id: "dashboard", label: "Dashboard", icon: <Inbox size={16} /> },
+            { id: "orders", label: `Orders (${activeOrders.length})`, icon: <ShoppingBag size={16} /> },
+            { id: "products", label: "Items", icon: <Tag size={16} /> },
+            { id: "categories", label: "Categories", icon: <Filter size={16} /> },
+            { id: "addons", label: "Add-ons", icon: <Plus size={16} /> },
+            { id: "offers", label: "Offers", icon: <Sparkles size={16} /> },
+            { id: "coupons", label: "Coupons", icon: <Tag size={16} /> },
+            { id: "coins", label: "Coins Rewards", icon: <Award size={16} /> },
+            { id: "customers", label: "Customers", icon: <Users size={16} /> },
+            { id: "payments", label: "Payments", icon: <IndianRupee size={16} /> },
+            { id: "updates", label: "Business Updates", icon: <Calendar size={16} /> },
+            { id: "events", label: "Stall Events", icon: <Calendar size={16} /> },
+            { id: "analytics", label: "Analytics Charts", icon: <IndianRupee size={16} /> },
+            { id: "settings", label: "Console Settings", icon: <Settings size={16} /> }
+          ].map(tab => (
+            <button
+              key={tab.id}
+              onClick={() => {
+                setActiveTab(tab.id);
+                setIsSidebarOpen(false);
+              }}
+              className={`sidebar-tab-btn ${activeTab === tab.id ? "active" : ""}`}
+            >
+              {tab.icon}
+              <span>{tab.label}</span>
+            </button>
+          ))}
+        </nav>
+
+        <div className="sidebar-footer">
+          <button className="logout-btn" onClick={() => { handleLogout(); setIsSidebarOpen(false); }}>
+            <LogOut size={16} /> Logout Console
+          </button>
+        </div>
+      </aside>
+
+      {/* Sidebar mobile backdrop overlay */}
+      {isSidebarOpen && (
+        <div className="sidebar-backdrop-mobile" onClick={() => setIsSidebarOpen(false)}></div>
+      )}
+
+      {/* Main Console Content */}
+      <main className="console-main-content">
+        <header className="console-header-bar">
+          <div className="header-meta" style={{ display: "flex", alignItems: "center", gap: "15px" }}>
+            <button className="sidebar-toggle-trigger" onClick={() => setIsSidebarOpen(!isSidebarOpen)} aria-label="Toggle Sidebar">
+              <Menu size={20} />
+            </button>
+            <div>
+              <span className="header-subtitle-tag">ADMIN ACCESS GRANTED</span>
+              <h1 className="header-title">Chef's Control Center</h1>
+            </div>
+          </div>
+          <div className="header-actions">
+            <button className="refresh-sync-btn" onClick={() => onRefreshData && onRefreshData()} title="Refresh database indices">
+              <RefreshCw size={16} /> Sync Live Data
+            </button>
+          </div>
+        </header>
+
+        {/* ========================================================
+            TAB 1: DASHBOARD OVERVIEW (HOME)
+            ======================================================== */}
+        {activeTab === "dashboard" && (
+          <div className="console-tab-pane">
+            <div className="analytics-overview-row">
+              <div className="metric-panel glass-effect">
+                <span className="label">Today's Revenue</span>
+                <span className="value">₹{formatPrice(stats?.todayRevenue)}</span>
+              </div>
+              <div className="metric-panel glass-effect">
+                <span className="label">Today's Orders</span>
+                <span className="value">{stats ? stats.todayOrdersCount : 0}</span>
+              </div>
+              <div className="metric-panel glass-effect">
+                <span className="label">Pending Preparations</span>
+                <span className="value font-gold">{stats ? stats.pendingOrdersCount : 0}</span>
+              </div>
+              <div className="metric-panel glass-effect">
+                <span className="label">Delivered & Plated</span>
+                <span className="value font-green">{stats ? stats.deliveredOrdersCount : 0}</span>
+              </div>
+              <div className="metric-panel glass-effect">
+                <span className="label">Cancelled Reserves</span>
+                <span className="value font-red">{stats ? stats.cancelledOrdersCount : 0}</span>
+              </div>
+              <div className="metric-panel glass-effect">
+                <span className="label">Lounge Guests (Today)</span>
+                <span className="value">{stats ? stats.todayCustomersCount : 0}</span>
+              </div>
+              <div className="metric-panel glass-effect">
+                <span className="label">Rewards Coins Issued</span>
+                <span className="value">{stats ? stats.todayCoinsIssued : 0}</span>
+              </div>
+            </div>
+
+            <div className="dashboard-charts-grid" style={{ display: "grid", gridTemplateColumns: "1fr", gap: "25px" }}>
+              {/* Order status proportion */}
+              <div className="chart-card glass-effect">
+                <h4>Order Queue Allocation</h4>
+                <div className="allocation-list" style={{ marginTop: "15px" }}>
+                  {[
+                    { label: "Pending Verification", count: stats?.pendingOrdersCount || 0, color: "#2E7D32" },
+                    { label: "Culinary Preparation", count: stats?.preparingOrdersCount || 0, color: "#165C3A" },
+                    { label: "Out for Delivery", count: activeOrders.filter(o=>o.statusClass==='delivering').length, color: "#ffffff" },
+                    { label: "Delivered & Plated", count: stats?.deliveredOrdersCount || 0, color: "#2E7D32" },
+                    { label: "Cancelled", count: stats?.cancelledOrdersCount || 0, color: "rgba(255,255,255,0.4)" }
+                  ].map((stat, i) => (
+                    <div key={i} className="alloc-row" style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                        <span style={{ display: "inline-block", width: "10px", height: "10px", borderRadius: "50%", background: stat.color }}></span>
+                        <span style={{ fontSize: "13px", color: "rgba(255,255,255,0.7)" }}>{stat.label}</span>
+                      </div>
+                      <span style={{ fontSize: "13px", fontWeight: "600" }}>{stat.count} orders</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Popular items and recent list */}
+            <div className="dashboard-grid-two-cols" style={{ marginTop: "30px", display: "grid", gridTemplateColumns: "1.2fr 0.8fr", gap: "25px" }}>
+              <div className="recent-orders-mini-card glass-effect" style={{ padding: "20px", borderRadius: "8px" }}>
+                <h4 style={{ marginBottom: "15px" }}>Recent Orders Stream</h4>
+                <div className="table-responsive">
+                  <table className="console-custom-table">
+                    <thead>
+                      <tr>
+                        <th>Order ID</th>
+                        <th>Guest</th>
+                        <th>Total</th>
+                        <th>Status</th>
+                        <th>Time</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {activeOrders.slice(0, 5).map(o => (
+                        <tr key={o.id}>
+                          <td><span className="font-gold">{o.id}</span></td>
+                          <td>{o.customerName}</td>
+                          <td>₹{formatPrice(o?.grandTotal)}</td>
+                          <td><span className={`status-pill ${o.statusClass}`}>{o.status}</span></td>
+                          <td>{o.date}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="popular-items-card glass-effect" style={{ padding: "20px", borderRadius: "8px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "15px", flexWrap: "wrap", gap: "10px" }}>
+                  <h4 style={{ margin: 0 }}>Top Selling Creations</h4>
+                  <input
+                    type="date"
+                    value={selectedSellingDate}
+                    onChange={(e) => setSelectedSellingDate(e.target.value)}
+                    style={{
+                      background: "rgba(10, 15, 12, 0.6)",
+                      border: "1px solid rgba(46, 125, 50, 0.2)",
+                      color: "#fff",
+                      padding: "4px 8px",
+                      borderRadius: "4px",
+                      fontSize: "12px",
+                      outline: "none",
+                      fontFamily: "Inter"
+                    }}
+                  />
+                </div>
+                <div className="popular-list" style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                  {topSellingCreations.length === 0 ? (
+                    <div style={{ padding: "20px 10px", textAlign: "center", color: "rgba(255, 255, 255, 0.4)", fontSize: "12px" }}>
+                      No checkouts on this day
+                    </div>
+                  ) : (
+                    topSellingCreations.map(item => (
+                      <div key={item.rank} style={{ display: "flex", alignItems: "center", justifySpace: "between", padding: "10px", background: "rgba(255,255,255,0.02)", borderRadius: "6px" }}>
+                        <span style={{ color: "#2E7D32", fontWeight: "600", marginRight: "15px" }}>#{item.rank}</span>
+                        <div style={{ flex: 1 }}>
+                          <h5 style={{ margin: 0, fontSize: "13px" }}>{item.name}</h5>
+                          <span style={{ fontSize: "11px", color: "rgba(255,255,255,0.5)" }}>{item.orders} checkouts</span>
+                        </div>
+                        <span style={{ fontSize: "13px", fontWeight: "600" }}>{item.rev}</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================
+            TAB 2: ORDERS MANAGEMENT
+            ======================================================== */}
+        {activeTab === "orders" && (
+          <div className="console-tab-pane">
+            <div className="filters-bar glass-effect" style={{ padding: "15px", borderRadius: "8px", marginBottom: "20px", display: "flex", gap: "15px", alignItems: "center", flexWrap: "wrap" }}>
+              <div className="search-box-wrapper" style={{ display: "flex", alignItems: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "6px", padding: "5px 12px", width: "300px" }}>
+                <Search size={14} className="text-muted" style={{ marginRight: "10px" }} />
+                <input 
+                  type="text" 
+                  placeholder="Search ID, Name, Phone..." 
+                  value={orderSearch}
+                  onChange={(e) => setOrderSearch(e.target.value)}
+                  style={{ border: "none", background: "transparent", color: "#fff", outline: "none", width: "100%", fontSize: "13px" }}
+                />
+              </div>
+              <div className="filter-tabs" style={{ display: "flex", gap: "8px" }}>
+                {["All", "Pending", "Preparing", "Delivering", "Completed", "Cancelled"].map(f => (
+                  <button 
+                    key={f}
+                    onClick={() => setOrderFilter(f)}
+                    className={`filter-tab-btn ${orderFilter === f ? "active" : ""}`}
+                    style={{
+                      background: orderFilter === f ? "#2E7D32" : "rgba(255,255,255,0.05)",
+                      color: "#fff",
+                      border: "none",
+                      padding: "6px 12px",
+                      borderRadius: "4px",
+                      fontSize: "12px",
+                      fontWeight: "600",
+                      cursor: "pointer"
+                    }}
+                  >
+                    {f}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filteredOrdersList.length === 0 ? (
+              renderEmptyState("No orders found matching the filter")
+            ) : (
+              <div className="table-responsive glass-effect" style={{ borderRadius: "8px" }}>
+                <table className="console-custom-table">
+                  <thead>
+                    <tr>
+                      <th>Order Number</th>
+                      <th>Customer Name</th>
+                      <th>Phone</th>
+                      <th>Address</th>
+                      <th>Grand Total</th>
+                      <th>Status</th>
+                      <th>Created At</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredOrdersList.map(order => (
+                      <tr key={order.id}>
+                        <td><span className="font-gold" style={{ cursor: "pointer" }} onClick={() => setSelectedOrder(order)}>{order.id}</span></td>
+                        <td>{order.customerName}</td>
+                        <td>{order.customerPhone}</td>
+                        <td className="truncate-text" style={{ maxWidth: "200px" }}>{order.location}</td>
+                        <td>₹{formatPrice(order?.grandTotal)}</td>
+                        <td><span className={`status-pill ${order.statusClass}`}>{order.status}</span></td>
+                        <td>{order.date}</td>
+                        <td>
+                          <div style={{ display: "flex", gap: "5px" }}>
+                            <button className="icon-action-btn" onClick={() => setSelectedOrder(order)} title="View full details">
+                              <Eye size={14} />
+                            </button>
+                            {getNextStatusConfig(order.status) && (
+                              <button 
+                                className="btn-status-transition"
+                                onClick={() => {
+                                  const next = getNextStatusConfig(order.status);
+                                  triggerStatusUpdate(order.id, next.status, next.statusClass);
+                                }}
+                              >
+                                {getNextStatusConfig(order.status).label}
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ========================================================
+            TAB 3: ITEMS MANAGEMENT
+            ======================================================== */}
+        {activeTab === "products" && (
+          <div className="console-tab-pane">
+            <div className="tab-actions-bar" style={{ display: "flex", justifySpace: "between", marginBottom: "20px", alignItems: "center" }}>
+              <div className="search-box-wrapper" style={{ display: "flex", alignItems: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "6px", padding: "5px 12px", width: "300px" }}>
+                <Search size={14} className="text-muted" style={{ marginRight: "10px" }} />
+                <input 
+                  type="text" 
+                  placeholder="Search Items..." 
+                  value={productSearch}
+                  onChange={(e) => setProductSearch(e.target.value)}
+                  style={{ border: "none", background: "transparent", color: "#fff", outline: "none", width: "100%", fontSize: "13px" }}
+                />
+              </div>
+              <button className="btn-primary" onClick={() => setProductForm({ mode: "create", name: "", price: "", category_id: categories[0]?.id || 1, calories: "", rating: "4.8", description: "", image: "/hero_sushi_bowl.png", in_stock: true })}>
+                <Plus size={16} /> Add Item
+              </button>
+            </div>
+
+            {filteredProductsList.length === 0 ? (
+              renderEmptyState("No items found matching the search")
+            ) : (
+              <div className="table-responsive glass-effect" style={{ borderRadius: "8px" }}>
+                <table className="console-custom-table">
+                  <thead>
+                    <tr>
+                      <th>Item</th>
+                      <th>Name</th>
+                      <th>Category</th>
+                      <th>Price</th>
+                      <th>Calories</th>
+                      <th>Stock status</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredProductsList.map(prod => (
+                      <tr key={prod.id}>
+                        <td><img src={prod.image} alt={prod.name} style={{ width: "32px", height: "32px", borderRadius: "4px", objectFit: "cover" }} /></td>
+                        <td><strong>{prod.name}</strong></td>
+                        <td>{prod.categoryName}</td>
+                        <td>₹{formatPrice(prod?.price)}</td>
+                        <td>{prod.calories} kcal</td>
+                        <td>
+                          <button 
+                            onClick={() => handleStockToggle(prod)}
+                            className={`stock-toggle-pill ${prod.in_stock ? "active" : "sold-out"}`}
+                          >
+                            {prod.in_stock ? "In Stock" : "Sold Out"}
+                          </button>
+                        </td>
+                        <td>
+                          <div style={{ display: "flex", gap: "8px" }}>
+                            <button className="icon-action-btn edit" onClick={() => setProductForm({ mode: "edit", id: prod.id, ...prod })}>Edit</button>
+                            <button className="icon-action-btn delete" onClick={() => handleProductDelete(prod.id)}><Trash2 size={12} /></button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* PRODUCT EDIT/CREATE FORM OVERLAY */}
+            {productForm && (
+              <div className="details-overlay-backdrop" onClick={() => setProductForm(null)}>
+                <div className="form-modal-box glass-dark-effect" onClick={(e) => e.stopPropagation()}>
+                  <h4>{productForm.mode === "create" ? "Create Item" : "Modify Item"}</h4>
+                  <form onSubmit={handleProductSubmit}>
+                    <div className="form-row">
+                      <div className="input-group">
+                        <label>Item Name</label>
+                        <input type="text" value={productForm.name} onChange={(e)=>setProductForm({...productForm, name: e.target.value})} required />
+                      </div>
+                      <div className="input-group">
+                        <label>Price (₹)</label>
+                        <input type="number" step="0.01" value={productForm.price} onChange={(e)=>setProductForm({...productForm, price: e.target.value})} required />
+                      </div>
+                    </div>
+                    <div className="form-row">
+                      <div className="input-group">
+                        <label>Category</label>
+                        <select value={productForm.category_id} onChange={(e)=>setProductForm({...productForm, category_id: e.target.value})}>
+                          {categories.map(c => (
+                            <option key={c.id} value={c.id}>{c.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="input-group">
+                        <label>Calories (kcal)</label>
+                        <input type="number" value={productForm.calories} onChange={(e)=>setProductForm({...productForm, calories: e.target.value})} required />
+                      </div>
+                    </div>
+                    <div className="form-row">
+                      <div className="input-group">
+                        <label>Rating (1.0 - 5.0)</label>
+                        <input type="number" step="0.1" value={productForm.rating} onChange={(e)=>setProductForm({...productForm, rating: e.target.value})} required />
+                      </div>
+                      <div className="input-group">
+                        <label>Asset Image URL</label>
+                        <select value={productForm.image} onChange={(e)=>setProductForm({...productForm, image: e.target.value})}>
+                          <option value="/hero_sushi_bowl.png">Chirashi Sushi Bowl</option>
+                          <option value="/wagyu_beef.png">A5 Wagyu Beef</option>
+                          <option value="/matcha_lava.png">Matcha Lava Cake</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div className="input-group">
+                      <label>Dietary Description</label>
+                      <textarea rows="3" value={productForm.description} onChange={(e)=>setProductForm({...productForm, description: e.target.value})} required />
+                    </div>
+                    <div className="checkbox-group" style={{ margin: "15px 0" }}>
+                      <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", cursor: "pointer" }}>
+                        <input type="checkbox" checked={productForm.in_stock} onChange={(e)=>setProductForm({...productForm, in_stock: e.target.checked})} />
+                        Is Available in Kitchen
+                      </label>
+                    </div>
+                    <div className="form-actions">
+                      <button type="button" className="btn-secondary" onClick={()=>setProductForm(null)}>Cancel</button>
+                      <button type="submit" className="btn-primary">Save Changes</button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ========================================================
+            TAB 4: CATEGORIES MANAGEMENT
+            ======================================================== */}
+        {activeTab === "categories" && (
+          <div className="console-tab-pane">
+            <div className="tab-actions-bar" style={{ display: "flex", justifyContent: "space-between", marginBottom: "20px", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "15px", flexWrap: "wrap" }}>
+                <h4>Fine Dining Categories ({categories.length})</h4>
+                <div className="search-box-wrapper" style={{ display: "flex", alignItems: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "6px", padding: "5px 12px", width: "250px" }}>
+                  <Search size={14} className="text-muted" style={{ marginRight: "10px", color: "#2E7D32" }} />
+                  <input 
+                    type="text" 
+                    placeholder="Search Categories..." 
+                    value={categorySearch}
+                    onChange={(e) => setCategorySearch(e.target.value)}
+                    style={{ border: "none", background: "transparent", color: "#fff", outline: "none", width: "100%", fontSize: "13px" }}
+                  />
+                </div>
+              </div>
+              <button className="btn-primary" onClick={() => setCategoryForm({ mode: "create", name: "" })}>
+                <Plus size={16} /> Add Category
+              </button>
+            </div>
+
+            {filteredCategoriesList.length === 0 ? (
+              renderEmptyState("No categories found")
+            ) : (
+              <div className="table-responsive glass-effect" style={{ borderRadius: "8px", maxWidth: "600px" }}>
+                <table className="console-custom-table">
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Category Name</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredCategoriesList.map(c => (
+                      <tr key={c.id}>
+                        <td>{c.id}</td>
+                        <td><strong>{c.name}</strong></td>
+                        <td>
+                          <div style={{ display: "flex", gap: "8px" }}>
+                            <button className="icon-action-btn edit" onClick={() => setCategoryForm({ mode: "edit", id: c.id, name: c.name })}>Rename</button>
+                            <button className="icon-action-btn delete" onClick={() => handleCategoryDelete(c.id)}><Trash2 size={12} /></button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* CATEGORY FORM OVERLAY */}
+            {categoryForm && (
+              <div className="details-overlay-backdrop" onClick={() => setCategoryForm(null)}>
+                <div className="form-modal-box glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "400px" }}>
+                  <h4>{categoryForm.mode === "create" ? "Create Category" : "Modify Category"}</h4>
+                  <form onSubmit={handleCategorySubmit}>
+                    <div className="input-group">
+                      <label>Category Label</label>
+                      <input type="text" value={categoryForm.name} onChange={(e)=>setCategoryForm({...categoryForm, name: e.target.value})} required />
+                    </div>
+                    <div className="form-actions" style={{ marginTop: "20px" }}>
+                      <button type="button" className="btn-secondary" onClick={()=>setCategoryForm(null)}>Cancel</button>
+                      <button type="submit" className="btn-primary">Save</button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ========================================================
+            TAB 5: ADDONS MANAGEMENT
+            ======================================================== */}
+        {activeTab === "addons" && (
+          <div className="console-tab-pane">
+            <div className="tab-actions-bar" style={{ display: "flex", justifyContent: "space-between", marginBottom: "20px", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "15px", flexWrap: "wrap" }}>
+                <h4>Ingredients & Add-ons Upgrade</h4>
+                <div className="search-box-wrapper" style={{ display: "flex", alignItems: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "6px", padding: "5px 12px", width: "250px" }}>
+                  <Search size={14} className="text-muted" style={{ marginRight: "10px", color: "#2E7D32" }} />
+                  <input 
+                    type="text" 
+                    placeholder="Search Add-ons..." 
+                    value={addonSearch}
+                    onChange={(e) => setAddonSearch(e.target.value)}
+                    style={{ border: "none", background: "transparent", color: "#fff", outline: "none", width: "100%", fontSize: "13px" }}
+                  />
+                </div>
+              </div>
+              <button className="btn-primary" onClick={() => setAddonForm({ mode: "create", category_id: "all", name: "", price: "" })}>
+                <Plus size={16} /> Add Addon option
+              </button>
+            </div>
+
+            {filteredAddonsList.length === 0 ? (
+              renderEmptyState("No add-ons found")
+            ) : (
+              <div className="table-responsive glass-effect" style={{ borderRadius: "8px" }}>
+                <table className="console-custom-table">
+                  <thead>
+                    <tr>
+                      <th>Category Attachment</th>
+                      <th>Addon Name</th>
+                      <th>Price Upgrade</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredAddonsList.map(add => {
+                      const linkedCategory = categories.find(c => c.id === add.category_id);
+                      return (
+                        <tr key={add.id}>
+                          <td>{add.category_id === "all" || !add.category_id ? "All Categories" : (linkedCategory ? linkedCategory.name : `Category ID ${add.category_id}`)}</td>
+                          <td><strong>{add.name}</strong></td>
+                          <td>+₹{formatPrice(add?.price)}</td>
+                          <td>
+                            <div style={{ display: "flex", gap: "8px" }}>
+                              <button className="icon-action-btn edit" onClick={() => setAddonForm({ mode: "edit", id: add.id, ...add })}>Edit</button>
+                              <button className="icon-action-btn delete" onClick={() => handleAddonDelete(add.id)}><Trash2 size={12} /></button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* ADDON FORM OVERLAY */}
+            {addonForm && (
+              <div className="details-overlay-backdrop" onClick={() => setAddonForm(null)}>
+                <div className="form-modal-box glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "450px" }}>
+                  <h4>{addonForm.mode === "create" ? "Add Addon upgrade" : "Modify Addon upgrade"}</h4>
+                  <form onSubmit={handleAddonSubmit}>
+                    <div className="input-group">
+                      <label>Attached Category</label>
+                      <select value={addonForm.category_id} onChange={(e)=>setAddonForm({...addonForm, category_id: e.target.value})}>
+                        <option value="all">All Categories</option>
+                        {categories.map(c => (
+                          <option key={c.id} value={c.id}>{c.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="form-row" style={{ marginTop: "15px" }}>
+                      <div className="input-group">
+                        <label>Addon Name</label>
+                        <input type="text" value={addonForm.name} onChange={(e)=>setAddonForm({...addonForm, name: e.target.value})} required />
+                      </div>
+                      <div className="input-group">
+                        <label>Upgrade Price (₹)</label>
+                        <input type="number" step="0.01" value={addonForm.price} onChange={(e)=>setAddonForm({...addonForm, price: e.target.value})} required />
+                      </div>
+                    </div>
+                    <div className="form-actions" style={{ marginTop: "20px" }}>
+                      <button type="button" className="btn-secondary" onClick={()=>setAddonForm(null)}>Cancel</button>
+                      <button type="submit" className="btn-primary">Save</button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ========================================================
+            TAB 6: OFFERS MANAGEMENT
+            ======================================================== */}
+        {activeTab === "offers" && (
+          <div className="console-tab-pane">
+            <div className="tab-actions-bar" style={{ display: "flex", justifyContent: "space-between", marginBottom: "20px", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "15px", flexWrap: "wrap" }}>
+                <h4>Dining Room Offers & Promo Banners</h4>
+                <div className="search-box-wrapper" style={{ display: "flex", alignItems: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "6px", padding: "5px 12px", width: "250px" }}>
+                  <Search size={14} className="text-muted" style={{ marginRight: "10px", color: "#2E7D32" }} />
+                  <input 
+                    type="text" 
+                    placeholder="Search Offers..." 
+                    value={offerSearch}
+                    onChange={(e) => setOfferSearch(e.target.value)}
+                    style={{ border: "none", background: "transparent", color: "#fff", outline: "none", width: "100%", fontSize: "13px" }}
+                  />
+                </div>
+              </div>
+              <button className="btn-primary" onClick={() => setOfferForm({ mode: "create", title: "", badge: "", description: "", promo_code: "" })}>
+                <Plus size={16} /> Create Offer
+              </button>
+            </div>
+
+            {filteredOffersList.length === 0 ? (
+              renderEmptyState("No offers found")
+            ) : (
+              <div className="offers-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: "20px" }}>
+                {filteredOffersList.map(off => (
+                  <div key={off.id} className="offer-card glass-effect" style={{ padding: "20px", borderRadius: "8px", position: "relative" }}>
+                    <span className="offer-badge" style={{ position: "absolute", top: "15px", right: "15px" }}>{off.badge}</span>
+                    <h4 style={{ color: "#fff", marginBottom: "10px", paddingRight: "70px" }}>{off.title}</h4>
+                    <p style={{ color: "rgba(255,255,255,0.6)", fontSize: "12px", marginBottom: "15px" }}>{off.description}</p>
+                    {off.promo_code && <p style={{ fontSize: "13px" }}>Use code: <strong>{off.promo_code}</strong></p>}
+                    <div style={{ display: "flex", gap: "10px", marginTop: "20px", justifyContent: "flex-end" }}>
+                      <button className="icon-action-btn edit" onClick={() => setOfferForm({ mode: "edit", id: off.id, ...off })}>Edit</button>
+                      <button className="icon-action-btn delete" onClick={() => handleOfferDelete(off.id)}><Trash2 size={12} /></button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* OFFER FORM OVERLAY */}
+            {offerForm && (
+              <div className="details-overlay-backdrop" onClick={() => setOfferForm(null)}>
+                <div className="form-modal-box glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "450px" }}>
+                  <h4>{offerForm.mode === "create" ? "Add Promotional Offer" : "Modify Promotional Offer"}</h4>
+                  <form onSubmit={handleOfferSubmit}>
+                    <div className="form-row">
+                      <div className="input-group">
+                        <label>Offer Title</label>
+                        <input type="text" value={offerForm.title} onChange={(e)=>setOfferForm({...offerForm, title: e.target.value})} required />
+                      </div>
+                      <div className="input-group">
+                        <label>Badge text (e.g. 20% OFF)</label>
+                        <input type="text" value={offerForm.badge} onChange={(e)=>setOfferForm({...offerForm, badge: e.target.value})} required />
+                      </div>
+                    </div>
+                    <div className="input-group" style={{ marginTop: "15px" }}>
+                      <label>Promo Code (Optional)</label>
+                      <input type="text" value={offerForm.promo_code} onChange={(e)=>setOfferForm({...offerForm, promo_code: e.target.value})} />
+                    </div>
+                    <div className="input-group" style={{ marginTop: "15px" }}>
+                      <label>Detailed Description</label>
+                      <textarea rows="3" value={offerForm.description} onChange={(e)=>setOfferForm({...offerForm, description: e.target.value})} required />
+                    </div>
+                    <div className="form-actions" style={{ marginTop: "20px" }}>
+                      <button type="button" className="btn-secondary" onClick={()=>setOfferForm(null)}>Cancel</button>
+                      <button type="submit" className="btn-primary">Save Offer</button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ========================================================
+            TAB 7: COUPONS MANAGEMENT
+            ======================================================= */}
+        {activeTab === "coupons" && (
+          <div className="console-tab-pane">
+            <div className="tab-actions-bar" style={{ display: "flex", justifyContent: "space-between", marginBottom: "20px", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "15px", flexWrap: "wrap" }}>
+                <h4>Lounge Coupons Vault</h4>
+                <div className="search-box-wrapper" style={{ display: "flex", alignItems: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "6px", padding: "5px 12px", width: "250px" }}>
+                  <Search size={14} className="text-muted" style={{ marginRight: "10px", color: "#2E7D32" }} />
+                  <input 
+                    type="text" 
+                    placeholder="Search Coupons..." 
+                    value={couponSearch}
+                    onChange={(e) => setCouponSearch(e.target.value)}
+                    style={{ border: "none", background: "transparent", color: "#fff", outline: "none", width: "100%", fontSize: "13px" }}
+                  />
+                </div>
+              </div>
+              <button className="btn-primary" onClick={() => setCouponForm({ mode: "create", code: "", discount_percent: "10.0", is_active: true, phone_restriction: "" })}>
+                <Plus size={16} /> Create Coupon
+              </button>
+            </div>
+
+            {filteredCouponsList.length === 0 ? (
+              renderEmptyState("No coupons found")
+            ) : (
+              <div className="table-responsive glass-effect" style={{ borderRadius: "8px" }}>
+                <table className="console-custom-table">
+                  <thead>
+                    <tr>
+                      <th>Coupon Code</th>
+                      <th>Discount value</th>
+                      <th>Status</th>
+                      <th>Phone Restriction</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredCouponsList.map(cop => (
+                      <tr key={cop.code}>
+                        <td><strong className="font-gold">{cop.code}</strong></td>
+                        <td>{parseFloat(cop.discount_percent)}% OFF</td>
+                        <td><span className={`status-pill ${cop.is_active ? "delivered" : "cancelled"}`}>{cop.is_active ? "Active" : "Disabled"}</span></td>
+                        <td>{cop.phone_restriction ? <code>{cop.phone_restriction}</code> : <span className="text-muted">Global (No restriction)</span>}</td>
+                        <td>
+                          <div style={{ display: "flex", gap: "8px" }}>
+                            <button className="icon-action-btn edit" onClick={() => setCouponForm({ mode: "edit", code: cop.code, ...cop })}>Edit</button>
+                            <button className="icon-action-btn delete" onClick={() => handleCouponDelete(cop.code)}><Trash2 size={12} /></button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* COUPON FORM OVERLAY */}
+            {couponForm && (
+              <div className="details-overlay-backdrop" onClick={() => setCouponForm(null)}>
+                <div className="form-modal-box glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "450px" }}>
+                  <h4>{couponForm.mode === "create" ? "Create Coupon" : "Modify Coupon"}</h4>
+                  <form onSubmit={handleCouponSubmit}>
+                    <div className="form-row">
+                      <div className="input-group">
+                        <label>Coupon Code</label>
+                        <input type="text" value={couponForm.code} onChange={(e)=>setCouponForm({...couponForm, code: e.target.value})} disabled={couponForm.mode === "edit"} required />
+                      </div>
+                      <div className="input-group">
+                        <label>Discount (%)</label>
+                        <input type="number" step="0.1" value={couponForm.discount_percent} onChange={(e)=>setCouponForm({...couponForm, discount_percent: e.target.value})} required />
+                      </div>
+                    </div>
+                    <div className="input-group" style={{ marginTop: "15px" }}>
+                      <label>Restrict to phone (e.g. +15551234567)</label>
+                      <input type="text" placeholder="Leave empty for global usage" value={couponForm.phone_restriction || ""} onChange={(e)=>setCouponForm({...couponForm, phone_restriction: e.target.value})} />
+                    </div>
+                    <div className="checkbox-group" style={{ margin: "15px 0" }}>
+                      <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", cursor: "pointer" }}>
+                        <input type="checkbox" checked={couponForm.is_active} onChange={(e)=>setCouponForm({...couponForm, is_active: e.target.checked})} />
+                        Is Active
+                      </label>
+                    </div>
+                    <div className="form-actions">
+                      <button type="button" className="btn-secondary" onClick={()=>setCouponForm(null)}>Cancel</button>
+                      <button type="submit" className="btn-primary">Save Coupon</button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ========================================================
+            TAB 8: COINS REWARDS
+            ======================================================== */}
+        {activeTab === "coins" && (
+          <div className="console-tab-pane">
+            <div className="tab-actions-bar" style={{ display: "flex", justifyContent: "space-between", marginBottom: "20px", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+              <h4>Loyalty Wallet Coin Balances</h4>
+              <div className="search-box-wrapper" style={{ display: "flex", alignItems: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "6px", padding: "5px 12px", width: "250px" }}>
+                <Search size={14} className="text-muted" style={{ marginRight: "10px", color: "#2E7D32" }} />
+                <input 
+                  type="text" 
+                  placeholder="Search Phone..." 
+                  value={coinSearch}
+                  onChange={(e) => setCoinSearch(e.target.value)}
+                  style={{ border: "none", background: "transparent", color: "#fff", outline: "none", width: "100%", fontSize: "13px" }}
+                />
+              </div>
+            </div>
+
+            {filteredCoinsList.length === 0 ? (
+              renderEmptyState("No loyalty wallets found")
+            ) : (
+              <div className="table-responsive glass-effect" style={{ borderRadius: "8px" }}>
+                <table className="console-custom-table">
+                  <thead>
+                    <tr>
+                      <th>Customer Phone</th>
+                      <th>Loyalty points Balance</th>
+                      <th>Total Orders Placed</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredCoinsList.map(w => (
+                      <tr key={w.phone}>
+                        <td><strong>{w.phone}</strong></td>
+                        <td><span className="font-gold" style={{ fontWeight: "600" }}>★ {w.coinsBalance} pts</span></td>
+                        <td>{w.ordersCount} checkouts</td>
+                        <td>
+                          <div style={{ display: "flex", gap: "5px" }}>
+                            <button className="btn-status-transition accepted" onClick={() => setCoinAdjustForm({ phone: w.phone, actionType: "add", amount: 100 })}>+ Add</button>
+                            <button className="btn-status-transition preparing" onClick={() => setCoinAdjustForm({ phone: w.phone, actionType: "remove", amount: 100 })}>- Remove</button>
+                            <button className="btn-status-transition cancelled" onClick={() => {
+                              if (confirm("Reset this guest's coins balance to zero?")) {
+                                executeAction({ action: "coin-adjust", phone: w.phone, actionType: "reset", amount: 0 });
+                              }
+                            }}>Reset</button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* COIN ADJUSTMENT FORM OVERLAY */}
+            {coinAdjustForm && (
+              <div className="details-overlay-backdrop" onClick={() => setCoinAdjustForm(null)}>
+                <div className="form-modal-box glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "400px" }}>
+                  <h4>Adjust Coin Wallet</h4>
+                  <p style={{ fontSize: "12px", color: "rgba(255,255,255,0.6)" }}>Target Guest Phone: <strong>{coinAdjustForm.phone}</strong></p>
+                  <form onSubmit={handleCoinAdjustSubmit}>
+                    <div className="input-group" style={{ marginTop: "15px" }}>
+                      <label>Coins Amount to {coinAdjustForm.actionType === "add" ? "Grant" : "Deduct"}</label>
+                      <input type="number" value={coinAdjustForm.amount} onChange={(e)=>setCoinAdjustForm({...coinAdjustForm, amount: e.target.value})} required />
+                    </div>
+                    <div className="form-actions" style={{ marginTop: "20px" }}>
+                      <button type="button" className="btn-secondary" onClick={()=>setCoinAdjustForm(null)}>Cancel</button>
+                      <button type="submit" className="btn-primary">Execute</button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ========================================================
+            TAB 9: CUSTOMERS DATA
+            ======================================================== */}
+        {activeTab === "customers" && (
+          <div className="console-tab-pane">
+            <div className="tab-actions-bar" style={{ display: "flex", justifyContent: "space-between", marginBottom: "20px", alignItems: "center", gap: "15px", flexWrap: "wrap" }}>
+              <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
+                <div className="search-box-wrapper" style={{ display: "flex", alignItems: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "6px", padding: "5px 12px", width: "300px" }}>
+                  <Search size={14} className="text-muted" style={{ marginRight: "10px" }} />
+                  <input 
+                    type="text" 
+                    placeholder="Search Phone, Guest Name..." 
+                    value={customerSearch}
+                    onChange={(e) => setCustomerSearch(e.target.value)}
+                    style={{ border: "none", background: "transparent", color: "#fff", outline: "none", width: "100%", fontSize: "13px" }}
+                  />
+                </div>
+                
+                {/* Customer Date Filter */}
+                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <span style={{ fontSize: "12px", color: "rgba(255,255,255,0.6)" }}>Filter by last order date:</span>
+                  <input
+                    type="date"
+                    value={customerDateFilter}
+                    onChange={(e) => setCustomerDateFilter(e.target.value)}
+                  />
+                  {customerDateFilter && (
+                    <button
+                      onClick={() => setCustomerDateFilter("")}
+                      className="icon-action-btn delete"
+                      style={{ padding: "6px 10px" }}
+                    >
+                      Clear Date
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {filteredCustomersList.length === 0 ? (
+              renderEmptyState("No customers found matching the search / date")
+            ) : (
+              <div className="table-responsive glass-effect" style={{ borderRadius: "8px" }}>
+                <table className="console-custom-table">
+                  <thead>
+                    <tr>
+                      <th>Customer Name</th>
+                      <th>Phone</th>
+                      <th>Orders placed</th>
+                      <th>Total Spendings</th>
+                      <th>Wallet Balance</th>
+                      <th>Last Order Date</th>
+                      <th>Details</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredCustomersList.map(cust => (
+                      <tr key={cust.phone}>
+                        <td><strong>{cust.name}</strong></td>
+                        <td>{cust.phone}</td>
+                        <td>{cust.ordersCount} times</td>
+                        <td>₹{formatPrice(cust?.totalSpend)}</td>
+                        <td><span className="font-gold">★ {cust.coinsBalance} pts</span></td>
+                        <td>{cust.lastOrderDate ? new Date(cust.lastOrderDate).toLocaleDateString() : "No Orders"}</td>
+                        <td>
+                          <button className="icon-action-btn" onClick={() => setSelectedCustomer(cust)} title="View customer logs">
+                            <Eye size={14} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* CUSTOMER DETAILS DIALOG */}
+            {selectedCustomer && (
+              <div className="details-overlay-backdrop" onClick={() => { setSelectedCustomer(null); setEditingCustomerFields(null); }}>
+                <div className="form-modal-box glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "600px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: "10px", marginBottom: "15px" }}>
+                    <h4>Customer Profile: {selectedCustomer.name}</h4>
+                    <button className="btn-close" onClick={() => { setSelectedCustomer(null); setEditingCustomerFields(null); }} style={{ border: "none", background: "transparent", color: "#fff", cursor: "pointer", fontSize: "20px" }}>×</button>
+                  </div>
+                  <p><strong>Primary Contact Phone:</strong> {selectedCustomer.phone}</p>
+                  <p><strong>Loyalty Coins Balance:</strong> <span className="font-gold">★ {selectedCustomer.coinsBalance} pts</span></p>
+                  <p><strong>Aggregate Dining Orders:</strong> {selectedCustomer.ordersCount} placements</p>
+                  <p><strong>Cumulative Spendings:</strong> ₹{formatPrice(selectedCustomer?.totalSpend)}</p>
+
+                  <div style={{ borderTop: "1px solid rgba(255,255,255,0.1)", paddingTop: "15px", marginTop: "15px" }}>
+                    <h5 style={{ color: "#2E7D32", fontSize: "13px", marginBottom: "10px" }}>Delivery & Address Profile</h5>
+                    {editingCustomerFields ? (
+                      <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                        <div className="input-group">
+                          <label style={{ fontSize: "11px", color: "rgba(255,255,255,0.6)" }}>Guest Name</label>
+                          <input 
+                            type="text" 
+                            value={editingCustomerFields.name} 
+                            onChange={(e) => setEditingCustomerFields({ ...editingCustomerFields, name: e.target.value })} 
+                            style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.15)", color: "#fff", padding: "8px", borderRadius: "4px", fontSize: "13px", width: "100%" }}
+                          />
+                        </div>
+                        <div className="input-group">
+                          <label style={{ fontSize: "11px", color: "rgba(255,255,255,0.6)" }}>Residence Address</label>
+                          <textarea 
+                            value={editingCustomerFields.address} 
+                            onChange={(e) => setEditingCustomerFields({ ...editingCustomerFields, address: e.target.value })} 
+                            style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.15)", color: "#fff", padding: "8px", borderRadius: "4px", fontSize: "13px", width: "100%", height: "60px", resize: "none" }}
+                          />
+                        </div>
+                        <div style={{ display: "flex", gap: "10px", marginTop: "5px" }}>
+                          <button 
+                            type="button"
+                            className="btn-primary"
+                            onClick={async () => {
+                              try {
+                                const res = await fetch("/api/user", {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({
+                                    phone: selectedCustomer.phone,
+                                    customerName: editingCustomerFields.name,
+                                    deliveryAddress: editingCustomerFields.address
+                                  })
+                                });
+                                const resData = await res.json();
+                                if (resData.success) {
+                                  setSelectedCustomer({
+                                    ...selectedCustomer,
+                                    name: editingCustomerFields.name,
+                                    address: editingCustomerFields.address
+                                  });
+                                  setEditingCustomerFields(null);
+                                  if (onRefreshData) onRefreshData();
+                                } else {
+                                  alert("Failed to save: " + resData.error);
+                                }
+                              } catch (err) {
+                                console.error(err);
+                                alert("Failed to update profile.");
+                              }
+                            }}
+                            style={{ fontSize: "12px", padding: "6px 12px", background: "#2E7D32", color: "#fff", border: "none", borderRadius: "4px", fontWeight: "600", cursor: "pointer" }}
+                          >
+                            Save Profile
+                          </button>
+                          <button 
+                            type="button" 
+                            className="btn-secondary"
+                            onClick={() => setEditingCustomerFields(null)}
+                            style={{ fontSize: "12px", padding: "6px 12px", background: "rgba(255,255,255,0.1)", color: "#fff", border: "none", borderRadius: "4px", cursor: "pointer" }}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div>
+                        <p><strong>Full Name:</strong> {selectedCustomer.name}</p>
+                        <p>
+                          <strong>Permanent Home Address:</strong>{" "}
+                          <span style={{ color: selectedCustomer.address === "No profile address saved" ? "rgba(255,255,255,0.4)" : "inherit" }}>
+                            {selectedCustomer.address || "No profile address saved"}
+                          </span>
+                        </p>
+                        <p style={{ fontSize: "11px", color: "rgba(255,255,255,0.35)", marginTop: "4px" }}>
+                          ℹ️ This is the address saved in the user's profile — not a per-order address.
+                        </p>
+                        <button 
+                          type="button"
+                          className="btn-status-transition accepted"
+                          onClick={() => setEditingCustomerFields({
+                            phone: selectedCustomer.phone,
+                            name: selectedCustomer.name,
+                            address: selectedCustomer.address || ""
+                          })}
+                          style={{ marginTop: "10px", padding: "6px 12px", cursor: "pointer" }}
+                        >
+                          Edit Profile Details
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <div style={{ marginTop: "20px" }}>
+                    <h5 style={{ color: "#2E7D32", fontSize: "13px", margin: "0 0 4px 0" }}>Order Logs History</h5>
+                    <p style={{ fontSize: "11px", color: "rgba(255,255,255,0.35)", margin: "0 0 10px 0" }}>
+                      Click any order to see full details including the delivery address used for that specific order.
+                    </p>
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "8px", maxHeight: "200px", overflowY: "auto" }}>
+                    {activeOrders.filter(o => o.customerPhone === selectedCustomer.phone).map((ord) => (
+                      <div 
+                        key={ord.id} 
+                        onClick={() => {
+                          // Close customer modal first, then open order drawer
+                          setSelectedCustomer(null);
+                          setEditingCustomerFields(null);
+                          setSelectedOrder(ord);
+                        }}
+                        style={{ 
+                          display: "flex", 
+                          justifyContent: "space-between", 
+                          padding: "8px", 
+                          background: "rgba(255,255,255,0.02)", 
+                          borderRadius: "4px", 
+                          fontSize: "12px",
+                          cursor: "pointer"
+                        }}
+                        className="customer-order-log-item"
+                        title="Click to view full order details"
+                      >
+                        <div>
+                          <strong>{ord.id}</strong> ({ord.date})
+                          <p style={{ margin: "3px 0 0 0", color: "rgba(255,255,255,0.5)" }}>{ord.items}</p>
+                        </div>
+                        <span style={{ fontWeight: "600" }}>₹{formatPrice(ord?.grandTotal)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ========================================================
+            TAB 10: PAYMENTS LOG
+            ======================================================== */}
+        {activeTab === "payments" && (
+          <div className="console-tab-pane">
+            <div className="tab-actions-bar" style={{ display: "flex", justifyContent: "space-between", marginBottom: "20px", alignItems: "center", gap: "15px", flexWrap: "wrap" }}>
+              <h4>Payments Audit Trail</h4>
+              <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
+                <div className="search-box-wrapper" style={{ display: "flex", alignItems: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "6px", padding: "5px 12px", width: "250px" }}>
+                  <Search size={14} className="text-muted" style={{ marginRight: "10px" }} />
+                  <input 
+                    type="text" 
+                    placeholder="Search Payments..." 
+                    value={paymentSearch}
+                    onChange={(e) => setPaymentSearch(e.target.value)}
+                    style={{ border: "none", background: "transparent", color: "#fff", outline: "none", width: "100%", fontSize: "13px" }}
+                  />
+                </div>
+                
+                {/* Payments Date Filter */}
+                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <span style={{ fontSize: "12px", color: "rgba(255,255,255,0.6)" }}>Filter by date:</span>
+                  <input
+                    type="date"
+                    value={paymentDateFilter}
+                    onChange={(e) => setPaymentDateFilter(e.target.value)}
+                  />
+                  {paymentDateFilter && (
+                    <button
+                      onClick={() => setPaymentDateFilter("")}
+                      className="icon-action-btn delete"
+                      style={{ padding: "6px 10px" }}
+                    >
+                      Clear Date
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {filteredPaymentsList.length === 0 ? (
+              renderEmptyState("No payments found matching the search / date")
+            ) : (
+              <div className="table-responsive glass-effect" style={{ borderRadius: "8px" }}>
+                <table className="console-custom-table">
+                  <thead>
+                    <tr>
+                      <th>Payment ID</th>
+                      <th>Linked Order</th>
+                      <th>Payer / Contact</th>
+                      <th>Amount Authorized</th>
+                      <th>Method</th>
+                      <th>Payment Status</th>
+                      <th>Timestamp</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredPaymentsList.map(pay => (
+                      <tr key={pay.paymentId}>
+                        <td><code>{pay.paymentId}</code></td>
+                        <td><span className="font-gold">{pay.orderId}</span></td>
+                        <td>
+                          <strong>{pay.customerName || "Guest"}</strong>
+                          <div style={{ fontSize: "11px", color: "rgba(255, 255, 255, 0.6)", marginTop: "2px" }}>
+                            {pay.customerPhone || "N/A"}
+                          </div>
+                        </td>
+                        <td>₹{formatPrice(pay?.amount)}</td>
+                        <td>{pay.method}</td>
+                        <td><span className={`status-pill ${pay.status === "Paid" ? "delivered" : "preparing"}`}>{pay.status}</span></td>
+                        <td>{new Date(pay.date).toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ========================================================
+            TAB 11: ANALYTICS CHARTS
+            ======================================================== */}
+        {activeTab === "analytics" && (
+          <div className="console-tab-pane">
+            <div className="dashboard-charts-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "25px" }}>
+              <div className="chart-card glass-effect" style={{ padding: "20px", borderRadius: "8px" }}>
+                <h4>Monthly Revenue Growth</h4>
+                <div style={{ padding: "20px" }}>
+                  <svg viewBox="0 0 500 200" width="100%" height="150">
+                    {/* Visual Bar chart for monthly revenue */}
+                    {[
+                      { month: "Jan", val: 80 }, { month: "Feb", val: 100 }, { month: "Mar", val: 120 },
+                      { month: "Apr", val: 110 }, { month: "May", val: 150 }, { month: "Jun", val: 180 }
+                    ].map((bar, i) => (
+                      <g key={i}>
+                        <rect x={35 + i * 75} y={180 - bar.val} width="35" height={bar.val} fill="#2E7D32" rx="3" />
+                        <text x={42 + i * 75} y="195" fill="rgba(255,255,255,0.6)" fontSize="10">{bar.month}</text>
+                        <text x={42 + i * 75} y={170 - bar.val} fill="#fff" fontSize="9">₹{bar.val}k</text>
+                      </g>
+                    ))}
+                    <line x1="20" y1="180" x2="480" y2="180" stroke="rgba(255,255,255,0.15)" />
+                  </svg>
+                </div>
+              </div>
+
+              <div className="chart-card glass-effect" style={{ padding: "20px", borderRadius: "8px" }}>
+                <h4>Category Sales splits</h4>
+                <div style={{ padding: "20px", display: "flex", gap: "20px", alignItems: "center" }}>
+                  <svg viewBox="0 0 200 200" width="150" height="150">
+                    {/* Donut chart for category sales */}
+                    <circle cx="100" cy="100" r="70" fill="none" stroke="#0F4D2F" strokeWidth="20" />
+                    <circle cx="100" cy="100" r="70" fill="none" stroke="#2E7D32" strokeWidth="20" strokeDasharray="180 300" strokeDashoffset="45" />
+                    <circle cx="100" cy="100" r="70" fill="none" stroke="#4B9FE1" strokeWidth="20" strokeDasharray="100 300" strokeDashoffset="245" />
+                    <circle cx="100" cy="100" r="50" fill="#0A0B09" />
+                  </svg>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px" }}>
+                      <span style={{ display: "inline-block", width: "12px", height: "12px", background: "#2E7D32" }}></span>
+                      <span>Sushi (48%)</span>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px" }}>
+                      <span style={{ display: "inline-block", width: "12px", height: "12px", background: "#0F4D2F" }}></span>
+                      <span>Hot Plates (35%)</span>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px" }}>
+                      <span style={{ display: "inline-block", width: "12px", height: "12px", background: "#4B9FE1" }}></span>
+                      <span>Desserts & Pairings (17%)</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================
+            TAB: BUSINESS & STORE UPDATES CRUD
+            ======================================================== */}
+        {activeTab === "updates" && (
+          <div className="console-tab-pane">
+            <div className="tab-actions-bar" style={{ display: "flex", justifyContent: "space-between", marginBottom: "20px", alignItems: "center" }}>
+              <div className="search-box-wrapper" style={{ display: "flex", alignItems: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "6px", padding: "5px 12px", width: "300px" }}>
+                <Search size={14} className="text-muted" style={{ marginRight: "10px" }} />
+                <input 
+                  type="text" 
+                  placeholder="Search Updates..." 
+                  value={updateSearch}
+                  onChange={(e) => setUpdateSearch(e.target.value)}
+                  style={{ border: "none", background: "transparent", color: "#fff", outline: "none", width: "100%", fontSize: "13px" }}
+                />
+              </div>
+              <button className="btn-primary" onClick={() => setUpdateForm({ mode: "create", title: "", subtitle: "", content: "", tag: "New Store", image_url: "/masala_oats.png" })}>
+                <Plus size={16} /> Add Update
+              </button>
+            </div>
+
+            {filteredUpdatesList.length === 0 ? (
+              renderEmptyState("No business updates found matching search query")
+            ) : (
+              <div className="table-responsive glass-effect" style={{ borderRadius: "8px" }}>
+                <table className="console-custom-table">
+                  <thead>
+                    <tr>
+                      <th>Image</th>
+                      <th>Tag</th>
+                      <th>Title</th>
+                      <th>Subtitle</th>
+                      <th>Date</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredUpdatesList.map(upd => (
+                      <tr key={upd.id}>
+                        <td>
+                          {upd.image_url ? (
+                            <img src={upd.image_url} alt={upd.title} style={{ width: "32px", height: "32px", borderRadius: "4px", objectFit: "cover" }} />
+                          ) : (
+                            <span className="text-muted">None</span>
+                          )}
+                        </td>
+                        <td>
+                          <span style={{ background: "rgba(201, 162, 39, 0.15)", border: "1px solid var(--accent-gold)", color: "var(--accent-gold)", fontSize: "11px", fontWeight: "bold", padding: "2px 8px", borderRadius: "10px", textTransform: "uppercase" }}>
+                            {upd.tag}
+                          </span>
+                        </td>
+                        <td><strong>{upd.title}</strong></td>
+                        <td>{upd.subtitle || <span className="text-muted">—</span>}</td>
+                        <td>
+                          {new Date(upd.created_at).toLocaleDateString("en-US", {
+                            month: "short",
+                            day: "numeric",
+                            year: "numeric"
+                          })}
+                        </td>
+                        <td>
+                          <div style={{ display: "flex", gap: "8px" }}>
+                            <button className="icon-action-btn edit" onClick={() => setUpdateForm({ mode: "edit", id: upd.id, ...upd })}>Edit</button>
+                            <button className="icon-action-btn delete" onClick={() => handleUpdateDelete(upd.id)}>Delete</button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ========================================================
+            TAB: STALL EVENTS CRUD
+            ======================================================== */}
+        {activeTab === "events" && (
+          <div className="console-tab-pane">
+            <div className="tab-actions-bar" style={{ display: "flex", justifyContent: "space-between", marginBottom: "20px", alignItems: "center" }}>
+              <div className="search-box-wrapper" style={{ display: "flex", alignItems: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "6px", padding: "5px 12px", width: "300px" }}>
+                <Search size={14} className="text-muted" style={{ marginRight: "10px" }} />
+                <input 
+                  type="text" 
+                  placeholder="Search Events..." 
+                  value={eventSearch}
+                  onChange={(e) => setEventSearch(e.target.value)}
+                  style={{ border: "none", background: "transparent", color: "#fff", outline: "none", width: "100%", fontSize: "13px" }}
+                />
+              </div>
+              <button className="btn-primary" onClick={() => setEventForm({ mode: "create", title: "", location: "", event_date: new Date().toISOString().slice(0, 16), description: "", requires_registration: false, image_url: "/south_indian_upma.png" })}>
+                <Plus size={16} /> Add Event
+              </button>
+            </div>
+
+            {filteredEventsList.length === 0 ? (
+              renderEmptyState("No stall events found matching search query")
+            ) : (
+              <div className="table-responsive glass-effect" style={{ borderRadius: "8px" }}>
+                <table className="console-custom-table">
+                  <thead>
+                    <tr>
+                      <th>Image</th>
+                      <th>Title</th>
+                      <th>Location</th>
+                      <th>Event Date</th>
+                      <th>Registration Req.</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredEventsList.map(evt => (
+                      <tr key={evt.id}>
+                        <td>
+                          {evt.image_url ? (
+                            <img src={evt.image_url} alt={evt.title} style={{ width: "32px", height: "32px", borderRadius: "4px", objectFit: "cover" }} />
+                          ) : (
+                            <span className="text-muted">None</span>
+                          )}
+                        </td>
+                        <td><strong>{evt.title}</strong></td>
+                        <td>{evt.location}</td>
+                        <td>{new Date(evt.event_date).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</td>
+                        <td>
+                          <span style={{ 
+                            padding: "3px 8px", 
+                            borderRadius: "10px", 
+                            fontSize: "11px", 
+                            fontWeight: "bold",
+                            background: evt.requires_registration ? "rgba(201, 162, 39, 0.15)" : "rgba(46, 125, 50, 0.15)",
+                            color: evt.requires_registration ? "var(--accent-gold)" : "#2E7D32"
+                          }}>
+                            {evt.requires_registration ? "Required" : "Free Entry"}
+                          </span>
+                        </td>
+                        <td>
+                          <div style={{ display: "flex", gap: "8px" }}>
+                            {evt.requires_registration && (
+                              <button 
+                                className="icon-action-btn edit" 
+                                style={{ background: "rgba(201, 162, 39, 0.15)", color: "var(--accent-gold)", borderColor: "rgba(201, 162, 39, 0.3)" }}
+                                onClick={() => handleViewRegistrations(evt.id, evt.title)}
+                              >
+                                View Guests
+                              </button>
+                            )}
+                            <button className="icon-action-btn edit" onClick={() => setEventForm({ mode: "edit", id: evt.id, ...evt, event_date: new Date(evt.event_date).toISOString().slice(0, 16) })}>Edit</button>
+                            <button className="icon-action-btn delete" onClick={() => handleEventDelete(evt.id)}>Delete</button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ========================================================
+            TAB 12: CONSOLE SETTINGS
+            ======================================================== */}
+        {activeTab === "settings" && (
+          <div className="console-tab-pane">
+            <form onSubmit={handleSettingsSubmit} className="glass-effect" style={{ padding: "30px", borderRadius: "8px", maxWidth: "800px" }}>
+              <h4 style={{ borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: "10px", marginBottom: "20px" }}>Operational Settings parameters</h4>
+              
+              <div className="form-row-three" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px", marginBottom: "20px" }}>
+                <div className="input-group">
+                  <label>Restaurant Name</label>
+                  <input type="text" value={settingsState.restaurant_name} onChange={(e)=>setSettingsState({...settingsState, restaurant_name: e.target.value})} required />
+                </div>
+                <div className="input-group">
+                  <label>Phone Desk</label>
+                  <input type="text" value={settingsState.restaurant_phone} onChange={(e)=>setSettingsState({...settingsState, restaurant_phone: e.target.value})} required />
+                </div>
+              </div>
+
+              <div className="form-row" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px", marginBottom: "20px" }}>
+                <div className="input-group">
+                  <label>Email Desk</label>
+                  <input type="email" value={settingsState.restaurant_email} onChange={(e)=>setSettingsState({...settingsState, restaurant_email: e.target.value})} required />
+                </div>
+                <div className="input-group">
+                  <label>Miyashita Address</label>
+                  <input type="text" value={settingsState.restaurant_address} onChange={(e)=>setSettingsState({...settingsState, restaurant_address: e.target.value})} required />
+                </div>
+              </div>
+
+              <h5 style={{ margin: "25px 0 15px 0", color: "#2E7D32", fontSize: "14px" }}>Logistics fees & Taxation (INR)</h5>
+              <div className="form-row-four" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: "15px", marginBottom: "20px" }}>
+                <div className="input-group">
+                  <label>Delivery Charge (₹)</label>
+                  <input type="number" step="0.01" value={settingsState.delivery_charge} onChange={(e)=>setSettingsState({...settingsState, delivery_charge: e.target.value})} required />
+                </div>
+                <div className="input-group">
+                  <label>Packing Fee (₹)</label>
+                  <input type="number" step="0.01" value={settingsState.packing_charge} onChange={(e)=>setSettingsState({...settingsState, packing_charge: e.target.value})} required />
+                </div>
+                <div className="input-group">
+                  <label>Service Tax / GST (%)</label>
+                  <input type="number" step="0.1" value={settingsState.gst_percent} onChange={(e)=>setSettingsState({...settingsState, gst_percent: e.target.value})} required />
+                </div>
+                <div className="input-group">
+                  <label>Minimum Order (₹)</label>
+                  <input type="number" step="1.0" value={settingsState.minimum_order} onChange={(e)=>setSettingsState({...settingsState, minimum_order: e.target.value})} required />
+                </div>
+              </div>
+
+              <h5 style={{ margin: "25px 0 15px 0", color: "#2E7D32", fontSize: "14px" }}>Loyalty system configurations</h5>
+              <div className="form-row-three" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "15px", marginBottom: "20px" }}>
+                <div className="input-group">
+                  <label>Coins Earn Ratio (per ₹1 spent)</label>
+                  <input type="number" step="0.1" value={settingsState.coins_earned_ratio} onChange={(e)=>setSettingsState({...settingsState, coins_earned_ratio: e.target.value})} required />
+                </div>
+                <div className="input-group">
+                  <label>6th Order trigger (counts)</label>
+                  <input type="number" value={settingsState.order_reward_count_trigger} onChange={(e)=>setSettingsState({...settingsState, order_reward_count_trigger: e.target.value})} required />
+                </div>
+                <div className="input-group">
+                  <label>Reward Coupon discount (%)</label>
+                  <input type="number" step="0.1" value={settingsState.reward_coupon_discount} onChange={(e)=>setSettingsState({...settingsState, reward_coupon_discount: e.target.value})} required />
+                </div>
+              </div>
+
+              <h5 style={{ margin: "25px 0 15px 0", color: "#2E7D32", fontSize: "14px" }}>Restaurant Timings</h5>
+              <div className="form-row" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px", marginBottom: "25px" }}>
+                <div className="input-group">
+                  <label>Opening hour (Open)</label>
+                  <input type="time" value={settingsState.open_time} onChange={(e)=>setSettingsState({...settingsState, open_time: e.target.value})} required />
+                </div>
+                <div className="input-group">
+                  <label>Closing hour (Close)</label>
+                  <input type="time" value={settingsState.close_time} onChange={(e)=>setSettingsState({...settingsState, close_time: e.target.value})} required />
+                </div>
+              </div>
+
+              <button type="submit" className="btn-primary" style={{ padding: "12px 24px" }}>
+                Save Console Configurations
+              </button>
+            </form>
+          </div>
+        )}
+      </main>
+
+      {/* ========================================================
+          GLOBAL ORDER DETAILS DRAWER — available from any tab
+          ======================================================== */}
+      {selectedOrder && (
+        <div className="details-overlay-backdrop" style={{ zIndex: 2000 }} onClick={() => setSelectedOrder(null)}>
+          <div className="details-drawer glass-dark-effect" onClick={(e) => e.stopPropagation()}>
+            <div className="drawer-header">
+              <h4>Suite Booking Details</h4>
+              <button className="btn-close" onClick={() => setSelectedOrder(null)}>×</button>
+            </div>
+            <div className="drawer-body">
+              <div className="drawer-section">
+                <span className="section-label">ORDER METADATA</span>
+                <p><strong>Order ID:</strong> {selectedOrder.id}</p>
+                <p><strong>Created At:</strong> {new Date(selectedOrder.createdAt).toLocaleString()}</p>
+                <p><strong>Status:</strong> <span className={`status-pill ${selectedOrder.statusClass}`}>{selectedOrder.status}</span></p>
+              </div>
+
+              <div className="drawer-section">
+                <span className="section-label">GUEST DETAILS</span>
+                <p><strong>Billing Name:</strong> {selectedOrder.customerName}</p>
+                <p><strong>Customer Phone:</strong> {selectedOrder.customerPhone}</p>
+                <p><strong>Receiver Name:</strong> {selectedOrder.receiverName}</p>
+                <p><strong>Receiver Phone:</strong> {selectedOrder.receiverPhone}</p>
+              </div>
+
+              <div className="drawer-section">
+                <span className="section-label">DELIVERY LOGISTICS</span>
+                {selectedOrder.location && (selectedOrder.location.toLowerCase().includes("takeaway") || selectedOrder.location.toLowerCase().includes("pickup")) ? (
+                  <p>
+                    <strong>Order Type:</strong>{" "}
+                    <span style={{ 
+                      display: "inline-block", background: "rgba(46,125,50,0.2)", 
+                      color: "#2E7D32", border: "1px solid rgba(46,125,50,0.4)",
+                      borderRadius: "4px", padding: "2px 8px", fontSize: "12px", fontWeight: 700
+                    }}>
+                      🏪 Takeaway / Self Pickup
+                    </span>
+                  </p>
+                ) : (
+                  <>
+                    <p><strong>Delivery Address:</strong> {selectedOrder.location || "Not specified"}</p>
+                    {selectedOrder.landmark && <p><strong>Landmark:</strong> {selectedOrder.landmark}</p>}
+                    <p><strong>Pincode:</strong> {selectedOrder.pincode}</p>
+                  </>
+                )}
+                {selectedOrder.specialInstructions && (
+                  <div className="special-notes-box">
+                    <strong>Concierge Notes:</strong>
+                    <p>{selectedOrder.specialInstructions}</p>
+                  </div>
+                )}
+              </div>
+
+              <div className="drawer-section">
+                <span className="section-label">SELECTIONS SUMMARY</span>
+                <div className="drawer-items-list">
+                  {selectedOrder.itemsList?.map((item, idx) => (
+                    <div key={idx} className="drawer-item-row">
+                      <div className="item-left">
+                        <strong>{item.quantity}x</strong> {item.name}
+                        {item.selected_addons && item.selected_addons.length > 0 && (
+                          <p className="addons-sub">+ {item.selected_addons.map(a=>a.name).join(", ")}</p>
+                        )}
+                      </div>
+                      <span className="item-price">₹{formatPrice((item?.price || 0) * (item?.quantity || 1))}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="drawer-section billing-summary">
+                <div className="bill-row"><span>Subtotal</span><span>₹{formatPrice(selectedOrder?.subtotal)}</span></div>
+                {selectedOrder.coinDiscount > 0 && <div className="bill-row saving"><span>Coins Redeemed</span><span>-₹{formatPrice(selectedOrder?.coinDiscount)}</span></div>}
+                {selectedOrder.promoDiscount > 0 && <div className="bill-row saving"><span>Promo Deduction</span><span>-₹{formatPrice(selectedOrder?.promoDiscount)}</span></div>}
+                <div className="bill-row"><span>Luxury Tax & Levy (8%)</span><span>₹{formatPrice(selectedOrder?.tax)}</span></div>
+                <div className="divider"></div>
+                <div className="bill-row total"><span>Grand Total Bill</span><span className="font-gold">₹{formatPrice(selectedOrder?.grandTotal)}</span></div>
+                <div className="bill-row coins-earned"><span style={{ color: "#2E7D32", fontSize: "11px" }}>★ Earned {selectedOrder.coinsEarned} Reserve coins</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* UPDATE MODAL FORM */}
+      {updateForm && (
+        <div className="details-overlay-backdrop" style={{ display: "flex", justifyContent: "center", alignItems: "center" }}>
+          <div className="form-modal-box glass-dark-effect" style={{ background: "rgba(10, 15, 12, 0.95)", border: "1px solid rgba(212, 175, 55, 0.2)", backdropFilter: "blur(20px)" }}>
+            <h4 style={{ fontFamily: "var(--font-display)" }}>{updateForm.mode === "create" ? "Create Brand Announcement" : "Modify Brand Announcement"}</h4>
+            <form onSubmit={handleUpdateSubmit}>
+              <div className="input-group" style={{ marginBottom: "15px" }}>
+                <label>Announcement Title</label>
+                <input 
+                  type="text" 
+                  value={updateForm.title} 
+                  onChange={(e) => setUpdateForm({...updateForm, title: e.target.value})} 
+                  placeholder="e.g. Jubilee Hills Gym Store Opening"
+                  required 
+                />
+              </div>
+
+              <div className="input-group" style={{ marginBottom: "15px" }}>
+                <label>Sub-heading / Short Hook</label>
+                <input 
+                  type="text" 
+                  value={updateForm.subtitle} 
+                  onChange={(e) => setUpdateForm({...updateForm, subtitle: e.target.value})} 
+                  placeholder="e.g. Fuel your workouts with premium healthy nutrition."
+                />
+              </div>
+
+              <div className="form-row" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "15px", marginBottom: "15px" }}>
+                <div className="input-group">
+                  <label>Update Tag / Category</label>
+                  <select 
+                    value={updateForm.tag} 
+                    onChange={(e) => setUpdateForm({...updateForm, tag: e.target.value})}
+                    required
+                  >
+                    <option value="New Store">New Store</option>
+                    <option value="Gym Opening">Gym Opening</option>
+                    <option value="Mall Opening">Mall Opening</option>
+                    <option value="Business Update">Business Update</option>
+                    <option value="Event">Event</option>
+                  </select>
+                </div>
+
+                <div className="input-group">
+                  <label>Promo Image (URL)</label>
+                  <input 
+                    type="text" 
+                    value={updateForm.image_url} 
+                    onChange={(e) => setUpdateForm({...updateForm, image_url: e.target.value})} 
+                    placeholder="e.g. /masala_oats.png"
+                  />
+                </div>
+              </div>
+
+              <div className="input-group" style={{ marginBottom: "15px" }}>
+                <label>Detailed Announcement content</label>
+                <textarea 
+                  rows="4" 
+                  value={updateForm.content} 
+                  onChange={(e) => setUpdateForm({...updateForm, content: e.target.value})} 
+                  placeholder="Write the detailed update or announcement body text here..."
+                  required
+                />
+              </div>
+
+              <div className="form-actions">
+                <button type="button" className="btn-secondary" onClick={() => setUpdateForm(null)}>Cancel</button>
+                <button type="submit" className="btn-primary">{updateForm.mode === "create" ? "Save Announcement" : "Save Changes"}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* EVENT MODAL FORM */}
+      {eventForm && (
+        <div className="details-overlay-backdrop" style={{ display: "flex", justifyContent: "center", alignItems: "center" }}>
+          <div className="form-modal-box glass-dark-effect" style={{ background: "rgba(10, 15, 12, 0.95)", border: "1px solid rgba(212, 175, 55, 0.2)", backdropFilter: "blur(20px)" }}>
+            <h4 style={{ fontFamily: "var(--font-display)" }}>{eventForm.mode === "create" ? "Create Stall Event" : "Modify Stall Event"}</h4>
+            <form onSubmit={handleEventSubmit}>
+              <div className="input-group" style={{ marginBottom: "15px" }}>
+                <label>Event Title</label>
+                <input 
+                  type="text" 
+                  value={eventForm.title} 
+                  onChange={(e) => setEventForm({...eventForm, title: e.target.value})} 
+                  placeholder="e.g. Startup Expo Kitchen Stall"
+                  required 
+                />
+              </div>
+
+              <div className="input-group" style={{ marginBottom: "15px" }}>
+                <label>Event Location</label>
+                <input 
+                  type="text" 
+                  value={eventForm.location} 
+                  onChange={(e) => setEventForm({...eventForm, location: e.target.value})} 
+                  placeholder="e.g. T-Hub Stall #12, Gachibowli"
+                  required
+                />
+              </div>
+
+              <div className="form-row" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "15px", marginBottom: "15px" }}>
+                <div className="input-group">
+                  <label>Event Date & Time</label>
+                  <input 
+                    type="datetime-local" 
+                    value={eventForm.event_date} 
+                    onChange={(e) => setEventForm({...eventForm, event_date: e.target.value})}
+                    required
+                  />
+                </div>
+
+                <div className="input-group">
+                  <label>Promo Image (URL)</label>
+                  <input 
+                    type="text" 
+                    value={eventForm.image_url} 
+                    onChange={(e) => setEventForm({...eventForm, image_url: e.target.value})} 
+                    placeholder="e.g. /south_indian_upma.png"
+                  />
+                </div>
+              </div>
+
+              <div className="input-group" style={{ marginBottom: "15px", flexDirection: "row", alignItems: "center", gap: "10px" }}>
+                <input 
+                  type="checkbox" 
+                  id="requires_registration"
+                  checked={eventForm.requires_registration} 
+                  onChange={(e) => setEventForm({...eventForm, requires_registration: e.target.checked})}
+                  style={{ width: "auto", cursor: "pointer" }}
+                />
+                <label htmlFor="requires_registration" style={{ minHeight: "auto", cursor: "pointer", color: "#fff", margin: 0 }}>Requires Guest Registration</label>
+              </div>
+
+              <div className="input-group" style={{ marginBottom: "15px" }}>
+                <label>Event Description</label>
+                <textarea 
+                  rows="4" 
+                  value={eventForm.description} 
+                  onChange={(e) => setEventForm({...eventForm, description: e.target.value})} 
+                  placeholder="Write details about the pop-up stall, registration benefits, startup hubs, free tastings..."
+                  required
+                />
+              </div>
+
+              <div className="form-actions">
+                <button type="button" className="btn-secondary" onClick={() => setEventForm(null)}>Cancel</button>
+                <button type="submit" className="btn-primary">{eventForm.mode === "create" ? "Save Event" : "Save Changes"}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* VIEW REGISTERED GUESTS DRAWER/MODAL */}
+      {selectedEventRegs && (
+        <div className="details-overlay-backdrop" style={{ zIndex: 2000 }} onClick={() => setSelectedEventRegs(null)}>
+          <div className="details-drawer glass-dark-effect" onClick={(e) => e.stopPropagation()}>
+            <div className="drawer-header">
+              <div>
+                <h4 style={{ color: "var(--accent-gold)", fontSize: "16px", margin: "0" }}>Registered Guests</h4>
+                <p style={{ fontSize: "11px", color: "rgba(255,255,255,0.6)", margin: "4px 0 0 0" }}>{selectedEventRegs.eventTitle}</p>
+              </div>
+              <button className="btn-close" onClick={() => setSelectedEventRegs(null)}>×</button>
+            </div>
+            <div className="drawer-body">
+              {selectedEventRegs.list.length === 0 ? (
+                <div style={{ textAlign: "center", padding: "40px 20px", color: "rgba(255,255,255,0.4)" }}>
+                  No guest registrations recorded for this event yet.
+                </div>
+              ) : (
+                <div className="table-responsive" style={{ maxHeight: "calc(100vh - 120px)" }}>
+                  <table className="console-custom-table" style={{ width: "100%", fontSize: "12px" }}>
+                    <thead>
+                      <tr>
+                        <th>Guest Name</th>
+                        <th>Phone</th>
+                        <th>Email</th>
+                        <th>Registered At</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selectedEventRegs.list.map(reg => (
+                        <tr key={reg.id}>
+                          <td><strong>{reg.user_name}</strong></td>
+                          <td>{reg.user_phone}</td>
+                          <td>{reg.user_email || <span className="text-muted">—</span>}</td>
+                          <td>{new Date(reg.created_at).toLocaleDateString()}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <style jsx>{`
+        :global(body) {
+          background-color: #0A0B09 !important;
+        }
+        .admin-console-layout :global(.glass-effect) {
+          background: rgba(10, 15, 12, 0.7) !important;
+          backdrop-filter: blur(20px) !important;
+          -webkit-backdrop-filter: blur(20px) !important;
+          border: 1px solid rgba(46, 125, 50, 0.15) !important;
+          box-shadow: 0 4px 30px rgba(0, 0, 0, 0.4) !important;
+        }
+        /* ===== Hide all scrollbars across admin panel ===== */
+        .admin-console-layout *::-webkit-scrollbar {
+          display: none !important;
+          width: 0 !important;
+          height: 0 !important;
+        }
+        .admin-console-layout * {
+          scrollbar-width: none !important;
+          -ms-overflow-style: none !important;
+        }
+        .sidebar-toggle-trigger {
+          display: none !important;
+        }
+        /* ===== Compact button overrides ===== */
+        .admin-console-layout :global(.btn-primary),
+        .admin-console-layout :global(button.btn-primary) {
+          padding: 6px 12px !important;
+          font-size: 11px !important;
+          height: auto !important;
+          line-height: normal !important;
+          margin: 4px 0 !important;
+        }
+        .admin-console-layout :global(.btn-secondary),
+        .admin-console-layout :global(button.btn-secondary) {
+          padding: 6px 12px !important;
+          font-size: 11px !important;
+          height: auto !important;
+          line-height: normal !important;
+          margin: 4px 0 !important;
+        }
+        .admin-console-layout {
+          display: flex;
+          min-height: 100vh;
+          background: #0A0B09;
+          color: #fff;
+          font-family: 'Inter', sans-serif;
+        }
+        .console-sidebar {
+          width: 260px;
+          border-right: 1px solid rgba(255, 255, 255, 0.08);
+          display: flex;
+          flex-direction: column;
+          position: sticky;
+          top: 0;
+          height: 100vh;
+          overflow-y: auto;
+          background: rgba(10, 11, 9, 0.7);
+        }
+        .sidebar-brand {
+          padding: 25px 20px;
+          border-bottom: 1px solid rgba(255,255,255,0.05);
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+        }
+        .brand-logo-txt {
+          font-family: "Cinzel", serif;
+          font-size: 20px;
+          font-weight: 700;
+          color: #2E7D32;
+          letter-spacing: 1px;
+        }
+        .brand-subtitle-txt {
+          font-family: "Peddana", serif;
+          font-size: 13px;
+          color: #0F4D2F;
+        }
+        .sidebar-nav-links {
+          flex: 1;
+          display: flex;
+          flex-direction: column;
+          padding: 15px 10px;
+          gap: 4px;
+        }
+        .sidebar-tab-btn {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          padding: 8px 12px;
+          border-radius: 6px;
+          color: rgba(255, 255, 255, 0.7);
+          background: transparent;
+          border: none;
+          cursor: pointer;
+          font-size: 12px;
+          font-weight: 500;
+          text-align: left;
+          transition: all 0.2s;
+        }
+        .sidebar-tab-btn:hover {
+          color: #fff;
+          background: rgba(255, 255, 255, 0.03);
+        }
+        .sidebar-tab-btn.active {
+          color: #2E7D32;
+          background: rgba(46, 125, 50, 0.12);
+          font-weight: 600;
+        }
+        .sidebar-footer {
+          padding: 15px;
+          border-top: 1px solid rgba(255,255,255,0.05);
+        }
+        .logout-btn {
+          width: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 10px;
+          padding: 8px;
+          border-radius: 6px;
+          background: rgba(255, 255, 255, 0.05);
+          color: rgba(255, 255, 255, 0.8);
+          border: 1px solid rgba(255, 255, 255, 0.15);
+          font-size: 11px;
+          font-weight: 600;
+          cursor: pointer;
+          transition: background 0.2s;
+        }
+        .logout-btn:hover {
+          background: rgba(255, 255, 255, 0.15);
+        }
+        .console-main-content {
+          flex: 1;
+          padding: 30px;
+          overflow-y: auto;
+          overflow-x: hidden;
+        }
+        .table-responsive {
+          width: 100%;
+          overflow-x: auto;
+          -webkit-overflow-scrolling: touch;
+          margin-bottom: 20px;
+        }
+        /* Tab header bar — button spacing */
+        .tab-actions-bar {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          margin-bottom: 20px;
+          gap: 12px;
+        }
+        .tab-actions-bar h4 {
+          margin: 0;
+          flex: 1;
+        }
+        .console-header-bar {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          margin-bottom: 30px;
+        }
+        .header-subtitle-tag {
+          font-size: 10px;
+          color: #2E7D32;
+          font-weight: 700;
+          letter-spacing: 2px;
+        }
+        .header-title {
+          font-family: "Playfair Display", serif;
+          font-size: 28px;
+          margin-top: 2px;
+          color: #fff;
+        }
+        .refresh-sync-btn {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          padding: 6px 12px;
+          border-radius: 4px;
+          background: rgba(255,255,255,0.05);
+          border: 1px solid rgba(255,255,255,0.1);
+          color: #fff;
+          font-size: 11px;
+          font-weight: 600;
+          cursor: pointer;
+        }
+        .analytics-overview-row {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+          gap: 15px;
+          margin-bottom: 35px;
+        }
+        .metric-panel {
+          padding: 20px;
+          border-radius: 8px;
+          border: 1px solid rgba(255,255,255,0.05);
+        }
+        .metric-panel .label {
+          display: block;
+          font-size: 11px;
+          color: rgba(255,255,255,0.5);
+          text-transform: uppercase;
+          letter-spacing: 1px;
+          margin-bottom: 5px;
+        }
+        .metric-panel .value {
+          font-size: 22px;
+          font-weight: 700;
+        }
+        .font-gold { color: #2E7D32; }
+        .font-green { color: #2E7D32; }
+        .font-red { color: rgba(255, 255, 255, 0.6); }
+        .dashboard-charts-grid {
+          display: grid;
+          grid-template-columns: 1.3fr 0.7fr;
+          gap: 25px;
+        }
+        .chart-card {
+          padding: 25px;
+          border-radius: 8px;
+          border: 1px solid rgba(255,255,255,0.05);
+        }
+        .chart-card h4 {
+          font-family: "Playfair Display", serif;
+          font-size: 18px;
+          margin-bottom: 4px;
+        }
+        .chart-desc {
+          font-size: 12px;
+          color: rgba(255,255,255,0.5);
+        }
+        .console-custom-table {
+          width: 100%;
+          border-collapse: collapse;
+          text-align: left;
+        }
+        .console-custom-table th {
+          padding: 12px 15px;
+          font-size: 11px;
+          color: #2E7D32;
+          text-transform: uppercase;
+          letter-spacing: 1px;
+          border-bottom: 1px solid rgba(46, 125, 50, 0.25);
+        }
+        .console-custom-table td {
+          padding: 12px 15px;
+          font-size: 13px;
+          border-bottom: 1px solid rgba(255,255,255,0.05);
+          color: rgba(255,255,255,0.9);
+        }
+        .status-pill {
+          display: inline-block;
+          padding: 3px 8px;
+          border-radius: 4px;
+          font-size: 10px;
+          font-weight: 700;
+          text-transform: uppercase;
+        }
+        .status-pill.preparing { background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.7); }
+        .status-pill.delivering { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
+        .status-pill.delivered { background: rgba(46, 125, 50, 0.15); color: #2E7D32; }
+        .status-pill.accepted { background: rgba(22, 92, 58, 0.15); color: #165C3A; }
+        .status-pill.cancelled { background: rgba(255, 255, 255, 0.05); color: rgba(255, 255, 255, 0.4); }
+
+        /* Premium scoped overrides for glass-effects inside admin layout */
+        .glass-effect {
+          background: rgba(18, 26, 22, 0.65) !important;
+          backdrop-filter: blur(20px) !important;
+          -webkit-backdrop-filter: blur(20px) !important;
+          border: 1px solid rgba(46, 125, 50, 0.2) !important;
+        }
+        .glass-dark-effect {
+          background: rgba(10, 15, 12, 0.8) !important;
+          backdrop-filter: blur(25px) !important;
+          -webkit-backdrop-filter: blur(25px) !important;
+          border: 1px solid rgba(46, 125, 50, 0.2) !important;
+        }
+
+        /* Action Buttons */
+        .icon-action-btn {
+          border: 1px solid rgba(255, 255, 255, 0.1);
+          background: rgba(255, 255, 255, 0.05);
+          color: #fff;
+          padding: 3px 7px;
+          border-radius: 4px;
+          cursor: pointer;
+          font-size: 10px;
+          font-weight: 600;
+          transition: all 0.2s;
+          display: inline-flex;
+          align-items: center;
+          gap: 3px;
+        }
+        .icon-action-btn:hover {
+          background: rgba(255, 255, 255, 0.1);
+        }
+        .icon-action-btn.edit {
+          background: rgba(46, 125, 50, 0.12);
+          color: #2E7D32;
+          border: 1px solid rgba(46, 125, 50, 0.3);
+        }
+        .icon-action-btn.edit:hover {
+          background: #2E7D32;
+          color: #fff;
+        }
+        .icon-action-btn.delete {
+          background: rgba(255, 255, 255, 0.05);
+          color: rgba(255, 255, 255, 0.8);
+          border: 1px solid rgba(255, 255, 255, 0.15);
+        }
+        .icon-action-btn.delete:hover {
+          background: rgba(255, 255, 255, 0.2);
+          color: #fff;
+        }
+        .btn-status-transition {
+          border: none;
+          background: #2E7D32;
+          color: #fff;
+          padding: 3px 8px;
+          margin: 0 2px;
+          border-radius: 4px;
+          font-size: 10px;
+          font-weight: 600;
+          cursor: pointer;
+          white-space: nowrap;
+        }
+        .details-overlay-backdrop {
+          position: fixed;
+          top: 0; left: 0; right: 0; bottom: 0;
+          background: rgba(0,0,0,0.7);
+          display: flex;
+          justify-content: flex-end;
+          z-index: 1000;
+        }
+        .details-drawer {
+          width: 100%;
+          max-width: 500px;
+          height: 100%;
+          background: #0A0B09;
+          border-left: 1px solid rgba(255,255,255,0.1);
+          display: flex;
+          flex-direction: column;
+        }
+        .drawer-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          padding: 20px;
+          border-bottom: 1px solid rgba(255,255,255,0.08);
+        }
+        .drawer-header h4 { font-family: "Playfair Display", serif; font-size: 18px; margin: 0; }
+        .btn-close { border: none; background: transparent; color: #fff; font-size: 24px; cursor: pointer; }
+        .drawer-body { padding: 20px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 20px; }
+        .drawer-section { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+        .section-label { font-size: 9px; color: #2E7D32; font-weight: 700; letter-spacing: 1px; margin-bottom: 5px; }
+        .special-notes-box { background: rgba(255, 255, 255, 0.02); border-left: 2px solid #2E7D32; padding: 8px; margin-top: 5px; }
+        .drawer-items-list { display: flex; flex-direction: column; gap: 10px; }
+        .drawer-item-row { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.03); padding-bottom: 5px; }
+        .addons-sub { font-size: 11px; color: rgba(255,255,255,0.5); margin: 2px 0 0 0; }
+        .billing-summary { background: rgba(255,255,255,0.01); padding: 12px; border-radius: 6px; }
+        .bill-row { display: flex; justify-content: space-between; margin-bottom: 6px; }
+        .bill-row.saving { color: #2E7D32; }
+        .bill-row.total { font-size: 15px; font-weight: 700; margin-top: 10px; }
+        .form-modal-box {
+          margin: auto;
+          width: 90%;
+          max-width: 500px;
+          padding: 30px;
+          border-radius: 8px;
+          border: 1px solid rgba(255,255,255,0.1);
+          box-sizing: border-box;
+        }
+        .form-modal-box h4 {
+          font-family: "Playfair Display", serif;
+          font-size: 20px;
+          margin-top: 0;
+          margin-bottom: 20px;
+          color: #fff;
+          border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+          padding-bottom: 10px;
+        }
+        .form-row { 
+          display: grid; 
+          grid-template-columns: 1fr 1fr; 
+          gap: 15px; 
+          margin-bottom: 15px; 
+          box-sizing: border-box;
+        }
+        .input-group { 
+          display: flex; 
+          flex-direction: column; 
+          gap: 5px; 
+          font-size: 12px; 
+          box-sizing: border-box;
+          width: 100%;
+        }
+        .input-group label { 
+          color: rgba(255,255,255,0.6); 
+          min-height: 36px;
+          display: flex;
+          align-items: flex-end;
+          margin-bottom: 5px;
+        }
+        .customer-order-log-item:hover {
+          background: rgba(255, 255, 255, 0.08) !important;
+        }
+        .input-group input, .input-group select, .input-group textarea {
+          background: rgba(10, 15, 12, 0.6);
+          border: 1px solid rgba(46, 125, 50, 0.2);
+          color: #fff;
+          padding: 8px 12px;
+          border-radius: 4px;
+          font-family: 'Inter', sans-serif;
+          outline: none;
+          width: 100%;
+          box-sizing: border-box;
+        }
+        .input-group input:focus, .input-group select:focus, .input-group textarea:focus {
+          border-color: #2E7D32;
+        }
+        input[type="date"], input[type="datetime-local"] {
+          color-scheme: dark !important;
+          background: rgba(10, 15, 12, 0.6) !important;
+          border: 1px solid rgba(46, 125, 50, 0.2) !important;
+          color: #fff !important;
+          padding: 6px 10px !important;
+          border-radius: 4px !important;
+          outline: none !important;
+          font-family: 'Inter', sans-serif !important;
+        }
+        button, select, input[type="checkbox"], input[type="date"], input[type="datetime-local"], input[type="time"] {
+          cursor: pointer !important;
+        }
+        .form-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 15px; }
+        .stock-toggle-pill {
+          border: none;
+          padding: 4px 10px;
+          border-radius: 20px;
+          font-size: 11px;
+          font-weight: 600;
+          cursor: pointer;
+        }
+        .stock-toggle-pill.active { background: rgba(46, 125, 50, 0.15); color: #2E7D32; }
+        .stock-toggle-pill.sold-out { background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.5); }
+        @media (max-width: 1100px) {
+          .dashboard-charts-grid {
+            grid-template-columns: 1fr !important;
+            gap: 20px;
+          }
+        }
+        @media (max-width: 900px) {
+          .sidebar-toggle-trigger {
+            display: inline-flex !important;
+            border: none;
+            background: rgba(255, 255, 255, 0.05);
+            padding: 8px;
+            border-radius: 4px;
+            color: #fff;
+            cursor: pointer;
+            align-items: center;
+            justify-content: center;
+          }
+          .sidebar-close-btn-mobile {
+            display: inline-block !important;
+          }
+          .console-sidebar {
+            position: fixed !important;
+            top: 0;
+            left: 0;
+            z-index: 1001;
+            transform: translateX(-100%);
+            transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            height: 100vh;
+            background: #0A0B09 !important;
+            border-right: 1px solid rgba(255, 255, 255, 0.1);
+          }
+          .console-sidebar.open {
+            transform: translateX(0);
+          }
+          .sidebar-backdrop-mobile {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(4px);
+            z-index: 1000;
+          }
+          .console-main-content {
+            width: 100%;
+            padding: 15px;
+          }
+          .form-row {
+            grid-template-columns: 1fr;
+          }
+          .form-modal-box {
+            padding: 20px;
+          }
+          .dashboard-charts-grid {
+            grid-template-columns: 1fr !important;
+            gap: 15px;
+          }
+        }
+      `}</style>
+    </div>
+  );
+}

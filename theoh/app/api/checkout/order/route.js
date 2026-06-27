@@ -1,0 +1,205 @@
+import { NextResponse } from "next/server";
+import { razorpay } from "@/app/lib/razorpayClient";
+import { getMenu, verifyAndApplyCoupon, getWalletDetails } from "@/app/lib/dbService";
+
+export async function POST(request) {
+  try {
+    const body = await request.json();
+    const {
+      cartItems,
+      customerPhone,
+      couponCode,
+      useCoins,
+      customerName,
+      receiverName,
+      receiverPhone,
+      deliveryAddress,
+      landmark,
+      pincode,
+      specialInstructions
+    } = body;
+
+    if (!cartItems || !Array.isArray(cartItems) || cartItems.length === 0) {
+      return NextResponse.json({ success: false, error: "Cart is empty." }, { status: 400 });
+    }
+
+    if (!customerPhone) {
+      return NextResponse.json({ success: false, error: "Customer phone number is required." }, { status: 400 });
+    }
+
+    // 1. Fetch menu database items to compute correct pricing
+    const dbMenu = await getMenu();
+    
+    // Map product IDs for O(1) details lookup
+    const menuMap = {};
+    dbMenu.forEach(item => {
+      menuMap[item.id] = item;
+    });
+
+    let calculatedSubtotal = 0;
+    const validatedItems = [];
+
+    for (const item of cartItems) {
+      const dbItem = menuMap[item.id];
+      if (!dbItem) {
+        return NextResponse.json({ success: false, error: `Product ${item.name} not found in database.` }, { status: 400 });
+      }
+      if (!dbItem.inStock) {
+        return NextResponse.json({ success: false, error: `Product ${dbItem.name} is out of stock.` }, { status: 400 });
+      }
+
+      // Sum addons
+      let addonsTotal = 0;
+      const validatedAddons = [];
+      
+      if (item.selectedAddons && Array.isArray(item.selectedAddons)) {
+        for (const addon of item.selectedAddons) {
+          const dbAddon = dbItem.addons.find(a => a.name === addon.name);
+          if (dbAddon) {
+            addonsTotal += dbAddon.price;
+            validatedAddons.push({
+              id: dbAddon.id,
+              name: dbAddon.name,
+              price: dbAddon.price
+            });
+          }
+        }
+      }
+
+      const itemPrice = dbItem.price;
+      const unitTotal = itemPrice + addonsTotal;
+      calculatedSubtotal += unitTotal * item.quantity;
+
+      validatedItems.push({
+        id: dbItem.id,
+        name: dbItem.name,
+        price: itemPrice,
+        quantity: item.quantity,
+        selectedAddons: validatedAddons,
+        addonsTotal
+      });
+    }
+
+    // 2. Validate Coupon Code
+    let promoDiscountVal = 0;
+    let validatedCouponCode = null;
+    if (couponCode) {
+      const couponCheck = await verifyAndApplyCoupon(couponCode, customerPhone);
+      if (couponCheck.valid) {
+        validatedCouponCode = couponCheck.code;
+        // Discount is percentage of the subtotal
+        promoDiscountVal = parseFloat(((calculatedSubtotal * couponCheck.discount_percent) / 100).toFixed(2));
+      }
+    }
+
+    // 3. Validate Coins Redemption & Retrieve Wallet Details
+    const wallet = await getWalletDetails(customerPhone);
+    let coinDiscountVal = 0;
+    if (useCoins && wallet) {
+      if (wallet.balance > 0) {
+        // 1 coin = ₹1 discount. Max discount is the subtotal.
+        coinDiscountVal = Math.min(calculatedSubtotal, wallet.balance * 1.0);
+        coinDiscountVal = parseFloat(coinDiscountVal.toFixed(2));
+      }
+    }
+
+    // Fetch all settings to retrieve delivery and packing charges
+    const { data: settingsData } = await supabase.from("settings").select("*");
+    const settings = {};
+    if (settingsData) {
+      settingsData.forEach((s) => {
+        settings[s.key] = s.value;
+      });
+    }
+
+    const deliveryCharge = parseFloat(settings.delivery_charge || "15.00");
+    const packingCharge = parseFloat(settings.packing_charge || "10.00");
+
+    // Check if takeaway order based on deliveryAddress string
+    const isTakeaway = deliveryAddress && (deliveryAddress.startsWith("Takeaway") || deliveryAddress.includes("Pickup:"));
+    const activeDeliveryFee = isTakeaway ? 0 : deliveryCharge;
+    const activePackingFee = packingCharge;
+
+    // 4. Calculate Final Pricing
+    const promoAndCoinDiscount = parseFloat((promoDiscountVal + coinDiscountVal).toFixed(2));
+    const taxableAmount = Math.max(0, calculatedSubtotal - promoAndCoinDiscount);
+    const taxVal = parseFloat((taxableAmount * 0.08).toFixed(2));
+    const grandTotalVal = parseFloat((taxableAmount + taxVal + activePackingFee + activeDeliveryFee).toFixed(2));
+
+    // Calculate loyalty coins to earn:
+    // This loyalty offer applies only if the grand total is ₹300 or above. Otherwise, 0 coins are earned.
+    let coinsEarned = 0;
+    if (grandTotalVal >= 300) {
+      if (!wallet || wallet.order_count === 0) {
+        coinsEarned = 30;
+      } else {
+        const roundedAmount = Math.floor(grandTotalVal / 100) * 100;
+        coinsEarned = Math.floor(roundedAmount * 0.10);
+      }
+    }
+
+    // 5. Create Razorpay Order
+    // Amount in cents / smallest currency unit (multiply by 100 and round)
+    const razorpayAmount = Math.round(grandTotalVal * 100);
+
+    const options = {
+      amount: razorpayAmount,
+      currency: "INR", // standard INR test currency, UI maps this with 1:1 ratio
+      receipt: `receipt_${Date.now()}`,
+      notes: {
+        customerName,
+        customerPhone,
+        receiverName,
+        receiverPhone,
+        deliveryAddress,
+        landmark: landmark || "",
+        pincode,
+        specialInstructions: specialInstructions || "",
+        subtotal: calculatedSubtotal.toString(),
+        coinDiscount: coinDiscountVal.toString(),
+        promoDiscount: promoDiscountVal.toString(),
+        tax: taxVal.toString(),
+        grandTotal: grandTotalVal.toString(),
+        coinsEarned: coinsEarned.toString(),
+        couponCode: validatedCouponCode || "",
+        cartItemsJson: JSON.stringify(validatedItems)
+      }
+    };
+
+    const keyId = process.env.RAZORPAY_KEY_ID;
+    const keySecret = process.env.RAZORPAY_KEY_SECRET;
+    const isMock = !keyId || keyId === "your_razorpay_key" || !keySecret || keySecret === "your_razorpay_secret";
+
+    let orderId = `order_mock_${Date.now()}`;
+    let amount = razorpayAmount;
+    let currency = "INR";
+
+    if (!isMock) {
+      const razorpayOrder = await razorpay.orders.create(options);
+      orderId = razorpayOrder.id;
+      amount = razorpayOrder.amount;
+      currency = razorpayOrder.currency;
+    }
+
+    return NextResponse.json({
+      success: true,
+      isMock,
+      keyId: isMock ? "rzp_test_mock" : keyId,
+      orderId,
+      amount,
+      currency,
+      totals: {
+        subtotal: calculatedSubtotal,
+        coinDiscount: coinDiscountVal,
+        promoDiscount: promoDiscountVal,
+        tax: taxVal,
+        grandTotal: grandTotalVal,
+        coinsEarned
+      }
+    });
+
+  } catch (error) {
+    console.error("Error creating Razorpay order:", error);
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  }
+}

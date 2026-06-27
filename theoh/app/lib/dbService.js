@@ -1,0 +1,916 @@
+import { supabase } from "./supabaseClient";
+
+/**
+ * Fetch all menu categories, products, and their custom addons,
+ * returning them formatted for the frontend client-side rendering.
+ */
+export async function getMenu() {
+  const { data, error } = await supabase
+    .from("products")
+    .select(`
+      id,
+      category_id,
+      name,
+      price,
+      calories,
+      rating,
+      description,
+      image,
+      in_stock,
+      categories (
+        name,
+        product_addons (
+          id,
+          name,
+          price
+        )
+      )
+    `)
+    .order("id", { ascending: true });
+
+  if (error) {
+    console.error("Error fetching menu from Supabase:", error);
+    throw error;
+  }
+
+  // Format database records to match the frontend expectations
+  return data.map((item) => ({
+    id: item.id,
+    name: item.name,
+    price: parseFloat(item.price),
+    calories: item.calories,
+    rating: parseFloat(item.rating || 4.8),
+    category: item.categories?.name || "Sushi",
+    description: item.description,
+    image: item.image,
+    inStock: item.in_stock,
+    addons: item.categories?.product_addons?.map((addon) => ({
+      id: addon.id,
+      name: addon.name,
+      price: parseFloat(addon.price)
+    })) || []
+  }));
+}
+
+/**
+ * Verify if a promotional code is valid for a given customer phone.
+ */
+export async function verifyAndApplyCoupon(code, phone) {
+  if (!code) {
+    return { valid: false, message: "No coupon code provided." };
+  }
+
+  const cleanCode = code.trim().toUpperCase();
+
+  const { data: coupon, error } = await supabase
+    .from("coupons")
+    .select("*")
+    .eq("code", cleanCode)
+    .single();
+
+  if (error || !coupon) {
+    return { valid: false, message: "Invalid promotional code." };
+  }
+
+  if (!coupon.is_active) {
+    return { valid: false, message: "This coupon code has expired or is inactive." };
+  }
+
+  if (coupon.phone_restriction && coupon.phone_restriction !== phone) {
+    return { valid: false, message: "This coupon is restricted to a different customer phone." };
+  }
+
+  return {
+    valid: true,
+    code: coupon.code,
+    discount_percent: parseFloat(coupon.discount_percent)
+  };
+}
+
+/**
+ * Get wallet coin balance and order count for a guest customer by phone number.
+ */
+export async function getWalletDetails(phone) {
+  if (!phone) return { balance: 0, order_count: 0 };
+
+  const { data, error } = await supabase
+    .from("coin_wallet")
+    .select("balance, order_count")
+    .eq("phone", phone.trim())
+    .single();
+
+  if (error || !data) {
+    return { balance: 0, order_count: 0 };
+  }
+
+  return {
+    balance: data.balance || 0,
+    order_count: data.order_count || 0
+  };
+}
+
+/**
+ * Set up or update a guest's loyalty coin wallet, increment order count,
+ * deduct redeemed coins, and award newly earned order coins.
+ */
+export async function processWalletTransaction(phone, coinsEarned, coinsRedeemed) {
+  const cleanPhone = phone.trim();
+
+  // Fetch existing wallet details
+  const { data: wallet, error: fetchError } = await supabase
+    .from("coin_wallet")
+    .select("*")
+    .eq("phone", cleanPhone)
+    .single();
+
+  let newBalance = 0;
+  let newOrderCount = 1;
+
+  if (fetchError || !wallet) {
+    // New guest user wallet creation
+    newBalance = Math.max(0, 10 + coinsEarned - coinsRedeemed);
+    newOrderCount = 1;
+
+    const { error: insertError } = await supabase
+      .from("coin_wallet")
+      .insert({
+        phone: cleanPhone,
+        balance: newBalance,
+        order_count: newOrderCount,
+        updated_at: new Date().toISOString()
+      });
+
+    if (insertError) {
+      console.error("Error creating coin wallet:", insertError);
+      throw insertError;
+    }
+  } else {
+    // Update existing wallet
+    newOrderCount = (wallet.order_count || 0) + 1;
+    newBalance = Math.max(0, (wallet.balance || 0) - coinsRedeemed + coinsEarned);
+
+    const { error: updateError } = await supabase
+      .from("coin_wallet")
+      .update({
+        balance: newBalance,
+        order_count: newOrderCount,
+        updated_at: new Date().toISOString()
+      })
+      .eq("phone", cleanPhone);
+
+    if (updateError) {
+      console.error("Error updating coin wallet:", updateError);
+      throw updateError;
+    }
+  }
+
+  return {
+    balance: newBalance,
+    order_count: newOrderCount
+  };
+}
+
+/**
+ * Check if the current order triggers the 6th order loyalty discount coupon.
+ * If yes, generate and save a coupon code: 6THORDER-XXXX.
+ */
+export async function checkAndGenerate6thOrderCoupon(phone, newOrderCount) {
+  // Fetch settings for order trigger count
+  const { data: settingTrigger } = await supabase
+    .from("settings")
+    .select("value")
+    .eq("key", "order_reward_count_trigger")
+    .single();
+
+  const { data: settingDiscount } = await supabase
+    .from("settings")
+    .select("value")
+    .eq("key", "reward_coupon_discount")
+    .single();
+
+  const triggerCount = settingTrigger ? parseInt(settingTrigger.value, 10) : 6;
+  const discountPercent = settingDiscount ? parseFloat(settingDiscount.value) : 15.00;
+
+  // Verify condition
+  if (newOrderCount > 0 && newOrderCount % triggerCount === 0) {
+    // Generate unique 4 character code suffix
+    const suffix = Math.random().toString(36).substring(2, 6).toUpperCase();
+    const couponCode = `6THORDER-${suffix}`;
+
+    const { error: couponError } = await supabase
+      .from("coupons")
+      .insert({
+        code: couponCode,
+        discount_percent: discountPercent,
+        is_active: true,
+        phone_restriction: phone.trim()
+      });
+
+    if (couponError) {
+      console.error("Failed to insert generated 6th order coupon:", couponError);
+      return null;
+    }
+
+    return couponCode;
+  }
+
+  return null;
+}
+
+/**
+ * Creates and writes a fully paid order log and order items into the database,
+ * process wallet balance modifications, checks loyalty coupon awards,
+ * and creates logs for the admin dashboard notifications.
+ */
+export async function createOrder(orderData, items) {
+  const {
+    id,
+    razorpay_order_id,
+    razorpay_payment_id,
+    razorpay_signature,
+    customer_name,
+    customer_phone,
+    receiver_name,
+    receiver_phone,
+    delivery_address,
+    landmark,
+    pincode,
+    special_instructions,
+    subtotal,
+    coin_discount,
+    promo_discount,
+    tax,
+    grand_total,
+    coins_earned
+  } = orderData;
+
+  // Insert main order record
+  const { error: orderError } = await supabase
+    .from("orders")
+    .insert({
+      id,
+      razorpay_order_id,
+      razorpay_payment_id,
+      razorpay_signature,
+      customer_name,
+      customer_phone: customer_phone.trim(),
+      receiver_name,
+      receiver_phone: receiver_phone.trim(),
+      delivery_address,
+      landmark,
+      pincode,
+      special_instructions,
+      subtotal,
+      coin_discount: coin_discount || 0.00,
+      promo_discount: promo_discount || 0.00,
+      tax,
+      grand_total,
+      coins_earned: coins_earned || 0,
+      status: "Culinary Preparation",
+      status_class: "preparing"
+    });
+
+  if (orderError) {
+    console.error("Error creating database order:", orderError);
+    throw orderError;
+  }
+
+  // Upsert user profile details separately into the user_details table
+  try {
+    const cleanPhone = customer_phone.trim();
+    const isTakeaway = delivery_address && (delivery_address.startsWith("Takeaway") || delivery_address.includes("Pickup:"));
+
+    if (isTakeaway) {
+      // For takeaway, only update name, keeping the existing permanent address intact
+      const { data: existingUser } = await supabase
+        .from("user_details")
+        .select("delivery_address")
+        .eq("phone", cleanPhone)
+        .maybeSingle();
+
+      await supabase
+        .from("user_details")
+        .upsert({
+          phone: cleanPhone,
+          customer_name: customer_name,
+          delivery_address: existingUser?.delivery_address || "Sutton Place Hotel, Suite 1402",
+          updated_at: new Date().toISOString()
+        });
+    } else {
+      // Update name and new permanent delivery address
+      await supabase
+        .from("user_details")
+        .upsert({
+          phone: cleanPhone,
+          customer_name: customer_name,
+          delivery_address: delivery_address,
+          updated_at: new Date().toISOString()
+        });
+    }
+  } catch (err) {
+    console.error("Failsafe warning: Failed to upsert user_details on order creation:", err);
+  }
+
+  // Insert order item rows
+  const orderItemsData = items.map((item) => ({
+    order_id: id,
+    product_id: item.id || null,
+    name: item.name,
+    price: item.price,
+    quantity: item.quantity,
+    selected_addons: item.selectedAddons || []
+  }));
+
+  const { error: itemsError } = await supabase
+    .from("order_items")
+    .insert(orderItemsData);
+
+  if (itemsError) {
+    console.error("Error inserting order items:", itemsError);
+    // Cleanup order record since items failed
+    await supabase.from("orders").delete().eq("id", id);
+    throw itemsError;
+  }
+
+  // Coin calculations
+  // Conversion: 1 coin = ₹1.00 discount value
+  const coinsRedeemed = Math.round(coin_discount || 0);
+
+  // Update wallet and retrieve counts
+  let newOrderCount = 0;
+  try {
+    const walletResult = await processWalletTransaction(customer_phone, coins_earned, coinsRedeemed);
+    newOrderCount = walletResult.order_count;
+  } catch (err) {
+    console.error("Failsafe warning: wallet modification failed, proceeding with order logging.", err);
+  }
+
+  // Check for 6th order reward coupon
+  let generatedCoupon = null;
+  if (newOrderCount > 0) {
+    generatedCoupon = await checkAndGenerate6thOrderCoupon(customer_phone, newOrderCount);
+  }
+
+  // Write notification alert logs for active Admin view
+  let adminLogMessage = `Order ${id} created by ${customer_name} (₹${grand_total.toFixed(2)})`;
+  if (generatedCoupon) {
+    adminLogMessage += `. Loyalty Coupon generated: ${generatedCoupon}`;
+  }
+
+  await supabase
+    .from("admin_order_logs")
+    .insert({
+      order_id: id,
+      message: adminLogMessage,
+      read: false
+    });
+
+  return {
+    orderId: id,
+    generatedCoupon
+  };
+}
+
+/**
+ * Fetch all orders for the admin dashboard queue.
+ */
+export async function getAdminOrders() {
+  const { data, error } = await supabase
+    .from("orders")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    console.error("Error retrieving admin orders:", error);
+    throw error;
+  }
+
+  return data;
+}
+
+/**
+ * Update the preparation/shipping status of an active kitchen queue order.
+ */
+export async function updateOrderStatus(orderId, status, statusClass) {
+  const { data, error } = await supabase
+    .from("orders")
+    .update({ status, status_class: statusClass })
+    .eq("id", orderId)
+    .select()
+    .single();
+
+  if (error) {
+    console.error(`Error updating status for order ${orderId}:`, error);
+    throw error;
+  }
+
+  // Log update message
+  await supabase
+    .from("admin_order_logs")
+    .insert({
+      order_id: orderId,
+      message: `Order status for ${orderId} updated to '${status}'.`,
+      read: false
+    });
+
+  return data;
+}
+
+/**
+ * Fetch logs for admin alert systems.
+ */
+export async function getAdminLogs() {
+  const { data, error } = await supabase
+    .from("admin_order_logs")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(30);
+
+  if (error) {
+    console.error("Error retrieving admin activity logs:", error);
+    throw error;
+  }
+
+  return data;
+}
+
+/**
+ * Create a new product.
+ */
+export async function createProduct(product) {
+  const { category_id, name, price, calories, rating, description, image, in_stock } = product;
+  const { data, error } = await supabase
+    .from("products")
+    .insert({
+      category_id,
+      name,
+      price,
+      calories,
+      rating: rating || 4.8,
+      description,
+      image,
+      in_stock: in_stock !== false
+    })
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Update product details.
+ */
+export async function updateProduct(id, product) {
+  const { category_id, name, price, calories, rating, description, image, in_stock } = product;
+  const { data, error } = await supabase
+    .from("products")
+    .update({ category_id, name, price, calories, rating, description, image, in_stock })
+    .eq("id", id)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Delete a product.
+ */
+export async function deleteProduct(id) {
+  const { error } = await supabase
+    .from("products")
+    .delete()
+    .eq("id", id);
+
+  if (error) throw error;
+  return { success: true };
+}
+
+/**
+ * Create a new category.
+ */
+export async function createCategory(category) {
+  const { name } = category;
+  const { data, error } = await supabase
+    .from("categories")
+    .insert({ name })
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Update category details.
+ */
+export async function updateCategory(id, category) {
+  const { name } = category;
+  const { data, error } = await supabase
+    .from("categories")
+    .update({ name })
+    .eq("id", id)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Delete a category.
+ */
+export async function deleteCategory(id) {
+  const { error } = await supabase
+    .from("categories")
+    .delete()
+    .eq("id", id);
+
+  if (error) throw error;
+  return { success: true };
+}
+
+/**
+ * Create a product addon.
+ */
+export async function createAddon(addon) {
+  const { category_id, name, price } = addon;
+  const { data, error } = await supabase
+    .from("product_addons")
+    .insert({ category_id, name, price })
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Update a product addon.
+ */
+export async function updateAddon(id, addon) {
+  const { category_id, name, price } = addon;
+  const { data, error } = await supabase
+    .from("product_addons")
+    .update({ category_id, name, price })
+    .eq("id", id)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Delete a product addon.
+ */
+export async function deleteAddon(id) {
+  const { error } = await supabase
+    .from("product_addons")
+    .delete()
+    .eq("id", id);
+
+  if (error) throw error;
+  return { success: true };
+}
+
+/**
+ * Create a new offer.
+ */
+export async function createOffer(offer) {
+  const { title, badge, description, promo_code } = offer;
+  const { data, error } = await supabase
+    .from("offers")
+    .insert({ title, badge, description, promo_code })
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Update an offer.
+ */
+export async function updateOffer(id, offer) {
+  const { title, badge, description, promo_code } = offer;
+  const { data, error } = await supabase
+    .from("offers")
+    .update({ title, badge, description, promo_code })
+    .eq("id", id)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Delete an offer.
+ */
+export async function deleteOffer(id) {
+  const { error } = await supabase
+    .from("offers")
+    .delete()
+    .eq("id", id);
+
+  if (error) throw error;
+  return { success: true };
+}
+
+/**
+ * Create a coupon code.
+ */
+export async function createCoupon(coupon) {
+  const { code, discount_percent, is_active, phone_restriction } = coupon;
+  const { data, error } = await supabase
+    .from("coupons")
+    .insert({
+      code: code.trim().toUpperCase(),
+      discount_percent,
+      is_active: is_active !== false,
+      phone_restriction: phone_restriction || null
+    })
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Update a coupon code.
+ */
+export async function updateCoupon(code, coupon) {
+  const { discount_percent, is_active, phone_restriction } = coupon;
+  const { data, error } = await supabase
+    .from("coupons")
+    .update({ discount_percent, is_active, phone_restriction: phone_restriction || null })
+    .eq("code", code.trim().toUpperCase())
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Delete a coupon code.
+ */
+export async function deleteCoupon(code) {
+  const { error } = await supabase
+    .from("coupons")
+    .delete()
+    .eq("code", code.trim().toUpperCase());
+
+  if (error) throw error;
+  return { success: true };
+}
+
+/**
+ * Adjust wallet coins balance for a customer.
+ */
+export async function adjustWalletCoins(phone, actionType, amount) {
+  const cleanPhone = phone.trim();
+  const { data: wallet } = await supabase
+    .from("coin_wallet")
+    .select("*")
+    .eq("phone", cleanPhone)
+    .maybeSingle();
+
+  let currentBalance = 0;
+  let orderCount = 0;
+
+  if (wallet) {
+    currentBalance = wallet.balance || 0;
+    orderCount = wallet.order_count || 0;
+  }
+
+  let newBalance = 0;
+  if (actionType === "add") {
+    newBalance = currentBalance + amount;
+  } else if (actionType === "remove") {
+    newBalance = Math.max(0, currentBalance - amount);
+  } else if (actionType === "reset") {
+    newBalance = 0;
+  }
+
+  const payload = {
+    phone: cleanPhone,
+    balance: newBalance,
+    order_count: orderCount,
+    updated_at: new Date().toISOString()
+  };
+
+  const { data, error } = await supabase
+    .from("coin_wallet")
+    .upsert(payload)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Update global system settings.
+ */
+export async function updateSettings(settingsList) {
+  const promises = Object.entries(settingsList).map(([key, value]) => {
+    return supabase
+      .from("settings")
+      .upsert({ key, value: String(value) })
+      .select();
+  });
+
+  const results = await Promise.all(promises);
+  for (const res of results) {
+    if (res.error) throw res.error;
+  }
+
+  return { success: true };
+}
+
+/**
+ * Retrieve all store & business updates.
+ */
+export async function getUpdates() {
+  const { data, error } = await supabase
+    .from("business_updates")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    console.error("Error fetching updates:", error.message);
+    return [];
+  }
+  return data || [];
+}
+
+/**
+ * Create a new store & business update.
+ */
+export async function createUpdate(updateData) {
+  const { title, subtitle, content, tag, image_url } = updateData;
+  const { data, error } = await supabase
+    .from("business_updates")
+    .insert({
+      title,
+      subtitle,
+      content,
+      tag: tag || "New Store",
+      image_url: image_url || "/masala_oats.png"
+    })
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Update an existing store & business update.
+ */
+export async function updateUpdate(id, updateData) {
+  const { title, subtitle, content, tag, image_url } = updateData;
+  const { data, error } = await supabase
+    .from("business_updates")
+    .update({
+      title,
+      subtitle,
+      content,
+      tag,
+      image_url
+    })
+    .eq("id", id)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Delete a store & business update.
+ */
+export async function deleteUpdate(id) {
+  const { error } = await supabase
+    .from("business_updates")
+    .delete()
+    .eq("id", id);
+
+  if (error) throw error;
+  return { success: true };
+}
+
+/**
+ * Retrieve all events.
+ */
+export async function getEvents() {
+  const { data, error } = await supabase
+    .from("events")
+    .select("*")
+    .order("event_date", { ascending: true });
+
+  if (error) {
+    console.error("Error fetching events:", error.message);
+    return [];
+  }
+  return data || [];
+}
+
+/**
+ * Create a new event.
+ */
+export async function createEvent(eventData) {
+  const { title, location, event_date, description, requires_registration, image_url } = eventData;
+  const { data, error } = await supabase
+    .from("events")
+    .insert({
+      title,
+      location,
+      event_date,
+      description,
+      requires_registration: !!requires_registration,
+      image_url: image_url || "/south_indian_upma.png"
+    })
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Update an existing event.
+ */
+export async function updateEvent(id, eventData) {
+  const { title, location, event_date, description, requires_registration, image_url } = eventData;
+  const { data, error } = await supabase
+    .from("events")
+    .update({
+      title,
+      location,
+      event_date,
+      description,
+      requires_registration: !!requires_registration,
+      image_url
+    })
+    .eq("id", id)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Delete an event.
+ */
+export async function deleteEvent(id) {
+  const { error } = await supabase
+    .from("events")
+    .delete()
+    .eq("id", id);
+
+  if (error) throw error;
+  return { success: true };
+}
+
+/**
+ * Register a guest for an event.
+ */
+export async function registerForEvent(eventId, guestData) {
+  const { user_name, user_phone, user_email } = guestData;
+  const { data, error } = await supabase
+    .from("event_registrations")
+    .insert({
+      event_id: parseInt(eventId, 10),
+      user_name,
+      user_phone: user_phone.trim(),
+      user_email: user_email ? user_email.trim() : null
+    })
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Retrieve registrations for a specific event.
+ */
+export async function getEventRegistrations(eventId) {
+  const { data, error } = await supabase
+    .from("event_registrations")
+    .select("*")
+    .eq("event_id", parseInt(eventId, 10))
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    console.error("Error fetching event registrations:", error.message);
+    return [];
+  }
+  return data || [];
+}
