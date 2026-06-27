@@ -301,11 +301,11 @@ button {
   }
   .hero-grid {
     grid-template-columns: 1fr;
-    text-align: center;
+    text-align: left;
     gap: 60px;
   }
   .hero-left {
-    margin: 0 auto;
+    margin: 0;
   }
 }
 
@@ -352,8 +352,8 @@ button {
 
 @media (max-width: 1024px) {
   .hero-subtitle {
-    margin-left: auto;
-    margin-right: auto;
+    margin-left: 0;
+    margin-right: 0;
   }
   .hero-title {
     font-size: 3rem;
@@ -365,11 +365,11 @@ button {
     font-size: 2.5rem;
   }
   .hero-ctas {
-    flex-direction: column;
-    align-items: center;
+    flex-direction: row;
+    justify-content: flex-start;
   }
   .hero-section {
-    padding: 0 5% 30px 5%;
+    padding: 0 5% 45px 5%;
   }
 }
 
@@ -378,7 +378,7 @@ button {
     font-size: 2.2rem;
   }
   .hero-section {
-    padding: 0 5% 15px 5%;
+    padding: 0 5% 45px 5%;
   }
   .hero-left {
     padding-bottom: 0px;
