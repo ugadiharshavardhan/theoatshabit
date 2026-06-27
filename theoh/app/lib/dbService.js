@@ -720,7 +720,7 @@ export async function updateSettings(settingsList) {
   const promises = Object.entries(settingsList).map(([key, value]) => {
     return supabase
       .from("settings")
-      .upsert({ key, value: String(value) })
+      .upsert({ key, value: String(value) }, { onConflict: "key" })
       .select();
   });
 

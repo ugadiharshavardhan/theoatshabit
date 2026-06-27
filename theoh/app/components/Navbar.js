@@ -31,10 +31,10 @@ export default function Navbar({
     { name: "Home", id: "home" },
     { name: "Menu", id: "menu" },
     { name: "Offers", id: "offers" },
-    { name: "Updates", id: "updates" },
     { name: "About", id: "about" },
     { name: "FAQ", id: "faq" },
-    { name: "Contact", id: "contact" }
+    { name: "Contact", id: "contact" },
+    { name: "Updates", id: "updates" }
   ];
 
   const handleLinkClick = (id) => {

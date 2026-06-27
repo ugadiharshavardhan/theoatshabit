@@ -111,29 +111,31 @@ export default function ProductDetailsModal({ item, onClose, onAddToCart }) {
             </div>
 
             {/* Customization Addons */}
-            <div className="details-section customization-section">
-              <h4 className="section-title">Elevate Your Dish</h4>
-              <div className="addons-grid">
-                {addonsList.map((addon) => {
-                  const isChecked = selectedAddons.some(a => a.name === addon.name);
-                  return (
-                    <div 
-                      key={addon.id || addon.name} 
-                      className={`addon-card ${isChecked ? "selected" : ""}`}
-                      onClick={() => handleToggleAddon(addon)}
-                    >
-                      <div className="addon-checkbox">
-                        {isChecked && <Check size={12} color="white" />}
+            {item.category !== "Butter" && addonsList.length > 0 && (
+              <div className="details-section customization-section">
+                <h4 className="section-title">Elevate Your Dish</h4>
+                <div className="addons-grid">
+                  {addonsList.map((addon) => {
+                    const isChecked = selectedAddons.some(a => a.name === addon.name);
+                    return (
+                      <div 
+                        key={addon.id || addon.name} 
+                        className={`addon-card ${isChecked ? "selected" : ""}`}
+                        onClick={() => handleToggleAddon(addon)}
+                      >
+                        <div className="addon-checkbox">
+                          {isChecked && <Check size={12} color="white" />}
+                        </div>
+                        <div className="addon-info">
+                          <span className="addon-name">{addon.name}</span>
+                          <span className="addon-price">+₹{addon.price.toFixed(2)}</span>
+                        </div>
                       </div>
-                      <div className="addon-info">
-                        <span className="addon-name">{addon.name}</span>
-                        <span className="addon-price">+₹{addon.price.toFixed(2)}</span>
-                      </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Interactive Tabs */}
             <div className="details-section tabs-section">

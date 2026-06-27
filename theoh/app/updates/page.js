@@ -102,7 +102,7 @@ export default function UpdatesPage() {
         setActiveSection={() => {}}
       />
 
-      <main className="section-padding" style={{ marginTop: "120px", paddingBottom: "100px" }}>
+      <main className="section-padding" style={{ marginTop: "80px", paddingBottom: "100px" }}>
         <div style={{ maxWidth: "1000px", margin: "0 auto", padding: "0 24px" }}>
           {/* Back button */}
           <button 
@@ -135,106 +135,74 @@ export default function UpdatesPage() {
             <div style={{ width: "60px", height: "3px", background: "var(--accent-gold)", marginTop: "15px" }}></div>
           </div>
 
-          {/* Tab Selection Row */}
-          <div style={{ display: "flex", gap: "15px", borderBottom: "1px solid var(--border-color)", paddingBottom: "1px", marginBottom: "40px" }}>
-            <button 
-              onClick={() => setActiveTab("updates")}
-              style={{
-                background: "transparent",
-                border: "none",
-                color: activeTab === "updates" ? "var(--primary-brand)" : "var(--text-gray)",
-                fontSize: "1.1rem",
-                fontWeight: "700",
-                fontFamily: "var(--font-title)",
-                padding: "10px 20px",
-                position: "relative",
-                cursor: "pointer",
-                transition: "var(--transition-fast)"
-              }}
-            >
-              Brand Announcements
-              {activeTab === "updates" && <span style={{ position: "absolute", bottom: "-1px", left: "0", right: "0", height: "3px", background: "var(--primary-brand)", borderRadius: "2px" }} />}
-            </button>
-            <button 
-              onClick={() => setActiveTab("events")}
-              style={{
-                background: "transparent",
-                border: "none",
-                color: activeTab === "events" ? "var(--primary-brand)" : "var(--text-gray)",
-                fontSize: "1.1rem",
-                fontWeight: "700",
-                fontFamily: "var(--font-title)",
-                padding: "10px 20px",
-                position: "relative",
-                cursor: "pointer",
-                transition: "var(--transition-fast)"
-              }}
-            >
-              Upcoming Stall Events
-              {activeTab === "events" && <span style={{ position: "absolute", bottom: "-1px", left: "0", right: "0", height: "3px", background: "var(--primary-brand)", borderRadius: "2px" }} />}
-            </button>
-          </div>
-
+          {/* Tab Selection Row - REMOVED per request to show in one page */}
           {loading ? (
             <div style={{ display: "flex", justifyContent: "center", padding: "80px 0" }}>
               <div className="loading-spinner-luxury" style={{ borderTopColor: "var(--primary-brand)" }}></div>
             </div>
-          ) : activeTab === "updates" ? (
-            /* BRAND ANNOUNCEMENTS TAB */
-            updates.length === 0 ? (
-              <div style={{ textAlign: "center", padding: "80px 40px", color: "var(--text-gray)", background: "var(--card-bg)", borderRadius: "20px", border: "1px solid var(--border-color)", boxShadow: "var(--shadow-soft)", maxWidth: "550px", margin: "0 auto" }}>
-                <Sparkles size={28} style={{ color: "var(--accent-gold)", marginBottom: "20px" }} />
-                <h3 style={{ fontFamily: "var(--font-title)", color: "var(--primary-brand)", fontSize: "1.4rem", marginBottom: "10px" }}>Stay Tuned for News</h3>
-                <p style={{ margin: "0", fontSize: "0.95rem", lineHeight: "1.6" }}>New store expansion announcements and updates from the owners are coming soon.</p>
-              </div>
-            ) : (
-              <div className="updates-timeline" style={{ display: "flex", flexDirection: "column", gap: "35px" }}>
-                {updates.map((upd) => (
-                  <div 
-                    key={upd.id} 
-                    style={{ 
-                      background: "var(--card-bg)", 
-                      border: "1px solid var(--border-color)", 
-                      borderRadius: "20px", 
-                      padding: "30px", 
-                      boxShadow: "var(--shadow-soft)"
-                    }}
-                  >
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "30px", alignItems: "flex-start" }}>
-                      {upd.image_url && (
-                        <div style={{ flex: "1 1 280px", height: "220px", overflow: "hidden", borderRadius: "12px", border: "1px solid rgba(15, 77, 47, 0.08)" }}>
-                          <img src={upd.image_url} alt={upd.title} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                        </div>
-                      )}
-                      <div style={{ flex: "2 1 400px", display: "flex", flexDirection: "column", justifyContent: "space-between", minHeight: "220px" }}>
-                        <div>
-                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "15px" }}>
-                            <span style={{ background: "rgba(15, 77, 47, 0.06)", border: "1px solid rgba(15, 77, 47, 0.15)", color: "var(--primary-brand)", fontSize: "11px", fontWeight: "700", padding: "4px 12px", borderRadius: "20px", textTransform: "uppercase" }}>{upd.tag}</span>
-                            <span style={{ color: "var(--text-gray)", fontSize: "12px", display: "flex", alignItems: "center", gap: "6px" }}>
-                              <Calendar size={12} style={{ color: "var(--accent-gold)" }} />
-                              {new Date(upd.created_at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
-                            </span>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: "60px" }}>
+              
+              {/* SECTION: BRAND ANNOUNCEMENTS */}
+              <div>
+                <h2 style={{ color: "var(--primary-brand)", fontFamily: "var(--font-title)", fontSize: "2rem", marginBottom: "20px" }}>Brand Announcements</h2>
+                {updates.length === 0 ? (
+                  <div style={{ textAlign: "center", padding: "80px 40px", color: "var(--text-gray)", background: "var(--card-bg)", borderRadius: "20px", border: "1px solid var(--border-color)", boxShadow: "var(--shadow-soft)", maxWidth: "550px", margin: "0 auto" }}>
+                    <Sparkles size={28} style={{ color: "var(--accent-gold)", marginBottom: "20px" }} />
+                    <h3 style={{ fontFamily: "var(--font-title)", color: "var(--primary-brand)", fontSize: "1.4rem", marginBottom: "10px" }}>Stay Tuned for News</h3>
+                    <p style={{ margin: "0", fontSize: "0.95rem", lineHeight: "1.6" }}>New store expansion announcements and updates from the owners are coming soon.</p>
+                  </div>
+                ) : (
+                  <div className="updates-timeline" style={{ display: "flex", flexDirection: "column", gap: "35px" }}>
+                    {updates.map((upd) => (
+                      <div 
+                        key={upd.id} 
+                        style={{ 
+                          background: "var(--card-bg)", 
+                          border: "1px solid var(--border-color)", 
+                          borderRadius: "20px", 
+                          padding: "30px", 
+                          boxShadow: "var(--shadow-soft)"
+                        }}
+                      >
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "30px", alignItems: "flex-start" }}>
+                          {upd.image_url && (
+                            <div style={{ flex: "1 1 280px", height: "220px", overflow: "hidden", borderRadius: "12px", border: "1px solid rgba(15, 77, 47, 0.08)" }}>
+                              <img src={upd.image_url} alt={upd.title} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                            </div>
+                          )}
+                          <div style={{ flex: "2 1 400px", display: "flex", flexDirection: "column", justifyContent: "space-between", minHeight: "220px" }}>
+                            <div>
+                              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "15px" }}>
+                                <span style={{ background: "rgba(15, 77, 47, 0.06)", border: "1px solid rgba(15, 77, 47, 0.15)", color: "var(--primary-brand)", fontSize: "11px", fontWeight: "700", padding: "4px 12px", borderRadius: "20px", textTransform: "uppercase" }}>{upd.tag}</span>
+                                <span style={{ color: "var(--text-gray)", fontSize: "12px", display: "flex", alignItems: "center", gap: "6px" }}>
+                                  <Calendar size={12} style={{ color: "var(--accent-gold)" }} />
+                                  {new Date(upd.created_at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
+                                </span>
+                              </div>
+                              <h2 style={{ color: "var(--primary-brand)", fontSize: "1.6rem", fontWeight: "700", marginBottom: "8px", fontFamily: "var(--font-title)", marginTop: "0" }}>{upd.title}</h2>
+                              {upd.subtitle && <h3 style={{ color: "var(--accent-gold)", fontSize: "1rem", fontWeight: "600", marginBottom: "15px", marginTop: "0" }}>{upd.subtitle}</h3>}
+                              <p style={{ color: "var(--text-charcoal)", fontSize: "0.95rem", lineHeight: "1.7", margin: "0", opacity: 0.9 }}>{upd.content}</p>
+                            </div>
                           </div>
-                          <h2 style={{ color: "var(--primary-brand)", fontSize: "1.6rem", fontWeight: "700", marginBottom: "8px", fontFamily: "var(--font-title)", marginTop: "0" }}>{upd.title}</h2>
-                          {upd.subtitle && <h3 style={{ color: "var(--accent-gold)", fontSize: "1rem", fontWeight: "600", marginBottom: "15px", marginTop: "0" }}>{upd.subtitle}</h3>}
-                          <p style={{ color: "var(--text-charcoal)", fontSize: "0.95rem", lineHeight: "1.7", margin: "0", opacity: 0.9 }}>{upd.content}</p>
                         </div>
                       </div>
-                    </div>
+                    ))}
                   </div>
-                ))}
+                )}
               </div>
-            )
-          ) : (
-            /* STALL EVENTS & MEETUPS TAB */
-            events.length === 0 ? (
-              <div style={{ textAlign: "center", padding: "80px 40px", color: "var(--text-gray)", background: "var(--card-bg)", borderRadius: "20px", border: "1px solid var(--border-color)", boxShadow: "var(--shadow-soft)", maxWidth: "550px", margin: "0 auto" }}>
-                <Store size={32} style={{ color: "var(--accent-gold)", marginBottom: "20px" }} />
-                <h3 style={{ fontFamily: "var(--font-title)", color: "var(--primary-brand)", fontSize: "1.4rem", marginBottom: "10px" }}>No Events Scheduled</h3>
-                <p style={{ margin: "0", fontSize: "0.95rem", lineHeight: "1.6" }}>There are no upcoming pop-up kitchen stalls or startup meetup events scheduled at this moment. Stay tuned!</p>
-              </div>
-            ) : (
-              <div className="events-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "30px" }}>
+
+              {/* SECTION: STALL EVENTS & MEETUPS */}
+              <div>
+                <h2 style={{ color: "var(--primary-brand)", fontFamily: "var(--font-title)", fontSize: "2rem", marginBottom: "20px" }}>Upcoming Stall Events</h2>
+                {events.length === 0 ? (
+                  <div style={{ textAlign: "center", padding: "80px 40px", color: "var(--text-gray)", background: "var(--card-bg)", borderRadius: "20px", border: "1px solid var(--border-color)", boxShadow: "var(--shadow-soft)", maxWidth: "550px", margin: "0 auto" }}>
+                    <Store size={32} style={{ color: "var(--accent-gold)", marginBottom: "20px" }} />
+                    <h3 style={{ fontFamily: "var(--font-title)", color: "var(--primary-brand)", fontSize: "1.4rem", marginBottom: "10px" }}>No Events Scheduled</h3>
+                    <p style={{ margin: "0", fontSize: "0.95rem", lineHeight: "1.6" }}>There are no upcoming pop-up kitchen stalls or startup meetup events scheduled at this moment. Stay tuned!</p>
+                  </div>
+                ) : (
+                  <div className="events-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "30px" }}>
                 {events.map((evt) => (
                   <div 
                     key={evt.id} 
@@ -319,10 +287,11 @@ export default function UpdatesPage() {
                   </div>
                 ))}
               </div>
-            )
-          )}
-        </div>
-      </main>
+            )}
+          </div>
+        )}
+      </div>
+    </main>
 
       {/* REGISTRATION MODAL */}
       {registerEvent && (
