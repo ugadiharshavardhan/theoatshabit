@@ -366,19 +366,24 @@ button {
   }
   .hero-ctas {
     flex-direction: row;
+    flex-wrap: wrap;
     justify-content: flex-start;
   }
+  .hero-ctas .btn-primary, .hero-ctas .btn-secondary {
+    width: auto;
+    flex: 0 1 auto;
+  }
   .hero-section {
-    padding: 0 5% 45px 5%;
+    padding: 0 5% 80px 5%;
   }
 }
 
 @media (max-width: 480px) {
   .hero-title {
-    font-size: 2.2rem;
+    font-size: 1.8rem;
   }
   .hero-section {
-    padding: 0 5% 45px 5%;
+    padding: 0 5% 80px 5%;
   }
   .hero-left {
     padding-bottom: 0px;
@@ -392,17 +397,16 @@ button {
 
 @media (max-width: 1024px) {
   .hero-ctas {
-    justify-content: center;
+    justify-content: flex-start;
   }
 }
 
 @media (max-width: 480px) {
   .hero-ctas {
-    flex-direction: column;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-start;
     gap: 12px;
-  }
-  .hero-title {
-    font-size: 1.8rem;
   }
 }
 
