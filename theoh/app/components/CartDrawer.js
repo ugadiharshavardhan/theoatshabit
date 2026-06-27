@@ -27,16 +27,14 @@ export default function CartDrawer({
   const handleApplyPromo = (e) => {
     e.preventDefault();
     const code = promoCode.trim().toUpperCase();
-    if (code === "RESERVE10") {
-      setPromoDiscount(0.10); // 10% off
-      setPromoSuccess("Promo code RESERVE10 applied: 10% Off!");
-      setPromoError("");
-    } else if (code === "WELCOME20") {
-      setPromoDiscount(0.20); // 20% off
-      setPromoSuccess("Promo code WELCOME20 applied: 20% Off!");
+    const validCoupon = availableCoupons.find(c => c.code.toUpperCase() === code);
+    
+    if (validCoupon) {
+      setPromoDiscount(validCoupon.discount_percent / 100);
+      setPromoSuccess(`Promo code ${validCoupon.code} applied: ${validCoupon.discount_percent}% Off!`);
       setPromoError("");
     } else {
-      setPromoError("Invalid promotional code.");
+      setPromoError("Invalid or restricted promotional code.");
       setPromoSuccess("");
     }
   };

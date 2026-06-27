@@ -16,7 +16,7 @@ export async function POST(request) {
     }
 
     const keySecret = process.env.RAZORPAY_KEY_SECRET;
-    const isMock = !keySecret || keySecret === "your_razorpay_secret" || keySecret === "mock_key_secret";
+    const isMock = !keySecret || keySecret === "your_razorpay_key" || keySecret === "mock_key_secret" || razorpay_order_id.startsWith("order_mock");
 
     let verified = false;
 
@@ -77,7 +77,7 @@ export async function POST(request) {
       notes = orderDetails.notes;
     }
 
-    const items = JSON.parse(notes.cartItemsJson || "[]");
+    const items = body.cartItems || [];
 
     const orderData = {
       id: razorpay_order_id,

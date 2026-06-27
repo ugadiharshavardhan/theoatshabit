@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+export const dynamic = 'force-dynamic';
 import { supabase } from "@/app/lib/supabaseClient";
 import {
   updateOrderStatus,

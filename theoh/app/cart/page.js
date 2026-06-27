@@ -9,10 +9,13 @@ import { ShoppingBag, ArrowRight } from "lucide-react";
 export default function CartPage() {
   const [cart, setCart] = useState([]);
   const [userCoins, setUserCoins] = useState(0);
+  const [syncedPhone, setSyncedPhone] = useState("");
   const [orderHistory, setOrderHistory] = useState([]);
   const [checkoutSummary, setCheckoutSummary] = useState(null);
   const [coinDiscountApplied, setCoinDiscountApplied] = useState(false);
   const [promoDiscount, setPromoDiscount] = useState(0);
+  const [settings, setSettings] = useState({});
+  const [activeCoupons, setActiveCoupons] = useState([]);
 
   // Load state from localStorage on mount
   useEffect(() => {
@@ -20,11 +23,24 @@ export default function CartPage() {
       const storedCoins = localStorage.getItem("theoh_coins");
       const storedHistory = localStorage.getItem("theoh_history");
       const storedCart = localStorage.getItem("theoh_cart");
+      const storedPhone = localStorage.getItem("theoh_phone");
 
       if (storedCoins) setUserCoins(parseInt(storedCoins, 10));
       if (storedHistory) setOrderHistory(JSON.parse(storedHistory));
       if (storedCart) setCart(JSON.parse(storedCart));
+      if (storedPhone) setSyncedPhone(storedPhone);
     }
+    
+    // Fetch settings for dynamic tax and fees
+    fetch("/api/menu")
+      .then(res => res.json())
+      .then(data => {
+        if (data.success) {
+          if (data.settings) setSettings(data.settings);
+          if (data.coupons) setActiveCoupons(data.coupons);
+        }
+      })
+      .catch(err => console.error("Error fetching settings:", err));
   }, []);
 
   // Sync cart changes back to localStorage
@@ -75,7 +91,9 @@ export default function CartPage() {
   const promoDiscountVal = (subtotal - coinDiscountVal) * (promoDiscount / 100);
   const totalDiscount = coinDiscountVal + promoDiscountVal;
   const taxableAmount = Math.max(0, subtotal - totalDiscount);
-  const tax = taxableAmount * 0.08;
+  
+  const taxRate = parseFloat(settings.gst_percent || "8.0") / 100;
+  const tax = taxableAmount * taxRate;
   const grandTotal = taxableAmount + tax;
 
   const triggerCheckout = () => {
@@ -112,6 +130,9 @@ export default function CartPage() {
               setUserCoins(updatedCoins);
               localStorage.setItem("theoh_coins", updatedCoins.toString());
             }}
+            settings={settings}
+            activeCoupons={activeCoupons}
+            syncedPhone={syncedPhone}
           />
         ) : cart.length === 0 ? (
           <div className="empty-cart-state" style={{ padding: "80px 20px", textAlign: "center" }}>
@@ -168,7 +189,7 @@ export default function CartPage() {
                     <span>₹{subtotal.toFixed(2)}</span>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: "14px", color: "var(--accent-gold)" }}>
-                    <span>Tax (8%):</span>
+                    <span>Tax ({settings.gst_percent || "8.0"}%):</span>
                     <span>₹{tax.toFixed(2)}</span>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: "18px", fontWeight: "700", borderTop: "1px solid rgba(255,255,255,0.1)", paddingTop: "15px", marginTop: "5px" }}>

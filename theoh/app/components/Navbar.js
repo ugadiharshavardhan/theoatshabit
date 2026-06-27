@@ -30,7 +30,6 @@ export default function Navbar({
   const navLinks = [
     { name: "Home", id: "home" },
     { name: "Menu", id: "menu" },
-    { name: "Offers", id: "offers" },
     { name: "About", id: "about" },
     { name: "FAQ", id: "faq" },
     { name: "Contact", id: "contact" },

@@ -363,6 +363,15 @@ button {
 @media (max-width: 768px) {
   .hero-title {
     font-size: 2.5rem;
+    color: #ffffff;
+  }
+  .hero-mini-tag {
+    color: #ffffff;
+    background-color: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.2);
+  }
+  .hero-subtitle {
+    color: rgba(255, 255, 255, 0.9);
   }
   .hero-ctas {
     flex-direction: row;
@@ -375,6 +384,8 @@ button {
   }
   .hero-section {
     padding: 0 5% 80px 5%;
+    min-height: 70vh;
+    height: 70vh;
   }
 }
 

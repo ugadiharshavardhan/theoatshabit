@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { razorpay } from "@/app/lib/razorpayClient";
 import { getMenu, verifyAndApplyCoupon, getWalletDetails } from "@/app/lib/dbService";
+import { supabase } from "@/app/lib/supabaseClient";
 
 export async function POST(request) {
   try {
@@ -114,6 +115,7 @@ export async function POST(request) {
 
     const deliveryCharge = parseFloat(settings.delivery_charge || "15.00");
     const packingCharge = parseFloat(settings.packing_charge || "10.00");
+    const taxRate = parseFloat(settings.gst_percent || "8.0") / 100;
 
     // Check if takeaway order based on deliveryAddress string
     const isTakeaway = deliveryAddress && (deliveryAddress.startsWith("Takeaway") || deliveryAddress.includes("Pickup:"));
@@ -123,7 +125,7 @@ export async function POST(request) {
     // 4. Calculate Final Pricing
     const promoAndCoinDiscount = parseFloat((promoDiscountVal + coinDiscountVal).toFixed(2));
     const taxableAmount = Math.max(0, calculatedSubtotal - promoAndCoinDiscount);
-    const taxVal = parseFloat((taxableAmount * 0.08).toFixed(2));
+    const taxVal = parseFloat((taxableAmount * taxRate).toFixed(2));
     const grandTotalVal = parseFloat((taxableAmount + taxVal + activePackingFee + activeDeliveryFee).toFixed(2));
 
     // Calculate loyalty coins to earn:
@@ -161,14 +163,13 @@ export async function POST(request) {
         tax: taxVal.toString(),
         grandTotal: grandTotalVal.toString(),
         coinsEarned: coinsEarned.toString(),
-        couponCode: validatedCouponCode || "",
-        cartItemsJson: JSON.stringify(validatedItems)
+        couponCode: validatedCouponCode || ""
       }
     };
 
     const keyId = process.env.RAZORPAY_KEY_ID;
     const keySecret = process.env.RAZORPAY_KEY_SECRET;
-    const isMock = !keyId || keyId === "your_razorpay_key" || !keySecret || keySecret === "your_razorpay_secret";
+    const isMock = !keyId || keyId === "your_razorpay_key" || !keySecret || keySecret === "your_razorpay_secret" || razorpayAmount < 100;
 
     let orderId = `order_mock_${Date.now()}`;
     let amount = razorpayAmount;
@@ -195,11 +196,13 @@ export async function POST(request) {
         tax: taxVal,
         grandTotal: grandTotalVal,
         coinsEarned
-      }
+      },
+      validatedItems
     });
 
   } catch (error) {
     console.error("Error creating Razorpay order:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    const errorMsg = error.error?.description || error.description || error.message || "Unknown payment creation error.";
+    return NextResponse.json({ success: false, error: errorMsg }, { status: 500 });
   }
 }

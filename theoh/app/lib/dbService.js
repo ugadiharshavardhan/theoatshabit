@@ -717,18 +717,25 @@ export async function adjustWalletCoins(phone, actionType, amount) {
  * Update global system settings.
  */
 export async function updateSettings(settingsList) {
-  const promises = Object.entries(settingsList).map(([key, value]) => {
-    return supabase
+  const promises = Object.entries(settingsList).map(async ([key, value]) => {
+    const stringValue = String(value);
+    const { data, error } = await supabase
       .from("settings")
-      .upsert({ key, value: String(value) }, { onConflict: "key" })
+      .update({ value: stringValue })
+      .eq("key", key)
       .select();
+
+    if (error) throw error;
+
+    if (!data || data.length === 0) {
+      const { error: insError } = await supabase
+        .from("settings")
+        .insert({ key, value: stringValue });
+      if (insError) throw insError;
+    }
   });
 
-  const results = await Promise.all(promises);
-  for (const res of results) {
-    if (res.error) throw res.error;
-  }
-
+  await Promise.all(promises);
   return { success: true };
 }
 

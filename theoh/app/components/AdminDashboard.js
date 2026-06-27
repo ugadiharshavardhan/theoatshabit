@@ -43,6 +43,7 @@ export default function AdminDashboard({
 
   // Search and Filter States
   const [orderFilter, setOrderFilter] = useState("All"); // All, Pending, Preparing, Delivering, Completed, Cancelled
+  const [orderDateFilter, setOrderDateFilter] = useState("");
   const [orderSearch, setOrderSearch] = useState("");
   const [productSearch, setProductSearch] = useState("");
   const [customerSearch, setCustomerSearch] = useState("");
@@ -366,6 +367,7 @@ export default function AdminDashboard({
       action,
       code: couponForm.code,
       coupon: {
+        code: couponForm.code,
         discount_percent: parseFloat(couponForm.discount_percent),
         is_active: couponForm.is_active,
         phone_restriction: couponForm.phone_restriction || null
@@ -621,6 +623,15 @@ export default function AdminDashboard({
   // Filters for Orders
   const getFilteredOrders = () => {
     let list = activeOrders;
+    
+    // Date filter
+    if (orderDateFilter) {
+      list = list.filter(o => {
+        if (!o.createdAt) return false;
+        return o.createdAt.startsWith(orderDateFilter);
+      });
+    }
+
     // Status filters
     if (orderFilter !== "All") {
       list = list.filter(o => {
@@ -824,7 +835,6 @@ export default function AdminDashboard({
             { id: "payments", label: "Payments", icon: <IndianRupee size={16} /> },
             { id: "updates", label: "Business Updates", icon: <Calendar size={16} /> },
             { id: "events", label: "Stall Events", icon: <Calendar size={16} /> },
-            { id: "analytics", label: "Analytics Charts", icon: <IndianRupee size={16} /> },
             { id: "settings", label: "Console Settings", icon: <Settings size={16} /> }
           ].map(tab => (
             <button
@@ -1020,6 +1030,15 @@ export default function AdminDashboard({
                   style={{ border: "none", background: "transparent", color: "#fff", outline: "none", width: "100%", fontSize: "13px" }}
                 />
               </div>
+              <div className="search-box-wrapper" style={{ display: "flex", alignItems: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "6px", padding: "5px 12px", width: "180px" }}>
+                <Calendar size={14} style={{ marginRight: "10px", color: "var(--accent-gold)" }} />
+                <input 
+                  type="date" 
+                  value={orderDateFilter}
+                  onChange={(e) => setOrderDateFilter(e.target.value)}
+                  style={{ border: "none", background: "transparent", color: "#fff", outline: "none", width: "100%", fontSize: "13px", colorScheme: "dark" }}
+                />
+              </div>
               <div className="filter-tabs" style={{ display: "flex", gap: "8px" }}>
                 {["All", "Pending", "Preparing", "Delivering", "Completed", "Cancelled"].map(f => (
                   <button 
@@ -1200,11 +1219,7 @@ export default function AdminDashboard({
                       </div>
                       <div className="input-group">
                         <label>Asset Image URL</label>
-                        <select value={productForm.image} onChange={(e)=>setProductForm({...productForm, image: e.target.value})}>
-                          <option value="/hero_sushi_bowl.png">Chirashi Sushi Bowl</option>
-                          <option value="/wagyu_beef.png">A5 Wagyu Beef</option>
-                          <option value="/matcha_lava.png">Matcha Lava Cake</option>
-                        </select>
+                        <input type="text" placeholder="https://..." value={productForm.image} onChange={(e)=>setProductForm({...productForm, image: e.target.value})} required />
                       </div>
                     </div>
                     <div className="input-group">
@@ -1952,62 +1967,6 @@ export default function AdminDashboard({
                 </table>
               </div>
             )}
-          </div>
-        )}
-
-        {/* ========================================================
-            TAB 11: ANALYTICS CHARTS
-            ======================================================== */}
-        {activeTab === "analytics" && (
-          <div className="console-tab-pane">
-            <div className="dashboard-charts-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "25px" }}>
-              <div className="chart-card glass-effect" style={{ padding: "20px", borderRadius: "8px" }}>
-                <h4>Monthly Revenue Growth</h4>
-                <div style={{ padding: "20px" }}>
-                  <svg viewBox="0 0 500 200" width="100%" height="150">
-                    {/* Visual Bar chart for monthly revenue */}
-                    {[
-                      { month: "Jan", val: 80 }, { month: "Feb", val: 100 }, { month: "Mar", val: 120 },
-                      { month: "Apr", val: 110 }, { month: "May", val: 150 }, { month: "Jun", val: 180 }
-                    ].map((bar, i) => (
-                      <g key={i}>
-                        <rect x={35 + i * 75} y={180 - bar.val} width="35" height={bar.val} fill="#2E7D32" rx="3" />
-                        <text x={42 + i * 75} y="195" fill="rgba(255,255,255,0.6)" fontSize="10">{bar.month}</text>
-                        <text x={42 + i * 75} y={170 - bar.val} fill="#fff" fontSize="9">₹{bar.val}k</text>
-                      </g>
-                    ))}
-                    <line x1="20" y1="180" x2="480" y2="180" stroke="rgba(255,255,255,0.15)" />
-                  </svg>
-                </div>
-              </div>
-
-              <div className="chart-card glass-effect" style={{ padding: "20px", borderRadius: "8px" }}>
-                <h4>Category Sales splits</h4>
-                <div style={{ padding: "20px", display: "flex", gap: "20px", alignItems: "center" }}>
-                  <svg viewBox="0 0 200 200" width="150" height="150">
-                    {/* Donut chart for category sales */}
-                    <circle cx="100" cy="100" r="70" fill="none" stroke="#0F4D2F" strokeWidth="20" />
-                    <circle cx="100" cy="100" r="70" fill="none" stroke="#2E7D32" strokeWidth="20" strokeDasharray="180 300" strokeDashoffset="45" />
-                    <circle cx="100" cy="100" r="70" fill="none" stroke="#4B9FE1" strokeWidth="20" strokeDasharray="100 300" strokeDashoffset="245" />
-                    <circle cx="100" cy="100" r="50" fill="#0A0B09" />
-                  </svg>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px" }}>
-                      <span style={{ display: "inline-block", width: "12px", height: "12px", background: "#2E7D32" }}></span>
-                      <span>Sushi (48%)</span>
-                    </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px" }}>
-                      <span style={{ display: "inline-block", width: "12px", height: "12px", background: "#0F4D2F" }}></span>
-                      <span>Hot Plates (35%)</span>
-                    </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px" }}>
-                      <span style={{ display: "inline-block", width: "12px", height: "12px", background: "#4B9FE1" }}></span>
-                      <span>Desserts & Pairings (17%)</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
           </div>
         )}
 

@@ -485,6 +485,8 @@ export default function Home() {
             addUserCoins={(coins) => setUserCoins(prev => prev + coins)}
             onViewDashboard={() => setActiveDashboard("user")}
             settings={settings}
+            syncedPhone={syncedPhone}
+            activeCoupons={activeCoupons}
           />
         </main>
       ) : (
@@ -495,6 +497,23 @@ export default function Home() {
             <video autoPlay loop muted playsInline className="hero-video-bg">
               <source src="https://res.cloudinary.com/dcttatiuj/video/upload/v1782570543/the_oh_hmh2vk.mp4" type="video/mp4" />
             </video>
+            
+            <img 
+              src="/theoh.jpg" 
+              alt="The OH Logo" 
+              style={{
+                position: "absolute",
+                bottom: "30px",
+                right: "7%",
+                width: "80px",
+                height: "80px",
+                borderRadius: "50%",
+                objectFit: "cover",
+                zIndex: 10,
+                boxShadow: "0 8px 24px rgba(0,0,0,0.4)",
+                border: "2px solid var(--accent-gold)"
+              }} 
+            />
             
             <div className="hero-grid">
               
@@ -540,34 +559,7 @@ export default function Home() {
             </div>
           </section>
 
-          {/* SECTION 2: OFFERS / PROMO CARDS */}
-          <section id="offers" className="offers-section section-padding">
-            <div className="section-header">
-              <span className="section-subtitle">EXCLUSIVE DINING CARDS</span>
-              <h2 className="section-title">Lounge Reserve Benefits</h2>
-              <div className="header-divider"></div>
-            </div>
 
-            <div className="offers-grid">
-              <div className="offer-card glass-effect">
-                <div className="offer-badge">20% OFF</div>
-                <h3 className="offer-title">Guest Welcome Accord</h3>
-                <p className="offer-desc">Apply code <strong>WELCOME20</strong> in your lounge cart selection to redeem 20% off your initial culinary order.</p>
-                <div className="offer-footer">
-                  <span>VALID ON INITIAL SELECTION</span>
-                </div>
-              </div>
-
-              <div className="offer-card glass-effect">
-                <div className="offer-badge">10% OFF</div>
-                <h3 className="offer-title">Reserve Club Member</h3>
-                <p className="offer-desc">Utilize promo code <strong>RESERVE10</strong> on order subtotals above ₹500 to earn 10% cash discount value.</p>
-                <div className="offer-footer">
-                  <span>VALID ON RESERVES OVER ₹500</span>
-                </div>
-              </div>
-            </div>
-          </section>
 
           {/* SECTION 3: MENU FILTER & PRODUCTS CATALOG */}
           <section id="menu" className="menu-section section-padding">
