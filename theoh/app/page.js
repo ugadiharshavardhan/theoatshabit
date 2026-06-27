@@ -493,7 +493,7 @@ export default function Home() {
           {/* SECTION 1: HERO SECTION */}
           <section id="home" className="hero-section" ref={heroRef}>
             <video autoPlay loop muted playsInline className="hero-video-bg">
-              <source src="/the OH!.mp4" type="video/mp4" />
+              <source src="https://res.cloudinary.com/dcttatiuj/video/upload/v1782570543/the_oh_hmh2vk.mp4" type="video/mp4" />
             </video>
             
             <div className="hero-grid">
@@ -613,7 +613,7 @@ export default function Home() {
           <section id="about" className="about-section section-padding">
             <div className="about-grid">
               <div className="about-left">
-                <img src="/oats_smoothie.png" alt="Oats Smoothie" className="about-main-img" />
+                <img src="/about_oats.png" alt="The OH Oats Preparation" className="about-main-img" />
                 <div className="about-img-tag glass-effect">
                   <Award size={18} className="icon-gold" /> Premium Organic Ingredients
                 </div>
