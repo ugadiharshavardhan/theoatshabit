@@ -127,7 +127,7 @@ export default function CartPage() {
         ) : (
           <div className="cart-page-content" style={{ maxWidth: "1200px", margin: "0 auto", padding: "20px" }}>
             <h2 className="section-title" style={{ marginBottom: "30px" }}>Fine Dining Cart Selections</h2>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 380px", gap: "40px" }}>
+            <div className="cart-layout-grid">
               
               {/* Cart List */}
               <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>

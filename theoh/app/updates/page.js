@@ -289,7 +289,8 @@ export default function UpdatesPage() {
               </div>
             )}
           </div>
-        )}
+        </div>
+      )}
       </div>
     </main>
 

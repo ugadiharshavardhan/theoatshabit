@@ -2527,6 +2527,12 @@
   text-align: center;
 }
 
+.cart-layout-grid {
+  display: grid;
+  grid-template-columns: 1fr 380px;
+  gap: 40px;
+}
+
 @media (max-width: 768px) {
   .btn-primary, .btn-secondary, .hover-gold-button, .user-panel-btn {
     padding: 10px 16px;
@@ -2538,5 +2544,14 @@
   .user-panel-content, .admin-analytics-grid {
     padding: 15px;
     gap: 15px;
+  }
+  .cart-layout-grid {
+    grid-template-columns: 1fr;
+    gap: 25px;
+  }
+  .checkout-stepper-wrapper {
+    padding: 24px 15px !important;
+    margin: 0 10px !important;
+    width: calc(100% - 20px) !important;
   }
 }
