@@ -176,16 +176,16 @@ export async function verifyAndApplyCoupon(code, phone, orderSubtotal = null) {
     return { valid: false, message: "Welcome coupon is for first-time customers only." };
   }
 
-  if (cleanCode.includes("RESERVE") && orderCount === 0) {
+  if (cleanCode.includes("RESERVE") && cleanCode !== "RESERVE10" && orderCount === 0) {
     return { valid: false, message: "Reserve coupon is for returning customers only." };
   }
 
   if (cleanCode === "RESERVE10") {
     const sub = orderSubtotal != null ? parseFloat(orderSubtotal) : null;
-    if (sub != null && sub <= RESERVE10_MIN_SUBTOTAL) {
+    if (sub != null && sub < RESERVE10_MIN_SUBTOTAL) {
       return {
         valid: false,
-        message: `RESERVE10 applies only when item total exceeds ₹${RESERVE10_MIN_SUBTOTAL}.`
+        message: `RESERVE10 gives 10% off when item total is ₹${RESERVE10_MIN_SUBTOTAL} or more.`
       };
     }
   }

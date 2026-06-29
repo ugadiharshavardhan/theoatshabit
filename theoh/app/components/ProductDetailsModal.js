@@ -124,26 +124,30 @@ export default function ProductDetailsModal({ item, onClose, onAddToCart, cartLi
               </div>
 
               <p className="details-intro-desc">{item.description}</p>
-              {sizes.length > 1 ? (
-                <div className="details-size-options">
-                  {sizes.map((sizeOption) => (
-                    <button
-                      key={sizeOption.label}
-                      type="button"
-                      className={`details-size-btn ${selectedSize.label === sizeOption.label ? "active" : ""}`}
-                      onClick={() => setSelectedSize(sizeOption)}
-                    >
-                      <span>{sizeOption.label}</span>
-                      <strong>₹{Number(sizeOption.price).toFixed(0)}</strong>
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <div className="details-price-row">
-                  <span className="details-base-price">₹{Number(selectedSize.price).toFixed(2)}</span>
-                  <span className="details-label">Base Price</span>
-                </div>
-              )}
+
+              <div className="details-size-section">
+                <h4 className="details-size-heading">Size &amp; Price</h4>
+                {sizes.length > 1 ? (
+                  <div className="details-size-options">
+                    {sizes.map((sizeOption) => (
+                      <button
+                        key={sizeOption.label}
+                        type="button"
+                        className={`details-size-btn ${selectedSize.label === sizeOption.label ? "active" : ""}`}
+                        onClick={() => setSelectedSize(sizeOption)}
+                      >
+                        <span>{sizeOption.label}</span>
+                        <strong>₹{Number(sizeOption.price).toFixed(0)}</strong>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="details-price-row">
+                    <span className="details-base-price">₹{Number(selectedSize.price).toFixed(2)}</span>
+                    <span className="details-label">{selectedSize.label} — Base Price</span>
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Customization Addons */}

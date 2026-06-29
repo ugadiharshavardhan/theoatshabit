@@ -1,12 +1,14 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { X, MapPin, Check, ShieldAlert, Navigation } from "lucide-react";
+import { X, MapPin, Check, ShieldAlert, Navigation, Search } from "lucide-react";
 import {
   getCurrentPositionAsync,
   reverseGeocodeCoords,
-  encodeMapAddress
+  encodeMapAddress,
+  searchPlaces
 } from "../lib/geolocation";
+import { KITCHEN_LAT, KITCHEN_LNG } from "../lib/delivery";
 
 const LEAFLET_CSS = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
 const LEAFLET_JS = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
@@ -53,10 +55,17 @@ export default function LocationVerifierModal({ isOpen, onClose, onConfirm }) {
 
   const [loading, setLoading] = useState(true);
   const [statusText, setStatusText] = useState("Loading map…");
-  const [errorMsg, setErrorMsg] = useState("");
+  const [bootError, setBootError] = useState("");
+  const [gpsWarning, setGpsWarning] = useState("");
   const [locationData, setLocationData] = useState(null);
   const [geocoding, setGeocoding] = useState(false);
   const [bootKey, setBootKey] = useState(0);
+  const [mapReady, setMapReady] = useState(false);
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searching, setSearching] = useState(false);
+  const [searchResults, setSearchResults] = useState([]);
+  const [searchError, setSearchError] = useState("");
 
   const destroyMap = useCallback(() => {
     if (geocodeTimerRef.current) {
@@ -68,6 +77,7 @@ export default function LocationVerifierModal({ isOpen, onClose, onConfirm }) {
       mapRef.current = null;
       markerRef.current = null;
     }
+    setMapReady(false);
   }, []);
 
   const scheduleReverseGeocode = useCallback((lat, lng) => {
@@ -132,6 +142,7 @@ export default function LocationVerifierModal({ isOpen, onClose, onConfirm }) {
 
       mapRef.current = map;
       markerRef.current = marker;
+      setMapReady(true);
 
       setTimeout(() => map.invalidateSize(), 100);
     },
@@ -142,7 +153,11 @@ export default function LocationVerifierModal({ isOpen, onClose, onConfirm }) {
     if (!isOpen) {
       destroyMap();
       setLocationData(null);
-      setErrorMsg("");
+      setBootError("");
+      setGpsWarning("");
+      setSearchQuery("");
+      setSearchResults([]);
+      setSearchError("");
       return;
     }
 
@@ -150,25 +165,42 @@ export default function LocationVerifierModal({ isOpen, onClose, onConfirm }) {
 
     async function bootstrap() {
       setLoading(true);
-      setErrorMsg("");
-      setStatusText("Allow location access to show your area…");
+      setBootError("");
+      setGpsWarning("");
+      setSearchQuery("");
+      setSearchResults([]);
+      setSearchError("");
+      setStatusText("Loading map…");
 
       try {
         const L = await loadLeaflet();
-        const pos = await getCurrentPositionAsync();
+        let lat = KITCHEN_LAT;
+        let lng = KITCHEN_LNG;
+
+        try {
+          setStatusText("Getting your location…");
+          const pos = await getCurrentPositionAsync();
+          lat = pos.latitude;
+          lng = pos.longitude;
+        } catch (gpsErr) {
+          setGpsWarning(
+            `${gpsErr.message} Search for a place below, then drag the pin to your exact delivery spot.`
+          );
+        }
+
         if (cancelled) return;
 
-        setStatusText("Drag the pin or tap the map to mark your exact delivery spot.");
+        setStatusText("Search for an area or drag the pin to your exact delivery point.");
         setLoading(false);
 
         await new Promise((r) => requestAnimationFrame(r));
         if (cancelled) return;
 
-        initMap(L, pos.latitude, pos.longitude);
-        scheduleReverseGeocode(pos.latitude, pos.longitude);
+        initMap(L, lat, lng);
+        scheduleReverseGeocode(lat, lng);
       } catch (err) {
         if (!cancelled) {
-          setErrorMsg(err.message);
+          setBootError(err.message);
           setLoading(false);
         }
       }
@@ -185,7 +217,7 @@ export default function LocationVerifierModal({ isOpen, onClose, onConfirm }) {
   const retryBootstrap = () => setBootKey((k) => k + 1);
 
   const recenterOnMe = async () => {
-    setErrorMsg("");
+    setGpsWarning("");
     if (!mapRef.current) {
       retryBootstrap();
       return;
@@ -195,8 +227,36 @@ export default function LocationVerifierModal({ isOpen, onClose, onConfirm }) {
       movePin(pos.latitude, pos.longitude);
       mapRef.current?.setView([pos.latitude, pos.longitude], 17);
     } catch (err) {
-      setErrorMsg(err.message);
+      setGpsWarning(err.message);
     }
+  };
+
+  const handlePlaceSearch = async () => {
+    const q = searchQuery.trim();
+    if (!q) return;
+
+    setSearching(true);
+    setSearchError("");
+    setSearchResults([]);
+
+    try {
+      const results = await searchPlaces(q);
+      setSearchResults(results);
+      if (results.length === 0) {
+        setSearchError("No places found. Try a nearby area, landmark, or city name.");
+      }
+    } catch (err) {
+      setSearchError(err.message || "Search failed. Please try again.");
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const goToPlace = (place) => {
+    setSearchResults([]);
+    setSearchError("");
+    movePin(place.latitude, place.longitude);
+    mapRef.current?.setView([place.latitude, place.longitude], 16);
   };
 
   if (!isOpen) return null;
@@ -214,7 +274,7 @@ export default function LocationVerifierModal({ isOpen, onClose, onConfirm }) {
         </div>
 
         <p className="location-modal-hint">
-          We use your GPS to show your area first. Tap the map or drag the pin to your exact delivery point — text address entry is not allowed.
+          Search for a place (e.g. office, friend&apos;s area) or use GPS for your current area. Tap the map or drag the pin to mark the exact delivery spot.
         </p>
 
         {loading && (
@@ -224,19 +284,65 @@ export default function LocationVerifierModal({ isOpen, onClose, onConfirm }) {
           </div>
         )}
 
-        {errorMsg && !loading && (
+        {bootError && !loading && (
           <div className="location-modal-error">
             <ShieldAlert size={32} />
-            <p>{errorMsg}</p>
+            <p>{bootError}</p>
             <button type="button" className="btn-secondary" onClick={retryBootstrap}>
-              Retry Location
+              Retry
             </button>
           </div>
         )}
 
-        {!loading && (
+        {!loading && !bootError && (
           <>
+            {gpsWarning && (
+              <div className="location-gps-warning">
+                <ShieldAlert size={16} />
+                <span>{gpsWarning}</span>
+              </div>
+            )}
+
             <div className="location-map-toolbar">
+              <div className="location-search-row">
+                <input
+                  type="text"
+                  className="location-search-input"
+                  placeholder="Search place or area (e.g. Gachibowli, Banjara Hills)"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handlePlaceSearch();
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="location-search-btn"
+                  onClick={handlePlaceSearch}
+                  disabled={searching || !searchQuery.trim()}
+                >
+                  <Search size={16} />
+                  {searching ? "…" : "Search"}
+                </button>
+              </div>
+
+              {searchError && <p className="location-search-error">{searchError}</p>}
+
+              {searchResults.length > 0 && (
+                <ul className="location-search-results">
+                  {searchResults.map((place, idx) => (
+                    <li key={`${place.latitude}-${place.longitude}-${idx}`}>
+                      <button type="button" onClick={() => goToPlace(place)}>
+                        {place.label}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
               <button type="button" className="use-current-location-btn" onClick={recenterOnMe}>
                 <Navigation size={14} /> Re-center on my GPS
               </button>
@@ -244,7 +350,7 @@ export default function LocationVerifierModal({ isOpen, onClose, onConfirm }) {
 
             <div ref={mapContainerRef} className="location-map-container" />
 
-            {locationData && (
+            {mapReady && locationData && (
               <div className="location-pin-details">
                 <div className="location-coords-row">
                   <span><strong>Lat:</strong> {locationData.latitude.toFixed(6)}</span>

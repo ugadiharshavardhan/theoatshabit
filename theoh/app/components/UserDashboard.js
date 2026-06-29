@@ -55,7 +55,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
             phone: data.wallet.phone
           });
           if (onFetchProfile) {
-            onFetchProfile(data.wallet.balance, data.orders, active);
+            onFetchProfile(data.wallet.balance, data.orders || [], active);
           }
         }
       } catch (err) {
@@ -79,7 +79,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
       const data = await res.json();
       if (data.success) {
         if (onFetchProfile) {
-          onFetchProfile(data.wallet.balance, data.orders, phoneInput);
+          onFetchProfile(data.wallet.balance, data.orders || [], phoneInput);
         }
         setSyncedProfile({
           customerName: data.wallet.customerName,
@@ -200,7 +200,8 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
     setErrorMsg("");
   };
 
-  const displayHistory = orderHistory || [];
+  const displayHistory = Array.isArray(orderHistory) ? orderHistory : [];
+  const hasAccessedSuite = Boolean(syncedProfile || (phoneInput.trim() && phoneInput.replace(/[^0-9]/g, "").length >= 10));
 
   return (
     <div className="dashboard-wrapper">
@@ -394,6 +395,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
           </div>
           
           <div className="orders-table-wrapper">
+            {displayHistory.length > 0 && (
             <div className="orders-table-header">
               <span>Placed</span>
               <span>Date</span>
@@ -401,11 +403,18 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
               <span>Total Bill</span>
               <span>Status</span>
             </div>
+            )}
             
             <div className="orders-list">
               {displayHistory.length === 0 ? (
-                <div style={{ padding: "30px", textAlign: "center", color: "rgba(255,255,255,0.3)", fontSize: "13px" }}>
-                  No order history recorded yet.
+                <div className="orders-empty-state">
+                  <Package size={28} strokeWidth={1.5} className="orders-empty-icon" />
+                  <p className="orders-empty-title">No orders</p>
+                  <p className="orders-empty-desc">
+                    {hasAccessedSuite
+                      ? "You have not placed any orders yet. Your order history will appear here after your first checkout."
+                      : "Enter your mobile number and tap Access Suite to load your order history."}
+                  </p>
                 </div>
               ) : (
                 displayHistory.map((order, idx) => (

@@ -3,7 +3,8 @@
 import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import { parseJsonResponse } from "../lib/fetchJson";
-import { normalizeSizePricesInput, extractSizePricesRaw } from "../lib/productSizes";
+import { normalizeSizePricesInput, extractSizePricesRaw, sanitizeSizePricesInput } from "../lib/productSizes";
+import { toLocalDateKey } from "../lib/dates";
 import { 
   IndianRupee, Inbox, Users, Plus, Check, ChevronRight, Trash2, 
   Settings, Award, Sparkles, LogOut, Lock, Search, Filter, 
@@ -1081,10 +1082,7 @@ export default function AdminDashboard({
     const itemsMap = {};
     activeOrders.forEach(order => {
       if (!order.createdAt) return;
-      const orderDate = new Date(order.createdAt);
-      const offset = orderDate.getTimezoneOffset();
-      const localOrderDate = new Date(orderDate.getTime() - (offset * 60 * 1000));
-      const orderDateStr = localOrderDate.toISOString().split("T")[0];
+      const orderDateStr = toLocalDateKey(order.createdAt);
 
       if (orderDateStr === selectedSellingDate) {
         if (order.itemsList && Array.isArray(order.itemsList)) {
@@ -1168,12 +1166,9 @@ export default function AdminDashboard({
   const getFilteredOrders = () => {
     let list = activeOrders;
     
-    // Date filter
+    // Date filter (local calendar date)
     if (orderDateFilter) {
-      list = list.filter(o => {
-        if (!o.createdAt) return false;
-        return o.createdAt.startsWith(orderDateFilter);
-      });
+      list = list.filter(o => toLocalDateKey(o.createdAt) === orderDateFilter);
     }
 
     // Status filters
@@ -1216,14 +1211,7 @@ export default function AdminDashboard({
       );
     }
     if (customerDateFilter) {
-      list = list.filter(c => {
-        if (!c.lastOrderDate) return false;
-        const lastOrderDate = new Date(c.lastOrderDate);
-        const offset = lastOrderDate.getTimezoneOffset();
-        const localLastOrderDate = new Date(lastOrderDate.getTime() - (offset * 60 * 1000));
-        const lastOrderDateStr = localLastOrderDate.toISOString().split("T")[0];
-        return lastOrderDateStr === customerDateFilter;
-      });
+      list = list.filter(c => toLocalDateKey(c.lastOrderDate) === customerDateFilter);
     }
     return list;
   };
@@ -1242,14 +1230,7 @@ export default function AdminDashboard({
       );
     }
     if (paymentDateFilter) {
-      list = list.filter(p => {
-        if (!p.date) return false;
-        const payDate = new Date(p.date);
-        const offset = payDate.getTimezoneOffset();
-        const localPayDate = new Date(payDate.getTime() - (offset * 60 * 1000));
-        const payDateStr = localPayDate.toISOString().split("T")[0];
-        return payDateStr === paymentDateFilter;
-      });
+      list = list.filter(p => toLocalDateKey(p.date) === paymentDateFilter);
     }
     return list;
   };
@@ -1746,9 +1727,16 @@ export default function AdminDashboard({
                         <label>Size Prices — Regular, Medium, Large (₹)</label>
                         <input
                           type="text"
+                          inputMode="decimal"
                           placeholder="e.g. 90,120,150"
                           value={productForm.sizePricesRaw ?? ""}
-                          onChange={(e) => setProductForm({ ...productForm, sizePricesRaw: normalizeSizePricesInput(e.target.value) })}
+                          onChange={(e) => setProductForm({ ...productForm, sizePricesRaw: sanitizeSizePricesInput(e.target.value) })}
+                          onBlur={() =>
+                            setProductForm((prev) => ({
+                              ...prev,
+                              sizePricesRaw: normalizeSizePricesInput(prev.sizePricesRaw)
+                            }))
+                          }
                           required
                         />
                         <small style={{ display: "block", marginTop: "6px", color: "rgba(255,255,255,0.45)", fontSize: "11px" }}>

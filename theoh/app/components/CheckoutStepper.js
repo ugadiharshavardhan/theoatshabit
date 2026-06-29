@@ -228,8 +228,8 @@ export default function CheckoutStepper({
     const code = coupon.code.toUpperCase();
     if (coupon.phone_restriction && coupon.phone_restriction.trim() !== addressData.phone.trim()) return false;
     if (code.includes("WELCOME") && userOrderCount > 0) return false;
-    if (code.includes("RESERVE") && userOrderCount === 0) return false;
-    if (code === "RESERVE10" && liveSubtotal <= RESERVE10_MIN) return false;
+    if (code.includes("RESERVE") && code !== "RESERVE10" && userOrderCount === 0) return false;
+    if (code === "RESERVE10" && liveSubtotal < RESERVE10_MIN) return false;
     if (code !== "RESERVE10" && usedCouponCodes.includes(code)) return false;
     return true;
   }), [allSelectableCodes, addressData.phone, userOrderCount, usedCouponCodes, liveSubtotal]);
@@ -247,8 +247,8 @@ export default function CheckoutStepper({
     if (!selected) {
       setLocalPromoCode("");
       setLocalPromoPercent(0);
-      if (selectedCode.toUpperCase() === "RESERVE10" && liveSubtotal <= RESERVE10_MIN) {
-        setCouponError(`RESERVE10 requires item total above ₹${RESERVE10_MIN} (current: ₹${liveSubtotal.toFixed(2)}).`);
+      if (selectedCode.toUpperCase() === "RESERVE10" && liveSubtotal < RESERVE10_MIN) {
+        setCouponError(`RESERVE10 requires item total of ₹${RESERVE10_MIN} or more (current: ₹${liveSubtotal.toFixed(2)}).`);
       } else {
         setCouponError("This offer or coupon is not available for your account.");
       }
@@ -272,12 +272,12 @@ export default function CheckoutStepper({
     if (!stillValid) {
       setLocalPromoCode("");
       setLocalPromoPercent(0);
-      if (code === "RESERVE10" && liveSubtotal <= RESERVE10_MIN) {
-        setCouponError(`RESERVE10 requires item total above ₹${RESERVE10_MIN}. Add more items to use this coupon.`);
+      if (code === "RESERVE10" && liveSubtotal < RESERVE10_MIN) {
+        setCouponError(`RESERVE10 requires item total of ₹${RESERVE10_MIN} or more. Add more items to use this coupon.`);
       } else if (code.includes("WELCOME") && userOrderCount > 0) {
         setCouponError("Welcome coupon is not applicable for returning customers.");
-      } else if (code.includes("RESERVE") && userOrderCount === 0) {
-        setCouponError("Reserve coupon is only for returning customers.");
+      } else if (code.includes("RESERVE") && code !== "RESERVE10" && userOrderCount === 0) {
+        setCouponError("This reserve coupon is only for returning customers.");
       } else if (usedCouponCodes.includes(code) && code !== "RESERVE10") {
         setCouponError("You have already used this offer or coupon.");
       } else {
@@ -286,6 +286,11 @@ export default function CheckoutStepper({
       setCouponSuccess("");
     }
   }, [userOrderCount, usedCouponCodes, localPromoCode, applicableCoupons, liveSubtotal]);
+
+  useEffect(() => {
+    if (!syncedPhone) return;
+    setAddressData((prev) => ({ ...prev, phone: syncedPhone }));
+  }, [syncedPhone]);
 
   useEffect(() => {
     if (!syncedPhone) return;
@@ -818,7 +823,7 @@ export default function CheckoutStepper({
                 )}
 
                 {/* Offer / Coupon Dropdown */}
-                <p style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "8px", textTransform: "uppercase", letterSpacing: "0.5px" }}>Select one coupon</p>
+                <p style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "8px", textTransform: "uppercase", letterSpacing: "0.5px" }}>Coupons</p>
                 <select
                   value={localPromoCode}
                   onChange={(e) => handleOfferSelect(e.target.value)}
@@ -835,18 +840,17 @@ export default function CheckoutStepper({
                     marginBottom: "10px"
                   }}
                 >
-                  <option value="">No coupon</option>
+                  <option value="">Coupons</option>
                   {applicableCoupons.map((coupon) => (
                     <option key={coupon.code} value={coupon.code}>
                       {coupon.label ? `${coupon.label} — ` : ""}{coupon.code} ({coupon.discount_percent}% off)
                     </option>
                   ))}
                 </select>
-                {liveSubtotal <= RESERVE10_MIN &&
-                  allSelectableCodes.some((c) => c.code.toUpperCase() === "RESERVE10") &&
-                  userOrderCount > 0 && (
+                {liveSubtotal < RESERVE10_MIN &&
+                  allSelectableCodes.some((c) => c.code.toUpperCase() === "RESERVE10") && (
                   <p style={{ fontSize: "11px", color: "#b45309", marginBottom: "10px" }}>
-                    RESERVE10 (10% off) applies when item total exceeds ₹{RESERVE10_MIN} — current: ₹{liveSubtotal.toFixed(2)}
+                    RESERVE10 — 10% off when item total is ₹{RESERVE10_MIN} or more (current: ₹{liveSubtotal.toFixed(2)})
                   </p>
                 )}
                 {applicableCoupons.length === 0 && (

@@ -5,8 +5,10 @@ import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import CheckoutStepper from "../components/CheckoutStepper";
 import ProductDetailsModal from "../components/ProductDetailsModal";
+import PhoneAccessModal from "../components/PhoneAccessModal";
 import { ShoppingBag, ArrowRight, ExternalLink } from "lucide-react";
 import { getSettingNumber, hasSettingsLoaded } from "../lib/settings";
+import { isValidPhone, getStoredPhone } from "../lib/phone";
 
 export default function CartPage() {
   const [cart, setCart] = useState([]);
@@ -21,6 +23,8 @@ export default function CartPage() {
   const [promoDiscount, setPromoDiscount] = useState(0);
   const [settings, setSettings] = useState({});
   const [activeCoupons, setActiveCoupons] = useState([]);
+  const [showPhoneAccessModal, setShowPhoneAccessModal] = useState(false);
+  const [pendingCheckout, setPendingCheckout] = useState(null);
 
   // Load state from localStorage on mount
   useEffect(() => {
@@ -175,7 +179,7 @@ export default function CartPage() {
   const grandTotal = settingsReady ? taxableAmount + tax : 0;
 
   const triggerCheckout = () => {
-    setCheckoutSummary({
+    const summary = {
       subtotal,
       coinDiscount: coinDiscountVal,
       promoDiscount: promoDiscountVal,
@@ -184,7 +188,28 @@ export default function CartPage() {
       couponCode: "",
       userCoins: userCoins,
       useCoins: coinDiscountApplied
-    });
+    };
+
+    const phone = syncedPhone || getStoredPhone();
+    if (!isValidPhone(phone)) {
+      setPendingCheckout(summary);
+      setShowPhoneAccessModal(true);
+      return;
+    }
+
+    setCheckoutSummary(summary);
+  };
+
+  const handlePhoneAccessVerified = (phone, profileData) => {
+    setSyncedPhone(phone);
+    if (profileData?.wallet) {
+      setUserCoins(profileData.wallet.balance ?? 0);
+    }
+    setShowPhoneAccessModal(false);
+    if (pendingCheckout) {
+      setCheckoutSummary(pendingCheckout);
+      setPendingCheckout(null);
+    }
   };
 
   return (
@@ -342,6 +367,16 @@ export default function CartPage() {
           }
         />
       )}
+
+      <PhoneAccessModal
+        isOpen={showPhoneAccessModal}
+        onClose={() => {
+          setShowPhoneAccessModal(false);
+          setPendingCheckout(null);
+        }}
+        onVerified={handlePhoneAccessVerified}
+        initialPhone={syncedPhone || getStoredPhone()}
+      />
     </div>
   );
 }

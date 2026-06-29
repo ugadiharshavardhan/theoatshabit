@@ -9,6 +9,8 @@ import ProductDetailsModal from "./components/ProductDetailsModal";
 import CartDrawer from "./components/CartDrawer";
 import CheckoutStepper from "./components/CheckoutStepper";
 import UserDashboard from "./components/UserDashboard";
+import PhoneAccessModal from "./components/PhoneAccessModal";
+import { isValidPhone, getStoredPhone } from "./lib/phone";
 
 const INITIAL_MENU = [
   { id: 1, name: "All Mix Oats (Fruits & Nuts)", price: 180.00, calories: 350, rating: 4.8, category: "Oats", subCategory: "oats signature", description: "Premium oats packed with a healthy mix of dry nuts and delicious fresh seasonal fruits.", image: "/all_mix_oats.png", inStock: true },
@@ -48,6 +50,8 @@ export default function Home() {
   const [syncedPhone, setSyncedPhone] = useState("");
   const [settings, setSettings] = useState({});
   const [activeCoupons, setActiveCoupons] = useState([]);
+  const [showPhoneAccessModal, setShowPhoneAccessModal] = useState(false);
+  const [pendingCheckout, setPendingCheckout] = useState(null);
 
   // Fetch initial dynamic menu catalog from database and sync localStorage on mount
   useEffect(() => {
@@ -365,10 +369,16 @@ export default function Home() {
     });
   };
 
-  const handleIncrementQty = (item) => {
+  const handleIncrementQty = (item, sizeLabel = "Regular", price = null) => {
     if (item.inStock === false || item.in_stock === false) return;
     setCart((prevCart) => {
-      const idx = prevCart.findIndex((i) => cartLineKey(i) === cartLineKey(item));
+      const line = buildCartLine(item, {
+        sizeLabel,
+        price: price ?? item.price,
+        selectedAddons: [],
+        quantity: 1
+      });
+      const idx = prevCart.findIndex((i) => cartLineKey(i) === cartLineKey(line));
       if (idx > -1) {
         const updated = [...prevCart];
         updated[idx] = {
@@ -377,13 +387,19 @@ export default function Home() {
         };
         return updated;
       }
-      return [...prevCart, buildCartLine(item, { selectedAddons: [], quantity: 1 })];
+      return [...prevCart, line];
     });
   };
 
-  const handleDecrementQty = (item) => {
+  const handleDecrementQty = (item, sizeLabel = "Regular", price = null) => {
     setCart((prevCart) => {
-      const idx = prevCart.findIndex((i) => cartLineKey(i) === cartLineKey(item));
+      const line = buildCartLine(item, {
+        sizeLabel,
+        price: price ?? item.price,
+        selectedAddons: [],
+        quantity: 1
+      });
+      const idx = prevCart.findIndex((i) => cartLineKey(i) === cartLineKey(line));
       if (idx > -1) {
         const updated = [...prevCart];
         if (updated[idx].quantity > 1) {
@@ -457,6 +473,30 @@ export default function Home() {
     setCoinDiscountApplied(false);
   };
 
+  const requestCheckout = (summary) => {
+    const phone = syncedPhone || getStoredPhone();
+    if (!isValidPhone(phone)) {
+      setPendingCheckout(summary);
+      setShowPhoneAccessModal(true);
+      return;
+    }
+    setCheckoutSummary(summary);
+  };
+
+  const handlePhoneAccessVerified = (phone, profileData) => {
+    setSyncedPhone(phone);
+    if (profileData?.wallet) {
+      setUserCoins(profileData.wallet.balance ?? 0);
+      if (profileData.wallet.favorites) {
+        setFavorites(profileData.wallet.favorites);
+      }
+    }
+    setShowPhoneAccessModal(false);
+    if (pendingCheckout) {
+      setCheckoutSummary(pendingCheckout);
+      setPendingCheckout(null);
+    }
+  };
 
 
   // Filtering Menu
@@ -724,7 +764,7 @@ export default function Home() {
                       onAddToCart={handleAddToCart}
                       isFavorite={favorites.includes(item.id)}
                       onToggleFavorite={handleToggleFavorite}
-                      cartQuantity={cart.filter(i => i.id === item.id).reduce((sum, i) => sum + i.quantity, 0)}
+                      cartLines={cart.filter((i) => Number(i.id) === Number(item.id))}
                       onIncrement={handleIncrementQty}
                       onDecrement={handleDecrementQty}
                     />
@@ -743,7 +783,7 @@ export default function Home() {
                     onAddToCart={handleAddToCart}
                     isFavorite={favorites.includes(item.id)}
                     onToggleFavorite={handleToggleFavorite}
-                    cartQuantity={cart.filter(i => i.id === item.id).reduce((sum, i) => sum + i.quantity, 0)}
+                    cartLines={cart.filter((i) => Number(i.id) === Number(item.id))}
                     onIncrement={handleIncrementQty}
                     onDecrement={handleDecrementQty}
                   />
@@ -924,7 +964,7 @@ export default function Home() {
           setSelectedItem(full);
         }}
         userCoins={userCoins}
-        onCheckoutTrigger={setCheckoutSummary}
+        onCheckoutTrigger={requestCheckout}
         coinDiscountApplied={coinDiscountApplied}
         setCoinDiscountApplied={setCoinDiscountApplied}
         settings={settings}
@@ -951,6 +991,16 @@ export default function Home() {
           }
         />
       )}
+
+      <PhoneAccessModal
+        isOpen={showPhoneAccessModal}
+        onClose={() => {
+          setShowPhoneAccessModal(false);
+          setPendingCheckout(null);
+        }}
+        onVerified={handlePhoneAccessVerified}
+        initialPhone={syncedPhone || getStoredPhone()}
+      />
 
       {appAlert && (
         <div className="modal-overlay" style={{ zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)' }}>

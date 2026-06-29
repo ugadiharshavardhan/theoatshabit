@@ -42,6 +42,36 @@ export function encodeMapAddress(locationData) {
   return `${locationData.formattedAddress} || Map: ${locationData.mapLink}`;
 }
 
+const NOMINATIM_HEADERS = {
+  "Accept-Language": "en",
+  "User-Agent": "TheOH-Reserve/1.0"
+};
+
+/** Search places by name — returns up to 5 results in India. */
+export async function searchPlaces(query) {
+  const trimmed = (query || "").trim();
+  if (!trimmed) return [];
+
+  const url = new URL("https://nominatim.openstreetmap.org/search");
+  url.searchParams.set("format", "json");
+  url.searchParams.set("q", trimmed);
+  url.searchParams.set("limit", "5");
+  url.searchParams.set("addressdetails", "0");
+  url.searchParams.set("countrycodes", "in");
+
+  const res = await fetch(url.toString(), { headers: NOMINATIM_HEADERS });
+  if (!res.ok) throw new Error("Place search failed. Try a different name.");
+
+  const data = await res.json();
+  if (!Array.isArray(data)) return [];
+
+  return data.map((row) => ({
+    latitude: parseFloat(row.lat),
+    longitude: parseFloat(row.lon),
+    label: row.display_name
+  }));
+}
+
 /** Get device GPS coordinates (used to center the map on the user's area). */
 export function getCurrentPositionAsync() {
   return new Promise((resolve, reject) => {
@@ -77,7 +107,7 @@ export function getCurrentPositionAsync() {
 export async function reverseGeocodeCoords(latitude, longitude) {
   const res = await fetch(
     `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&addressdetails=1`,
-    { headers: { "Accept-Language": "en" } }
+    { headers: NOMINATIM_HEADERS }
   );
   if (!res.ok) throw new Error(`Reverse geocoding failed (${res.status}).`);
   const data = await res.json();

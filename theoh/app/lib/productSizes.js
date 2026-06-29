@@ -79,3 +79,10 @@ export function normalizeSizePricesInput(value) {
     .filter(Boolean)
     .join(",");
 }
+
+/** Allow comma-separated digits while typing (do not strip trailing commas). */
+export function sanitizeSizePricesInput(value) {
+  return String(value || "")
+    .replace(/[^\d.,\s]/g, "")
+    .replace(/\s+/g, "");
+}

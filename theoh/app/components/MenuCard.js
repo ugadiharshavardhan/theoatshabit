@@ -1,6 +1,7 @@
 "use client";
 
-import { Star, Flame, Eye, Heart, Plus } from "lucide-react";
+import { useState, useRef, useEffect } from "react";
+import { Star, Flame, Eye, Heart, Plus, ChevronDown } from "lucide-react";
 
 function isItemInStock(item) {
   return item.inStock !== false && item.in_stock !== false;
@@ -12,7 +13,7 @@ export default function MenuCard({
   onAddToCart,
   isFavorite,
   onToggleFavorite,
-  cartQuantity = 0,
+  cartLines = [],
   onIncrement,
   onDecrement
 }) {
@@ -21,9 +22,31 @@ export default function MenuCard({
     ? item.sizes
     : [{ label: "Regular", price: parseFloat(item.price) || 0 }];
   const hasMultipleSizes = sizes.length > 1;
+  const minPrice = Math.min(...sizes.map((s) => Number(s.price) || 0));
+
+  const [sizeMenuOpen, setSizeMenuOpen] = useState(false);
+  const menuRef = useRef(null);
+
+  const totalCartQty = cartLines.reduce((sum, line) => sum + (line.quantity || 0), 0);
+
+  const getQtyForSize = (label) => {
+    const line = cartLines.find((l) => (l.sizeLabel || "Regular") === label);
+    return line?.quantity || 0;
+  };
+
+  useEffect(() => {
+    if (!sizeMenuOpen) return;
+    const handleClickOutside = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) {
+        setSizeMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [sizeMenuOpen]);
 
   const handleAddSize = (sizeOption, e) => {
-    e.stopPropagation();
+    e?.stopPropagation();
     onAddToCart(item, {
       price: sizeOption.price,
       sizeLabel: sizeOption.label,
@@ -32,8 +55,21 @@ export default function MenuCard({
     });
   };
 
+  const handleIncrementSize = (sizeOption, e) => {
+    e.stopPropagation();
+    onIncrement(item, sizeOption.label, sizeOption.price);
+  };
+
+  const handleDecrementSize = (sizeOption, e) => {
+    e.stopPropagation();
+    onDecrement(item, sizeOption.label, sizeOption.price);
+  };
+
+  const singleSize = sizes[0];
+  const singleQty = getQtyForSize(singleSize.label);
+
   return (
-    <div className={`menu-card-wrapper ${!inStock ? "menu-card-out-of-stock" : ""}`}>
+    <div className={`menu-card-wrapper ${sizeMenuOpen ? "menu-card-size-open" : ""} ${!inStock ? "menu-card-out-of-stock" : ""}`}>
       <button
         className={`favorite-btn ${isFavorite ? "active" : ""}`}
         onClick={(e) => {
@@ -84,64 +120,111 @@ export default function MenuCard({
 
         <p className="card-description">{item.description}</p>
 
-        {inStock && hasMultipleSizes ? (
-          <div className="menu-size-options" onClick={(e) => e.stopPropagation()}>
-            {sizes.map((sizeOption) => (
-              <div key={sizeOption.label} className="menu-size-row">
-                <div className="menu-size-info">
-                  <span className="menu-size-label">{sizeOption.label}</span>
-                  <span className="menu-size-price">₹{Number(sizeOption.price).toFixed(0)}</span>
-                </div>
-                <button
-                  type="button"
-                  className="menu-size-add-btn"
-                  onClick={(e) => handleAddSize(sizeOption, e)}
-                  title={`Add ${sizeOption.label}`}
-                >
-                  <Plus size={14} /> Add
-                </button>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="card-footer">
-            <span className="card-price">₹{Number(sizes[0].price).toFixed(2)}</span>
+        {inStock && (
+          <div className="card-footer card-footer-with-menu" ref={menuRef} onClick={(e) => e.stopPropagation()}>
+            <div className="card-price-block">
+              <span className="card-price">
+                {hasMultipleSizes ? `From ₹${minPrice.toFixed(0)}` : `₹${Number(singleSize.price).toFixed(2)}`}
+              </span>
+              {totalCartQty > 0 && (
+                <span className="card-cart-badge">{totalCartQty} in cart</span>
+              )}
+            </div>
 
-            {cartQuantity > 0 && inStock ? (
-              <div className="card-qty-selector" onClick={(e) => e.stopPropagation()}>
+            {!hasMultipleSizes ? (
+              singleQty > 0 ? (
+                <div className="card-qty-selector">
+                  <button
+                    className="qty-btn"
+                    onClick={(e) => handleDecrementSize(singleSize, e)}
+                    title="Decrease quantity"
+                  >
+                    -
+                  </button>
+                  <span className="qty-val">{singleQty}</span>
+                  <button
+                    className="qty-btn"
+                    onClick={(e) => handleIncrementSize(singleSize, e)}
+                    title="Increase quantity"
+                  >
+                    +
+                  </button>
+                </div>
+              ) : (
                 <button
-                  className="qty-btn"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onDecrement(item);
-                  }}
-                  title="Decrease quantity"
+                  className="card-add-btn"
+                  onClick={(e) => handleAddSize(singleSize, e)}
+                  title="Add to Cart"
                 >
-                  -
+                  <Plus size={16} /> Add
                 </button>
-                <span className="qty-val">{cartQuantity}</span>
-                <button
-                  className="qty-btn"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onIncrement(item);
-                  }}
-                  title="Increase quantity"
-                >
-                  +
-                </button>
-              </div>
-            ) : inStock ? (
-              <button
-                className="card-add-btn"
-                onClick={(e) => handleAddSize(sizes[0], e)}
-                title="Add to Cart"
-              >
-                <Plus size={16} /> Add
-              </button>
+              )
             ) : (
-              <span className="card-sold-out-label">Sold Out</span>
+              <>
+                <div className="menu-card-add-wrap">
+                  <button
+                    type="button"
+                    className={`card-add-btn card-add-btn-dropdown ${sizeMenuOpen ? "open" : ""}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSizeMenuOpen((open) => !open);
+                    }}
+                    title="Choose size and add"
+                  >
+                    <Plus size={16} /> Add <ChevronDown size={14} />
+                  </button>
+                </div>
+
+                {sizeMenuOpen && (
+                  <div className="menu-card-size-dropdown">
+                    {sizes.map((sizeOption) => {
+                      const qty = getQtyForSize(sizeOption.label);
+                      return (
+                        <div key={sizeOption.label} className="menu-card-size-dropdown-row">
+                          <div className="menu-card-size-dropdown-info">
+                            <span className="menu-size-label">{sizeOption.label}</span>
+                            <span className="menu-size-price">₹{Number(sizeOption.price).toFixed(0)}</span>
+                          </div>
+                          {qty > 0 ? (
+                            <div className="card-qty-selector card-qty-selector-compact">
+                              <button
+                                type="button"
+                                className="qty-btn"
+                                onClick={(e) => handleDecrementSize(sizeOption, e)}
+                              >
+                                -
+                              </button>
+                              <span className="qty-val">{qty}</span>
+                              <button
+                                type="button"
+                                className="qty-btn"
+                                onClick={(e) => handleIncrementSize(sizeOption, e)}
+                              >
+                                +
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              className="menu-size-add-btn menu-size-add-btn-compact"
+                              onClick={(e) => handleAddSize(sizeOption, e)}
+                            >
+                              <Plus size={10} /> Add
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
             )}
+          </div>
+        )}
+
+        {!inStock && (
+          <div className="card-footer">
+            <span className="card-sold-out-label">Sold Out</span>
           </div>
         )}
       </div>
