@@ -20,8 +20,7 @@ export async function GET() {
     }
     return NextResponse.json({
       success: true,
-      authenticated: true,
-      email: session.email
+      authenticated: true
     });
   } catch (error) {
     console.error("Admin session check error:", error);
@@ -66,7 +65,7 @@ export async function POST(request) {
 
       return NextResponse.json({
         success: true,
-        message: `A 6-digit code has been sent to ${ADMIN_EMAIL}.`
+        message: "A 6-digit code has been sent. Check your inbox."
       });
     }
 
@@ -98,8 +97,7 @@ export async function POST(request) {
 
       return NextResponse.json({
         success: true,
-        message: "Authentication successful.",
-        email: normalized
+        message: "Authentication successful."
       });
     }
 

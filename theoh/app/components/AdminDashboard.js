@@ -137,8 +137,7 @@ export default function AdminDashboard({
   onAuthChange
 }) {
   // Email OTP Authentication State
-  const ADMIN_EMAIL = "ugadiharshavardhan@gmail.com";
-  const [adminEmail, setAdminEmail] = useState(ADMIN_EMAIL);
+  const [adminEmail, setAdminEmail] = useState("");
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -244,19 +243,26 @@ export default function AdminDashboard({
     e?.preventDefault();
     setAuthError("");
     setAuthMessage("");
+
+    const trimmed = adminEmail.trim();
+    if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      setAuthError("Please enter a valid email address.");
+      return;
+    }
+
     setAuthLoading(true);
 
     try {
       const res = await fetch("/api/admin/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "send-otp", email: adminEmail.trim() })
+        body: JSON.stringify({ action: "send-otp", email: trimmed })
       });
       const data = await parseJsonResponse(res);
 
       if (data.success) {
         setOtpSent(true);
-        setAuthMessage(data.message || "OTP sent to your email.");
+        setAuthMessage("A 6-digit code has been sent. Check your inbox.");
         setOtp("");
       } else {
         setAuthError(data.error || "Failed to send OTP.");
@@ -314,6 +320,8 @@ export default function AdminDashboard({
     setIsAuthenticated(false);
     setOtpSent(false);
     setOtp("");
+    setAdminEmail("");
+    setAuthError("");
     setAuthMessage("");
     if (onAuthChange) onAuthChange(false);
   };
@@ -734,23 +742,39 @@ export default function AdminDashboard({
               <h3>Owner&apos;s Vault</h3>
               <p>Sign in with your authorized email. We&apos;ll send a one-time code to your inbox.</p>
 
-              <form className="admin-auth-form" onSubmit={otpSent ? handleVerifyOtp : handleSendOtp}>
+              <form
+                className="admin-auth-form"
+                onSubmit={otpSent ? handleVerifyOtp : handleSendOtp}
+                autoComplete="off"
+                noValidate
+              >
                 <div className="input-group auth-input-group">
-                  <label>Admin Email</label>
+                  <label htmlFor="theoh-vault-email">Admin Email</label>
                   <input
-                    type="email"
+                    id="theoh-vault-email"
+                    type="text"
+                    inputMode="email"
                     placeholder="Enter admin email..."
                     value={adminEmail}
                     onChange={(e) => setAdminEmail(e.target.value)}
+                    onFocus={(e) => e.target.removeAttribute("readonly")}
+                    readOnly
                     required
                     disabled={authLoading}
+                    autoComplete="off"
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    data-lpignore="true"
+                    data-1p-ignore="true"
                   />
                 </div>
 
                 {otpSent && (
                   <div className="input-group auth-input-group">
-                    <label>6-Digit OTP</label>
+                    <label htmlFor="theoh-vault-otp">6-Digit OTP</label>
                     <input
+                      id="theoh-vault-otp"
                       type="text"
                       inputMode="numeric"
                       pattern="[0-9]{6}"
@@ -761,6 +785,9 @@ export default function AdminDashboard({
                       required
                       disabled={authLoading}
                       autoFocus
+                      autoComplete="one-time-code"
+                      data-lpignore="true"
+                      data-1p-ignore="true"
                     />
                   </div>
                 )}
