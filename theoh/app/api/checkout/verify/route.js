@@ -70,6 +70,7 @@ export async function POST(request) {
         grandTotal: body.grandTotal || "0.00",
         coinsEarned: body.coinsEarned || "0",
         couponCode: body.couponCode || "",
+        deliveryDateTime: body.deliveryDateTime || "",
         cartItemsJson: JSON.stringify(body.cartItems || [])
       };
     } else {
@@ -97,7 +98,9 @@ export async function POST(request) {
       promo_discount: parseFloat(notes.promoDiscount || 0),
       tax: parseFloat(notes.tax || 0),
       grand_total: parseFloat(notes.grandTotal || 0),
-      coins_earned: parseInt(notes.coinsEarned || 0, 10)
+      coins_earned: parseInt(notes.coinsEarned || 0, 10),
+      delivery_date_time: notes.deliveryDateTime || null,
+      coupon_code: notes.couponCode || null
     };
 
     const result = await createOrder(orderData, items);

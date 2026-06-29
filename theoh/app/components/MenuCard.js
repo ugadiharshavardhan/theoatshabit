@@ -2,6 +2,10 @@
 
 import { Star, Flame, Eye, Heart, Plus } from "lucide-react";
 
+function isItemInStock(item) {
+  return item.inStock !== false && item.in_stock !== false;
+}
+
 export default function MenuCard({ 
   item, 
   onQuickView, 
@@ -12,8 +16,10 @@ export default function MenuCard({
   onIncrement,
   onDecrement
 }) {
+  const inStock = isItemInStock(item);
+
   return (
-    <div className="menu-card-wrapper">
+    <div className={`menu-card-wrapper ${!inStock ? "menu-card-out-of-stock" : ""}`}>
       {/* Favorite Button Overlay */}
       <button 
         className={`favorite-btn ${isFavorite ? "active" : ""}`}
@@ -31,14 +37,21 @@ export default function MenuCard({
         <img 
           src={item.image} 
           alt={item.name} 
-          className="card-image"
+          className={`card-image ${!inStock ? "card-image-dimmed" : ""}`}
           loading="lazy"
         />
+        {!inStock && (
+          <div className="out-of-stock-overlay">
+            <span className="out-of-stock-badge">Out of Stock</span>
+          </div>
+        )}
+        {inStock && (
         <div className="image-overlay-hover">
           <button className="quick-view-action-btn">
             <Eye size={16} /> Quick View
           </button>
         </div>
+        )}
       </div>
 
       {/* Card Info Content */}
@@ -67,7 +80,7 @@ export default function MenuCard({
             ₹{item.price.toFixed(2)}
           </span>
           
-          {cartQuantity > 0 ? (
+          {cartQuantity > 0 && inStock ? (
             <div className="card-qty-selector" onClick={(e) => e.stopPropagation()}>
               <button 
                 className="qty-btn" 
@@ -85,7 +98,7 @@ export default function MenuCard({
                 +
               </button>
             </div>
-          ) : (
+          ) : inStock ? (
             <button 
               className="card-add-btn" 
               onClick={(e) => { e.stopPropagation(); onAddToCart(item); }}
@@ -93,6 +106,8 @@ export default function MenuCard({
             >
               <Plus size={16} /> Add
             </button>
+          ) : (
+            <span className="card-sold-out-label">Sold Out</span>
           )}
         </div>
       </div>

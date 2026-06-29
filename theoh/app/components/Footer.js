@@ -17,8 +17,14 @@ export default function Footer({ onDashboardToggle, setActiveSection }) {
   };
 
   const handleLinkClick = (id) => {
-    onDashboardToggle(null);
-    setActiveSection(id);
+    if (onDashboardToggle) onDashboardToggle(null);
+    if (setActiveSection) setActiveSection(id);
+
+    if (typeof window !== "undefined" && window.location.pathname !== "/") {
+      window.location.href = `/?section=${id}`;
+      return;
+    }
+
     const element = document.getElementById(id);
     if (element) {
       const offset = 80;
@@ -60,7 +66,7 @@ export default function Footer({ onDashboardToggle, setActiveSection }) {
           <h4 className="footer-heading">Gastronomy</h4>
           <ul className="footer-links">
             <li><button onClick={() => handleLinkClick("menu")} className="footer-btn">Seasonal Menu</button></li>
-            <li><button onClick={() => handleLinkClick("offers")} className="footer-btn">Reserve Cards</button></li>
+            <li><button onClick={() => { if (typeof window !== "undefined") window.location.href = "/why-us"; }} className="footer-btn">Why Us</button></li>
             <li><button onClick={() => handleLinkClick("about")} className="footer-btn">Chef's Story</button></li>
           </ul>
         </div>
@@ -69,9 +75,8 @@ export default function Footer({ onDashboardToggle, setActiveSection }) {
         <div className="footer-column">
           <h4 className="footer-heading">Experience</h4>
           <ul className="footer-links">
-            <li><button onClick={() => handleLinkClick("faq")} className="footer-btn">Reservations FAQ</button></li>
             <li><button onClick={() => handleLinkClick("contact")} className="footer-btn">Contact Concierge</button></li>
-            <li><a href="#delivery" className="footer-btn">Delivery Map</a></li>
+            <li><button onClick={() => { if (typeof window !== "undefined") window.location.href = "/delivery-map"; }} className="footer-btn">Delivery Map</button></li>
             <li><a href="#terms" className="footer-btn">Terms of Service</a></li>
           </ul>
         </div>

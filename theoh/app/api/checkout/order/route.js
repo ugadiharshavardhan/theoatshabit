@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { razorpay } from "@/app/lib/razorpayClient";
 import { getMenu, verifyAndApplyCoupon, getWalletDetails } from "@/app/lib/dbService";
+import {
+  getDeliveryFeeFromCoordsAsync,
+  isTakeawayAddress,
+  resolveDeliveryCoords
+} from "@/app/lib/delivery";
 import { supabase } from "@/app/lib/supabaseClient";
 
 export async function POST(request) {
@@ -17,7 +22,8 @@ export async function POST(request) {
       deliveryAddress,
       landmark,
       pincode,
-      specialInstructions
+      specialInstructions,
+      deliveryDateTime
     } = body;
 
     if (!cartItems || !Array.isArray(cartItems) || cartItems.length === 0) {
@@ -81,16 +87,16 @@ export async function POST(request) {
       });
     }
 
-    // 2. Validate Coupon Code
+    // 2. Validate Coupon Code (after subtotal is known)
     let promoDiscountVal = 0;
     let validatedCouponCode = null;
     if (couponCode) {
-      const couponCheck = await verifyAndApplyCoupon(couponCode, customerPhone);
-      if (couponCheck.valid) {
-        validatedCouponCode = couponCheck.code;
-        // Discount is percentage of the subtotal
-        promoDiscountVal = parseFloat(((calculatedSubtotal * couponCheck.discount_percent) / 100).toFixed(2));
+      const couponCheck = await verifyAndApplyCoupon(couponCode, customerPhone, calculatedSubtotal);
+      if (!couponCheck.valid) {
+        return NextResponse.json({ success: false, error: couponCheck.message }, { status: 400 });
       }
+      validatedCouponCode = couponCheck.code;
+      promoDiscountVal = parseFloat(((calculatedSubtotal * couponCheck.discount_percent) / 100).toFixed(2));
     }
 
     // 3. Validate Coins Redemption & Retrieve Wallet Details
@@ -113,13 +119,21 @@ export async function POST(request) {
       });
     }
 
-    const deliveryCharge = parseFloat(settings.delivery_charge || "15.00");
     const packingCharge = parseFloat(settings.packing_charge || "10.00");
     const taxRate = parseFloat(settings.gst_percent || "8.0") / 100;
 
-    // Check if takeaway order based on deliveryAddress string
-    const isTakeaway = deliveryAddress && (deliveryAddress.startsWith("Takeaway") || deliveryAddress.includes("Pickup:"));
-    const activeDeliveryFee = isTakeaway ? 0 : deliveryCharge;
+    const isTakeaway = isTakeawayAddress(deliveryAddress);
+    let activeDeliveryFee = 0;
+
+    if (!isTakeaway && deliveryAddress) {
+      const coords = await resolveDeliveryCoords(deliveryAddress);
+      if (coords) {
+        activeDeliveryFee = (await getDeliveryFeeFromCoordsAsync(coords.lat, coords.lng)).deliveryFee;
+      } else {
+        activeDeliveryFee = 100;
+      }
+    }
+
     const activePackingFee = packingCharge;
 
     // 4. Calculate Final Pricing
@@ -129,16 +143,8 @@ export async function POST(request) {
     const grandTotalVal = parseFloat((taxableAmount + taxVal + activePackingFee + activeDeliveryFee).toFixed(2));
 
     // Calculate loyalty coins to earn:
-    // This loyalty offer applies only if the grand total is ₹300 or above. Otherwise, 0 coins are earned.
-    let coinsEarned = 0;
-    if (grandTotalVal >= 300) {
-      if (!wallet || wallet.order_count === 0) {
-        coinsEarned = 30;
-      } else {
-        const roundedAmount = Math.floor(grandTotalVal / 100) * 100;
-        coinsEarned = Math.floor(roundedAmount * 0.10);
-      }
-    }
+    // Every successful order earns a flat 5 coins (each coin = ₹1)
+    let coinsEarned = 5;
 
     // 5. Create Razorpay Order
     // Amount in cents / smallest currency unit (multiply by 100 and round)
@@ -163,7 +169,8 @@ export async function POST(request) {
         tax: taxVal.toString(),
         grandTotal: grandTotalVal.toString(),
         coinsEarned: coinsEarned.toString(),
-        couponCode: validatedCouponCode || ""
+        couponCode: validatedCouponCode || "",
+        deliveryDateTime: deliveryDateTime || ""
       }
     };
 

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 export const dynamic = 'force-dynamic';
 import { supabase } from "@/app/lib/supabaseClient";
+import { isAdminAuthenticated } from "@/app/lib/adminAuth";
 import {
   updateOrderStatus,
   getAdminLogs,
@@ -27,11 +28,18 @@ import {
   createEvent,
   updateEvent,
   deleteEvent,
+  createUpcomingItem,
+  updateUpcomingItem,
+  deleteUpcomingItem,
   getEventRegistrations
 } from "@/app/lib/dbService";
 
 export async function GET() {
   try {
+    if (!(await isAdminAuthenticated())) {
+      return NextResponse.json({ success: false, error: "Unauthorized." }, { status: 401 });
+    }
+
     // 1. Fetch tables parallelly to compile dashboard stats and CRUD indexes
     // Fetch user_details safely — table may not exist in all environments
     let userDetailsMap = {};
@@ -92,11 +100,24 @@ export async function GET() {
     const orders = allOrders.filter(o => !o.id.startsWith("PROFILE-"));
     const categories = categoriesRes.data || [];
     
-    // Map products list to display nested categories name
-    const products = (productsRes.data || []).map(p => ({
-      ...p,
-      categoryName: p.categories?.name || "Sushi"
-    }));
+    // Map products list to display nested categories name and parse subCategory
+    const products = (productsRes.data || []).map(p => {
+      let subCategory = "regular";
+      let cleanDescription = p.description || "";
+      if (cleanDescription.includes(" || sub_category:")) {
+        const parts = cleanDescription.split(" || sub_category:");
+        cleanDescription = parts[0];
+        subCategory = parts[1].trim();
+      } else if (p.name === "High Protein Oats Chocolate" || p.name === "All Mix Oats (Fruits & Nuts)") {
+        subCategory = "oats signature";
+      }
+      return {
+        ...p,
+        description: cleanDescription,
+        subCategory,
+        categoryName: p.categories?.name || "Sushi"
+      };
+    });
     
     const addons = addonsRes.data || [];
     const offers = offersRes.data || [];
@@ -291,6 +312,28 @@ export async function GET() {
       console.warn("Failsafe: events table not available:", eventsRes?.error?.message);
     }
 
+    // Safely fetch upcoming_items with fallback
+    let upcomingItems = [];
+    try {
+      const { data: upcomingData, error: upcomingError } = await supabase.from('upcoming_items').select('*').order('created_at', { ascending: false });
+      if (!upcomingError && upcomingData) {
+        upcomingItems = upcomingData;
+      }
+    } catch (e) {
+      console.warn("Upcoming items failsafe", e);
+    }
+
+    // Safely fetch contact submissions with fallback
+    let contacts = [];
+    try {
+      const { data: contactsData, error: contactsError } = await supabase.from('contact_submissions').select('*').order('created_at', { ascending: false });
+      if (!contactsError && contactsData) {
+        contacts = contactsData;
+      }
+    } catch (e) {
+      console.warn("Contact submissions failsafe", e);
+    }
+
     return NextResponse.json({
       success: true,
       stats,
@@ -305,7 +348,9 @@ export async function GET() {
       settings,
       logs,
       updates,
-      events
+      events,
+      upcomingItems,
+      contacts
     });
 
   } catch (error) {
@@ -316,6 +361,10 @@ export async function GET() {
 
 export async function POST(request) {
   try {
+    if (!(await isAdminAuthenticated())) {
+      return NextResponse.json({ success: false, error: "Unauthorized." }, { status: 401 });
+    }
+
     const body = await request.json();
     const { action } = body;
 
@@ -453,6 +502,18 @@ export async function POST(request) {
       }
       case "event-delete": {
         result = await deleteEvent(body.id);
+        break;
+      }
+      case "upcoming-create": {
+        result = await createUpcomingItem(body.upcomingItem);
+        break;
+      }
+      case "upcoming-update": {
+        result = await updateUpcomingItem(body.id, body.upcomingItem);
+        break;
+      }
+      case "upcoming-delete": {
+        result = await deleteUpcomingItem(body.id);
         break;
       }
       case "event-registrations-get": {

@@ -8,15 +8,7 @@ export async function getMenu() {
   const { data, error } = await supabase
     .from("products")
     .select(`
-      id,
-      category_id,
-      name,
-      price,
-      calories,
-      rating,
-      description,
-      image,
-      in_stock,
+      *,
       categories (
         name,
         product_addons (
@@ -34,57 +26,213 @@ export async function getMenu() {
   }
 
   // Format database records to match the frontend expectations
-  return data.map((item) => ({
-    id: item.id,
-    name: item.name,
-    price: parseFloat(item.price),
-    calories: item.calories,
-    rating: parseFloat(item.rating || 4.8),
-    category: item.categories?.name || "Sushi",
-    description: item.description,
-    image: item.image,
-    inStock: item.in_stock,
-    addons: item.categories?.product_addons?.map((addon) => ({
-      id: addon.id,
-      name: addon.name,
-      price: parseFloat(addon.price)
-    })) || []
-  }));
+  return data.map((item) => {
+    let subCategory = "regular";
+    let cleanDescription = item.description || "";
+    if (cleanDescription.includes(" || sub_category:")) {
+      const parts = cleanDescription.split(" || sub_category:");
+      cleanDescription = parts[0];
+      subCategory = parts[1].trim();
+    } else if (item.name === "High Protein Oats Chocolate" || item.name === "All Mix Oats (Fruits & Nuts)") {
+      subCategory = "oats signature";
+    }
+    return {
+      id: item.id,
+      name: item.name,
+      price: parseFloat(item.price),
+      calories: item.calories,
+      rating: parseFloat(item.rating || 4.8),
+      category: item.categories?.name || "Sushi",
+      description: cleanDescription,
+      subCategory,
+      image: item.image,
+      inStock: item.in_stock !== false,
+      protein: item.protein,
+      carbohydrates: item.carbohydrates,
+      fats: item.fats,
+      ingredients: item.ingredients,
+      addons: item.categories?.product_addons?.map((addon) => ({
+        id: addon.id,
+        name: addon.name,
+        price: parseFloat(addon.price)
+      })) || []
+    };
+  });
+}
+
+/**
+ * Fetch upcoming items for the marquee. If the table doesn't exist yet, returns a fallback array.
+ */
+export async function getUpcomingItems() {
+  const fallbackItems = [
+    { name: 'Matcha Green Tea Oats', description: 'Our newest creation featuring premium culinary matcha, chia seeds, and fresh berries.', image: '/upcoming_matcha_oats.png' },
+    { name: 'Artisan Chia Pudding', description: 'A luxurious chia seed pudding layered with seasonal exotic fruits and organic honey.', image: '/upcoming_chia_pudding.png' },
+    { name: 'Reserve Cold Brew', description: '18-hour steeped cold brew coffee finished with a sweet cream swirl.', image: '/upcoming_cold_brew.png' }
+  ];
+
+  try {
+    const { data, error } = await supabase
+      .from('upcoming_items')
+      .select('*')
+      .order('created_at', { ascending: false });
+    
+    if (error) {
+      console.warn("Table upcoming_items not found or error fetching. Using fallback data.", error.message);
+      return fallbackItems;
+    }
+    
+    return data && data.length > 0 ? data : fallbackItems;
+  } catch (err) {
+    console.warn("Exception fetching upcoming_items. Using fallback.", err);
+    return fallbackItems;
+  }
+}
+
+const REUSABLE_COUPON_CODES = ["RESERVE10"];
+const RESERVE10_MIN_SUBTOTAL = 350;
+
+function normalizePhone(phone) {
+  if (!phone) return "";
+  return phone.replace(/[^0-9]/g, "").slice(-10);
+}
+
+/**
+ * Check whether a customer has already redeemed a coupon/offer code.
+ */
+export async function hasCustomerUsedCoupon(phone, code) {
+  const cleanPhone = normalizePhone(phone);
+  const cleanCode = code.trim().toUpperCase();
+  if (!cleanPhone || !cleanCode) return false;
+
+  const { data } = await supabase
+    .from("coupon_redemptions")
+    .select("id")
+    .eq("customer_phone", cleanPhone)
+    .eq("coupon_code", cleanCode)
+    .maybeSingle();
+
+  return Boolean(data);
+}
+
+/**
+ * Return all coupon/offer codes a customer has already redeemed.
+ */
+export async function getUsedCouponCodes(phone) {
+  const cleanPhone = normalizePhone(phone);
+  if (!cleanPhone) return [];
+
+  const { data } = await supabase
+    .from("coupon_redemptions")
+    .select("coupon_code")
+    .eq("customer_phone", cleanPhone);
+
+  return data ? data.map((row) => row.coupon_code.toUpperCase()) : [];
+}
+
+/**
+ * Record a successful coupon redemption for one-time tracking.
+ */
+export async function recordCouponRedemption(phone, code, orderId) {
+  const cleanPhone = normalizePhone(phone);
+  const cleanCode = code.trim().toUpperCase();
+  if (!cleanPhone || !cleanCode || REUSABLE_COUPON_CODES.includes(cleanCode)) return;
+
+  await supabase
+    .from("coupon_redemptions")
+    .upsert(
+      {
+        customer_phone: cleanPhone,
+        coupon_code: cleanCode,
+        order_id: orderId || null,
+        redeemed_at: new Date().toISOString()
+      },
+      { onConflict: "customer_phone,coupon_code" }
+    );
 }
 
 /**
  * Verify if a promotional code is valid for a given customer phone.
  */
-export async function verifyAndApplyCoupon(code, phone) {
+export async function verifyAndApplyCoupon(code, phone, orderSubtotal = null) {
   if (!code) {
     return { valid: false, message: "No coupon code provided." };
   }
 
   const cleanCode = code.trim().toUpperCase();
+  const wallet = await getWalletDetails(phone);
+  const orderCount = wallet.order_count || 0;
 
-  const { data: coupon, error } = await supabase
+  if (cleanCode.includes("WELCOME") && orderCount > 0) {
+    return { valid: false, message: "Welcome coupon is for first-time customers only." };
+  }
+
+  if (cleanCode.includes("RESERVE") && orderCount === 0) {
+    return { valid: false, message: "Reserve coupon is for returning customers only." };
+  }
+
+  if (cleanCode === "RESERVE10") {
+    const sub = orderSubtotal != null ? parseFloat(orderSubtotal) : null;
+    if (sub != null && sub <= RESERVE10_MIN_SUBTOTAL) {
+      return {
+        valid: false,
+        message: `RESERVE10 applies only when item total exceeds ₹${RESERVE10_MIN_SUBTOTAL}.`
+      };
+    }
+  }
+
+  if (!REUSABLE_COUPON_CODES.includes(cleanCode)) {
+    const alreadyUsed = await hasCustomerUsedCoupon(phone, cleanCode);
+    if (alreadyUsed) {
+      return { valid: false, message: "You have already used this offer or coupon." };
+    }
+  }
+
+  const { data: coupon } = await supabase
     .from("coupons")
     .select("*")
     .eq("code", cleanCode)
-    .single();
+    .maybeSingle();
 
-  if (error || !coupon) {
-    return { valid: false, message: "Invalid promotional code." };
+  if (coupon) {
+    if (!coupon.is_active) {
+      return { valid: false, message: "This coupon code has expired or is inactive." };
+    }
+
+    if (coupon.phone_restriction && normalizePhone(coupon.phone_restriction) !== normalizePhone(phone)) {
+      return { valid: false, message: "This coupon is restricted to a different customer phone." };
+    }
+
+    return {
+      valid: true,
+      code: coupon.code,
+      discount_percent: parseFloat(coupon.discount_percent)
+    };
   }
 
-  if (!coupon.is_active) {
-    return { valid: false, message: "This coupon code has expired or is inactive." };
+  // Fallback: Check offers table
+  const { data: offer } = await supabase
+    .from("offers")
+    .select("*")
+    .ilike("promo_code", cleanCode)
+    .maybeSingle();
+
+  if (offer) {
+    let discountPercent = 10;
+    const badgeMatch = offer.badge ? offer.badge.match(/(\d+)%/) : null;
+    const descMatch = offer.description ? offer.description.match(/(\d+)%/) : null;
+    if (badgeMatch) {
+      discountPercent = parseFloat(badgeMatch[1]);
+    } else if (descMatch) {
+      discountPercent = parseFloat(descMatch[1]);
+    }
+    return {
+      valid: true,
+      code: offer.promo_code.toUpperCase(),
+      discount_percent: discountPercent
+    };
   }
 
-  if (coupon.phone_restriction && coupon.phone_restriction !== phone) {
-    return { valid: false, message: "This coupon is restricted to a different customer phone." };
-  }
-
-  return {
-    valid: true,
-    code: coupon.code,
-    discount_percent: parseFloat(coupon.discount_percent)
-  };
+  return { valid: false, message: "Invalid promotional code." };
 }
 
 /**
@@ -241,34 +389,42 @@ export async function createOrder(orderData, items) {
     promo_discount,
     tax,
     grand_total,
-    coins_earned
+    coins_earned,
+    coupon_code
   } = orderData;
 
-  // Insert main order record
-  const { error: orderError } = await supabase
-    .from("orders")
-    .insert({
-      id,
-      razorpay_order_id,
-      razorpay_payment_id,
-      razorpay_signature,
-      customer_name,
-      customer_phone: customer_phone.trim(),
-      receiver_name,
-      receiver_phone: receiver_phone.trim(),
-      delivery_address,
-      landmark,
-      pincode,
-      special_instructions,
-      subtotal,
-      coin_discount: coin_discount || 0.00,
-      promo_discount: promo_discount || 0.00,
-      tax,
-      grand_total,
-      coins_earned: coins_earned || 0,
-      status: "Culinary Preparation",
-      status_class: "preparing"
-    });
+  let mergedInstructions = special_instructions || "";
+  if (orderData.delivery_date_time) {
+    const scheduleLine = `Scheduled delivery/pickup: ${orderData.delivery_date_time}`;
+    mergedInstructions = mergedInstructions
+      ? `${mergedInstructions}\n${scheduleLine}`
+      : scheduleLine;
+  }
+
+  const orderPayload = {
+    id,
+    razorpay_order_id,
+    razorpay_payment_id,
+    razorpay_signature,
+    customer_name,
+    customer_phone: customer_phone.trim(),
+    receiver_name,
+    receiver_phone: receiver_phone.trim(),
+    delivery_address,
+    landmark,
+    pincode,
+    special_instructions: mergedInstructions,
+    subtotal,
+    coin_discount: coin_discount || 0.00,
+    promo_discount: promo_discount || 0.00,
+    tax,
+    grand_total,
+    coins_earned: coins_earned || 0,
+    status: "Culinary Preparation",
+    status_class: "preparing"
+  };
+
+  const { error: orderError } = await supabase.from("orders").insert(orderPayload);
 
   if (orderError) {
     console.error("Error creating database order:", orderError);
@@ -365,6 +521,14 @@ export async function createOrder(orderData, items) {
       read: false
     });
 
+  if (coupon_code && parseFloat(promo_discount || 0) > 0) {
+    try {
+      await recordCouponRedemption(customer_phone, coupon_code, id);
+    } catch (err) {
+      console.error("Failsafe warning: failed to record coupon redemption:", err);
+    }
+  }
+
   return {
     orderId: id,
     generatedCoupon
@@ -438,7 +602,11 @@ export async function getAdminLogs() {
  * Create a new product.
  */
 export async function createProduct(product) {
-  const { category_id, name, price, calories, rating, description, image, in_stock } = product;
+  const { category_id, name, price, calories, rating, description, image, in_stock, subCategory, protein, carbohydrates, fats, ingredients } = product;
+  let finalDescription = description;
+  if (subCategory) {
+    finalDescription = `${description} || sub_category:${subCategory}`;
+  }
   const { data, error } = await supabase
     .from("products")
     .insert({
@@ -447,9 +615,13 @@ export async function createProduct(product) {
       price,
       calories,
       rating: rating || 4.8,
-      description,
+      description: finalDescription,
       image,
-      in_stock: in_stock !== false
+      in_stock: in_stock !== false,
+      protein,
+      carbohydrates,
+      fats,
+      ingredients
     })
     .select()
     .single();
@@ -462,10 +634,14 @@ export async function createProduct(product) {
  * Update product details.
  */
 export async function updateProduct(id, product) {
-  const { category_id, name, price, calories, rating, description, image, in_stock } = product;
+  const { category_id, name, price, calories, rating, description, image, in_stock, subCategory, protein, carbohydrates, fats, ingredients } = product;
+  let finalDescription = description;
+  if (subCategory) {
+    finalDescription = `${description} || sub_category:${subCategory}`;
+  }
   const { data, error } = await supabase
     .from("products")
-    .update({ category_id, name, price, calories, rating, description, image, in_stock })
+    .update({ category_id, name, price, calories, rating, description: finalDescription, image, in_stock, protein, carbohydrates, fats, ingredients })
     .eq("id", id)
     .select()
     .single();
@@ -878,6 +1054,50 @@ export async function updateEvent(id, eventData) {
 export async function deleteEvent(id) {
   const { error } = await supabase
     .from("events")
+    .delete()
+    .eq("id", id);
+
+  if (error) throw error;
+  return { success: true };
+}
+
+/**
+ * Create an upcoming item.
+ */
+export async function createUpcomingItem(item) {
+  const { name, description, image } = item;
+  const { data, error } = await supabase
+    .from("upcoming_items")
+    .insert({ name, description, image })
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Update an upcoming item.
+ */
+export async function updateUpcomingItem(id, item) {
+  const { name, description, image } = item;
+  const { data, error } = await supabase
+    .from("upcoming_items")
+    .update({ name, description, image })
+    .eq("id", id)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Delete an upcoming item.
+ */
+export async function deleteUpcomingItem(id) {
+  const { error } = await supabase
+    .from("upcoming_items")
     .delete()
     .eq("id", id);
 

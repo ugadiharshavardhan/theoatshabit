@@ -19,6 +19,10 @@ CREATE TABLE IF NOT EXISTS products (
     description TEXT,
     image TEXT,
     in_stock BOOLEAN DEFAULT TRUE,
+    protein DECIMAL(10, 2),
+    carbohydrates DECIMAL(10, 2),
+    fats DECIMAL(10, 2),
+    ingredients TEXT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
@@ -46,6 +50,7 @@ CREATE TABLE IF NOT EXISTS orders (
     delivery_address TEXT NOT NULL,
     landmark VARCHAR(255),
     pincode VARCHAR(20) NOT NULL,
+    delivery_date_time VARCHAR(100),
     special_instructions TEXT,
     subtotal DECIMAL(10, 2) NOT NULL,
     coin_discount DECIMAL(10, 2) DEFAULT 0.00,
@@ -121,6 +126,26 @@ CREATE TABLE IF NOT EXISTS user_details (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
+-- 14. COUPON REDEMPTIONS (one-time use tracking per customer)
+CREATE TABLE IF NOT EXISTS coupon_redemptions (
+    id SERIAL PRIMARY KEY,
+    customer_phone VARCHAR(50) NOT NULL,
+    coupon_code VARCHAR(100) NOT NULL,
+    order_id VARCHAR(100),
+    redeemed_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    UNIQUE(customer_phone, coupon_code)
+);
+
+-- 15. CONTACT FORM SUBMISSIONS
+CREATE TABLE IF NOT EXISTS contact_submissions (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    email VARCHAR(255),
+    phone VARCHAR(50),
+    message TEXT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
 
 
 -- ==========================================
@@ -166,9 +191,19 @@ ON CONFLICT (code) DO NOTHING;
 
 -- Seed Settings
 INSERT INTO settings (key, value) VALUES
-('coins_earned_ratio', '1.0'), -- 1.0 coins earned per $1 spent
-('order_reward_count_trigger', '6'), -- Every 6th completed order awards a coupon
-('reward_coupon_discount', '15.00') -- 15% discount for the reward coupon
+('coins_earned_ratio', '1.0'),
+('order_reward_count_trigger', '6'),
+('reward_coupon_discount', '15.00'),
+('restaurant_name', 'The OH Reserve'),
+('restaurant_phone', '+91 9876543210'),
+('restaurant_email', 'concierge@theohreserve.com'),
+('restaurant_address', 'Malkam Cheruvu Heritage Rocks, Hyderabad'),
+('delivery_charge', '15.00'),
+('packing_charge', '10.00'),
+('gst_percent', '8.0'),
+('minimum_order', '0'),
+('open_time', '10:00'),
+('close_time', '23:00')
 ON CONFLICT (key) DO NOTHING;
 
 -- Seed default user details

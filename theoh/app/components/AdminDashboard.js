@@ -1,11 +1,13 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Image from "next/image";
+import { parseJsonResponse } from "../lib/fetchJson";
 import { 
   IndianRupee, Inbox, Users, Plus, Check, ChevronRight, Trash2, 
   Settings, Award, Sparkles, LogOut, Lock, Search, Filter, 
   MapPin, Phone, User, Tag, ShoppingBag, Eye, Calendar, RefreshCw,
-  Menu, X
+  Menu, X, MessageSquare
 } from "lucide-react";
 
 const formatPrice = (val) => {
@@ -13,6 +15,105 @@ const formatPrice = (val) => {
   const num = parseFloat(val);
   return isNaN(num) ? "0.00" : num.toFixed(2);
 };
+
+const sanitizeDecimalInput = (value) => {
+  let cleaned = String(value).replace(/[^\d.]/g, "");
+  const dotIndex = cleaned.indexOf(".");
+  if (dotIndex !== -1) {
+    cleaned = cleaned.slice(0, dotIndex + 1) + cleaned.slice(dotIndex + 1).replace(/\./g, "");
+  }
+  return cleaned;
+};
+
+const formatAddressForDisplay = (addr) => {
+  if (!addr || addr === "No profile address saved") return "";
+  if (addr.includes(" || Map: ")) return addr.split(" || Map: ")[0];
+  return addr;
+};
+
+const getMapLinkFromAddress = (addr) => {
+  if (!addr || addr === "No profile address saved") return null;
+  if (addr.includes(" || Map: ")) return addr.split(" || Map: ")[1];
+  const display = formatAddressForDisplay(addr);
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(display)}`;
+};
+
+const getEmbedUrlFromAddress = (addr) => {
+  if (!addr || addr === "No profile address saved") return "";
+  if (addr.includes(" || Map: ")) {
+    const mapLink = addr.split(" || Map: ")[1];
+    const match = mapLink.match(/query=([^&]+)/);
+    if (match) {
+      return `https://maps.google.com/maps?q=${encodeURIComponent(decodeURIComponent(match[1]))}&z=15&output=embed`;
+    }
+  }
+  const display = formatAddressForDisplay(addr);
+  if (!display) return "";
+  return `https://maps.google.com/maps?q=${encodeURIComponent(display)}&z=15&output=embed`;
+};
+
+function AdminAddressMapBlock({ address, compact = false }) {
+  const displayAddr = formatAddressForDisplay(address);
+  const mapLink = getMapLinkFromAddress(address);
+  const embedUrl = getEmbedUrlFromAddress(address);
+
+  if (!displayAddr) {
+    return <span style={{ color: "rgba(255,255,255,0.4)" }}>No profile address saved</span>;
+  }
+
+  return (
+    <div>
+      <span style={{ color: "#ffffff" }}>{displayAddr}</span>
+      {mapLink && (
+        <div style={{ marginTop: "8px" }}>
+          <a
+            href={mapLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "6px",
+              color: "#d4af37",
+              textDecoration: "none",
+              fontWeight: "600",
+              fontSize: "12px",
+              padding: "6px 12px",
+              borderRadius: "6px",
+              border: "1px solid rgba(212, 175, 55, 0.4)",
+              background: "rgba(212, 175, 55, 0.1)"
+            }}
+          >
+            <MapPin size={14} /> Open in Google Maps
+          </a>
+        </div>
+      )}
+      {embedUrl && (
+        <div
+          style={{
+            width: "100%",
+            height: compact ? "120px" : "160px",
+            borderRadius: "8px",
+            overflow: "hidden",
+            marginTop: "10px",
+            border: "1px solid rgba(255,255,255,0.15)"
+          }}
+        >
+          <iframe
+            title="Customer address map"
+            width="100%"
+            height="100%"
+            frameBorder="0"
+            loading="lazy"
+            referrerPolicy="no-referrer-when-downgrade"
+            src={embedUrl}
+            style={{ border: 0 }}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function AdminDashboard({ 
   menuItems = [], 
@@ -29,17 +130,28 @@ export default function AdminDashboard({
   settings = {},
   updates = [],
   events = [],
+  upcomingItems = [],
+  contacts = [],
   onUpdateOrderStatus,
-  onRefreshData
+  onRefreshData,
+  onAuthChange
 }) {
-  // Password Authentication State
-  const [password, setPassword] = useState("");
+  // Email OTP Authentication State
+  const ADMIN_EMAIL = "ugadiharshavardhan@gmail.com";
+  const [adminEmail, setAdminEmail] = useState(ADMIN_EMAIL);
+  const [otp, setOtp] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authError, setAuthError] = useState("");
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authMessage, setAuthMessage] = useState("");
 
   // Tab Navigation State
   const [activeTab, setActiveTab] = useState("dashboard"); // dashboard, orders, products, categories, addons, offers, coupons, coins, customers, payments, analytics, settings, updates, events
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [appAlert, setAppAlert] = useState(null);
+  const [appConfirm, setAppConfirm] = useState(null);
+  const alert = (message) => setAppAlert({ message });
 
   // Search and Filter States
   const [orderFilter, setOrderFilter] = useState("All"); // All, Pending, Preparing, Delivering, Completed, Cancelled
@@ -55,6 +167,7 @@ export default function AdminDashboard({
   const [paymentSearch, setPaymentSearch] = useState("");
   const [updateSearch, setUpdateSearch] = useState("");
   const [eventSearch, setEventSearch] = useState("");
+  const [upcomingSearch, setUpcomingSearch] = useState("");
   const [paymentDateFilter, setPaymentDateFilter] = useState("");
   const [customerDateFilter, setCustomerDateFilter] = useState("");
 
@@ -72,6 +185,7 @@ export default function AdminDashboard({
   const [coinAdjustForm, setCoinAdjustForm] = useState(null); // null or { phone, actionType: 'add'|'remove'|'reset', amount: 100 }
   const [updateForm, setUpdateForm] = useState(null); // null or { mode: 'create'|'edit', id?: number, title, subtitle, content, tag, image_url }
   const [eventForm, setEventForm] = useState(null); // null or { mode: 'create'|'edit', id?: number, title, location, event_date, description, requires_registration, image_url }
+  const [upcomingItemForm, setUpcomingItemForm] = useState(null); // null or { mode: 'create'|'edit', id?: number, name, description, image }
   const [selectedEventRegs, setSelectedEventRegs] = useState(null); // null or { eventTitle, list: [] }
 
   // Local copy of products for optimistic stock toggle (instant UI update)
@@ -99,15 +213,22 @@ export default function AdminDashboard({
     close_time: "23:00"
   });
 
-  // Load Auth Status from Session Storage
+  // Load Auth Status from server session
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const savedAuth = sessionStorage.getItem("theoh_admin_authenticated");
-      if (savedAuth === "true") {
-        setIsAuthenticated(true);
+    const checkSession = async () => {
+      try {
+        const res = await fetch("/api/admin/auth");
+        const data = await parseJsonResponse(res);
+        if (data.success && data.authenticated) {
+          setIsAuthenticated(true);
+          if (onAuthChange) onAuthChange(true);
+        }
+      } catch (err) {
+        console.error("Failed to verify admin session:", err);
       }
-    }
-  }, []);
+    };
+    checkSession();
+  }, [onAuthChange]);
 
   // Sync settings when loaded
   useEffect(() => {
@@ -119,20 +240,82 @@ export default function AdminDashboard({
     }
   }, [settings]);
 
-  const handleLogin = (e) => {
-    e.preventDefault();
-    if (password === "theohadmin") {
-      setIsAuthenticated(true);
-      setAuthError("");
-      sessionStorage.setItem("theoh_admin_authenticated", "true");
-    } else {
-      setAuthError("Invalid access credentials.");
+  const handleSendOtp = async (e) => {
+    e?.preventDefault();
+    setAuthError("");
+    setAuthMessage("");
+    setAuthLoading(true);
+
+    try {
+      const res = await fetch("/api/admin/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "send-otp", email: adminEmail.trim() })
+      });
+      const data = await parseJsonResponse(res);
+
+      if (data.success) {
+        setOtpSent(true);
+        setAuthMessage(data.message || "OTP sent to your email.");
+        setOtp("");
+      } else {
+        setAuthError(data.error || "Failed to send OTP.");
+      }
+    } catch (err) {
+      setAuthError(err.message || "Network error. Please try again.");
+    } finally {
+      setAuthLoading(false);
     }
   };
 
-  const handleLogout = () => {
+  const handleVerifyOtp = async (e) => {
+    e.preventDefault();
+    setAuthError("");
+    setAuthMessage("");
+    setAuthLoading(true);
+
+    try {
+      const res = await fetch("/api/admin/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "verify-otp",
+          email: adminEmail.trim(),
+          otp: otp.trim()
+        })
+      });
+      const data = await parseJsonResponse(res);
+
+      if (data.success) {
+        setIsAuthenticated(true);
+        setAuthError("");
+        if (onAuthChange) onAuthChange(true);
+        if (onRefreshData) onRefreshData();
+      } else {
+        setAuthError(data.error || "Invalid OTP.");
+      }
+    } catch (err) {
+      setAuthError(err.message || "Network error. Please try again.");
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/admin/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "logout" })
+      });
+    } catch (err) {
+      console.error("Logout error:", err);
+    }
     setIsAuthenticated(false);
-    sessionStorage.removeItem("theoh_admin_authenticated");
+    setOtpSent(false);
+    setOtp("");
+    setAuthMessage("");
+    if (onAuthChange) onAuthChange(false);
   };
 
   // Generic DB mutation post handler
@@ -158,25 +341,16 @@ export default function AdminDashboard({
     }
   };
 
-  // Status transitions
-  const getNextStatusConfig = (currentStatus) => {
-    switch (currentStatus) {
-      case "Pending":
-        return { label: "Accept Order", status: "Accepted", statusClass: "accepted" };
-      case "Accepted":
-        return { label: "Initiate Preparing", status: "Culinary Preparation", statusClass: "preparing" };
-      case "Culinary Preparation":
-      case "Preparing":
-        return { label: "Set Ready & Plated", status: "Ready for Pickup", statusClass: "ready" };
-      case "Ready for Pickup":
-      case "Ready":
-        return { label: "Deploy Courier", status: "Plated / Out for Delivery", statusClass: "delivering" };
-      case "Plated / Out for Delivery":
-      case "delivering":
-        return { label: "Complete Delivery", status: "Delivered & Plated", statusClass: "delivered" };
-      default:
-        return null;
-    }
+  const DELIVERED_STATUS = "Delivered & Plated";
+  const DELIVERED_CLASS = "delivered";
+
+  const isOrderCompleted = (status) => {
+    const s = (status || "").toLowerCase();
+    return s === "delivered & plated" || s === "delivered" || s === "cancelled";
+  };
+
+  const markOrderDelivered = async (orderId) => {
+    await triggerStatusUpdate(orderId, DELIVERED_STATUS, DELIVERED_CLASS);
   };
 
   const triggerStatusUpdate = async (orderId, nextStatus, nextClass) => {
@@ -205,7 +379,12 @@ export default function AdminDashboard({
         rating: parseFloat(productForm.rating || 4.8),
         description: productForm.description,
         image: productForm.image,
-        in_stock: productForm.in_stock
+        in_stock: productForm.in_stock,
+        subCategory: productForm.subCategory || "regular",
+        protein: parseFloat(productForm.protein || 0),
+        carbohydrates: parseFloat(productForm.carbohydrates || 0),
+        fats: parseFloat(productForm.fats || 0),
+        ingredients: productForm.ingredients || ""
       }
     };
     if (productForm.mode === "edit") {
@@ -218,9 +397,12 @@ export default function AdminDashboard({
   };
 
   const handleProductDelete = async (id) => {
-    if (confirm("Are you sure you want to delete this product?")) {
-      await executeAction({ action: "product-delete", id });
-    }
+    setAppConfirm({
+      message: "Are you sure you want to delete this product?",
+      onConfirm: async () => {
+        await executeAction({ action: "product-delete", id });
+      }
+    });
   };
 
   // Optimistic stock toggle — update UI instantly, sync API in background
@@ -246,7 +428,11 @@ export default function AdminDashboard({
             rating: prod.rating,
             description: prod.description,
             image: prod.image,
-            in_stock: newStockState
+            in_stock: newStockState,
+            protein: prod.protein,
+            carbohydrates: prod.carbohydrates,
+            fats: prod.fats,
+            ingredients: prod.ingredients
           }
         })
       });
@@ -285,9 +471,12 @@ export default function AdminDashboard({
   };
 
   const handleCategoryDelete = async (id) => {
-    if (confirm("Are you sure you want to delete this category? All its products will be orphaned.")) {
-      await executeAction({ action: "category-delete", id });
-    }
+    setAppConfirm({
+      message: "Are you sure you want to delete this category? All its products will be orphaned.",
+      onConfirm: async () => {
+        await executeAction({ action: "category-delete", id });
+      }
+    });
   };
 
   // Addon CRUD
@@ -322,13 +511,16 @@ export default function AdminDashboard({
   };
 
   const handleAddonDelete = async (idOrIds) => {
-    if (confirm("Are you sure you want to delete this addon?")) {
-      if (Array.isArray(idOrIds)) {
-        await executeAction({ action: "addon-delete", ids: idOrIds });
-      } else {
-        await executeAction({ action: "addon-delete", id: idOrIds });
+    setAppConfirm({
+      message: "Are you sure you want to delete this addon?",
+      onConfirm: async () => {
+        if (Array.isArray(idOrIds)) {
+          await executeAction({ action: "addon-delete", ids: idOrIds });
+        } else {
+          await executeAction({ action: "addon-delete", id: idOrIds });
+        }
       }
-    }
+    });
   };
 
   // Offer CRUD
@@ -354,9 +546,12 @@ export default function AdminDashboard({
   };
 
   const handleOfferDelete = async (id) => {
-    if (confirm("Are you sure you want to delete this offer?")) {
-      await executeAction({ action: "offer-delete", id });
-    }
+    setAppConfirm({
+      message: "Are you sure you want to delete this offer?",
+      onConfirm: async () => {
+        await executeAction({ action: "offer-delete", id });
+      }
+    });
   };
 
   // Coupon CRUD
@@ -380,9 +575,12 @@ export default function AdminDashboard({
   };
 
   const handleCouponDelete = async (code) => {
-    if (confirm(`Are you sure you want to delete coupon ${code}?`)) {
-      await executeAction({ action: "coupon-delete", code });
-    }
+    setAppConfirm({
+      message: `Are you sure you want to delete coupon ${code}?`,
+      onConfirm: async () => {
+        await executeAction({ action: "coupon-delete", code });
+      }
+    });
   };
 
   // Coin Adjustment
@@ -433,9 +631,12 @@ export default function AdminDashboard({
   };
 
   const handleUpdateDelete = async (id) => {
-    if (confirm("Are you sure you want to delete this business update?")) {
-      await executeAction({ action: "update-delete", id });
-    }
+    setAppConfirm({
+      message: "Are you sure you want to delete this business update?",
+      onConfirm: async () => {
+        await executeAction({ action: "update-delete", id });
+      }
+    });
   };
 
   // Stall Events CRUD
@@ -461,9 +662,39 @@ export default function AdminDashboard({
   };
 
   const handleEventDelete = async (id) => {
-    if (confirm("Are you sure you want to delete this event?")) {
-      await executeAction({ action: "event-delete", id });
+    setAppConfirm({
+      message: "Are you sure you want to delete this event?",
+      onConfirm: async () => {
+        await executeAction({ action: "event-delete", id });
+      }
+    });
+  };
+
+  const handleUpcomingItemSubmit = async (e) => {
+    e.preventDefault();
+    const action = upcomingItemForm.mode === "create" ? "upcoming-create" : "upcoming-update";
+    const payload = {
+      action,
+      id: upcomingItemForm.id,
+      upcomingItem: {
+        name: upcomingItemForm.name,
+        description: upcomingItemForm.description,
+        image: upcomingItemForm.image || "/theoh.jpg"
+      }
+    };
+    const res = await executeAction(payload);
+    if (res.success) {
+      setUpcomingItemForm(null);
     }
+  };
+
+  const handleUpcomingItemDelete = async (id) => {
+    setAppConfirm({
+      message: "Are you sure you want to delete this upcoming item?",
+      onConfirm: async () => {
+        await executeAction({ action: "upcoming-delete", id });
+      }
+    });
   };
 
   const handleViewRegistrations = async (eventId, eventTitle) => {
@@ -480,81 +711,332 @@ export default function AdminDashboard({
   if (!isAuthenticated) {
     return (
       <div className="admin-login-overlay">
-        <div className="login-card glass-dark-effect">
-          <div className="login-header-icon">
-            <Lock className="icon-gold" size={32} />
-          </div>
-          <h3>Chef's Vault Login</h3>
-          <p>Please enter the security password to unlock the private console.</p>
-          <form onSubmit={handleLogin}>
-            <div className="input-group">
-              <label>Console Key</label>
-              <input 
-                type="password" 
-                placeholder="Enter password..."
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
+        <div className="login-split-card">
+          <div className="login-brand-panel">
+            <div className="login-logo-ring">
+              <Image
+                src="/theoh-admin-logo.png"
+                alt="The OH logo"
+                width={260}
+                height={260}
+                className="login-logo-img"
+                priority
               />
             </div>
-            {authError && <p className="auth-error-msg">{authError}</p>}
-            <button type="submit" className="btn-primary" style={{ width: "100%", justifyContent: "center" }}>
-              Unlock Console <Sparkles size={16} />
-            </button>
-          </form>
-          <div className="auth-hint">
-            <span>Hint: password is <strong>theohadmin</strong></span>
+            <p className="login-brand-tagline">Premium Oats &amp; Habits</p>
+          </div>
+
+          <div className="login-form-panel">
+            <div className="login-form-inner">
+              <div className="login-header-icon">
+                <Lock className="icon-gold" size={28} />
+              </div>
+              <h3>Owner&apos;s Vault</h3>
+              <p>Sign in with your authorized email. We&apos;ll send a one-time code to your inbox.</p>
+
+              <form className="admin-auth-form" onSubmit={otpSent ? handleVerifyOtp : handleSendOtp}>
+                <div className="input-group auth-input-group">
+                  <label>Admin Email</label>
+                  <input
+                    type="email"
+                    placeholder="Enter admin email..."
+                    value={adminEmail}
+                    onChange={(e) => setAdminEmail(e.target.value)}
+                    required
+                    disabled={authLoading}
+                  />
+                </div>
+
+                {otpSent && (
+                  <div className="input-group auth-input-group">
+                    <label>6-Digit OTP</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]{6}"
+                      maxLength={6}
+                      placeholder="Enter code from email..."
+                      value={otp}
+                      onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+                      required
+                      disabled={authLoading}
+                      autoFocus
+                    />
+                  </div>
+                )}
+
+                {authError && <p className="auth-error-msg">{authError}</p>}
+                {authMessage && <p className="auth-success-msg">{authMessage}</p>}
+
+                <div className="auth-submit-wrap">
+                  {!otpSent ? (
+                    <button
+                      type="submit"
+                      className="btn-primary auth-submit-btn"
+                      disabled={authLoading}
+                    >
+                      {authLoading ? "Sending..." : "Authenticate"} <Sparkles size={16} />
+                    </button>
+                  ) : (
+                    <div className="auth-actions">
+                      <button
+                        type="submit"
+                        className="btn-primary auth-submit-btn"
+                        disabled={authLoading || otp.length !== 6}
+                      >
+                        {authLoading ? "Verifying..." : "Verify OTP"}
+                      </button>
+                      <button
+                        type="button"
+                        className="auth-resend-btn"
+                        disabled={authLoading}
+                        onClick={handleSendOtp}
+                      >
+                        Resend OTP
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </form>
+            </div>
           </div>
         </div>
 
         <style jsx>{`
           .admin-login-overlay {
             position: fixed;
-            top: 0; left: 0; right: 0; bottom: 0;
-            background: #0A0B09;
+            inset: 0;
+            background: radial-gradient(circle at 20% 20%, rgba(1, 46, 2, 0.25), transparent 45%),
+              radial-gradient(circle at 80% 80%, rgba(1, 46, 2, 0.15), transparent 40%),
+              #0A0B09;
             display: flex;
             align-items: center;
             justify-content: center;
+            padding: 24px;
             z-index: 9999;
           }
-          .login-card {
+
+          .login-split-card {
             width: 100%;
-            max-width: 400px;
-            padding: 40px;
-            border-radius: 12px;
-            border: 1px solid rgba(46, 125, 50, 0.3);
-            text-align: center;
-            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+            max-width: 920px;
+            min-height: 520px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            border-radius: 20px;
+            overflow: hidden;
+            border: 1px solid rgba(1, 46, 2, 0.35);
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+            background: rgba(12, 14, 11, 0.95);
           }
-          .login-header-icon {
-            display: inline-block;
-            padding: 15px;
-            background: rgba(46, 125, 50, 0.15);
+
+          .login-brand-panel {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 48px 32px;
+            background: linear-gradient(160deg, rgba(1, 46, 2, 0.35) 0%, rgba(10, 11, 9, 0.2) 100%);
+            border-right: 1px solid rgba(1, 46, 2, 0.25);
+          }
+
+          .login-logo-ring {
+            width: 260px;
+            height: 260px;
             border-radius: 50%;
-            margin-bottom: 20px;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
           }
-          .login-card h3 {
+
+          .login-logo-ring :global(.login-logo-img) {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+          }
+
+          .login-brand-tagline {
+            margin-top: 28px;
+            color: rgba(255, 255, 255, 0.55);
+            font-size: 13px;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+          }
+
+          .login-form-panel {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 48px 40px;
+          }
+
+          .login-form-inner {
+            width: 100%;
+            max-width: 340px;
+          }
+
+          .login-header-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 12px;
+            background: rgba(1, 46, 2, 0.18);
+            border-radius: 50%;
+            margin-bottom: 18px;
+          }
+
+          .login-form-inner h3 {
             font-family: "Playfair Display", serif;
             color: #fff;
-            font-size: 24px;
-            margin-bottom: 10px;
+            font-size: 28px;
+            margin: 0 0 10px 0;
+            line-height: 1.2;
           }
-          .login-card p {
-            color: rgba(255, 255, 255, 0.6);
+
+          .login-form-inner p {
+            color: rgba(255, 255, 255, 0.58);
             font-size: 13px;
-            margin-bottom: 30px;
-            line-height: 1.5;
+            margin: 0 0 28px 0;
+            line-height: 1.6;
           }
-          .auth-error-msg {
-            color: #C62828;
-            font-size: 12px;
-            margin: 5px 0 15px 0;
+
+          .admin-auth-form {
+            display: flex;
+            flex-direction: column;
+          }
+
+          .auth-input-group {
+            margin-bottom: 20px;
+          }
+
+          .auth-input-group :global(label) {
+            display: block;
+            margin-bottom: 8px;
             text-align: left;
+            color: rgba(255, 255, 255, 0.75);
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 0.4px;
           }
-          .auth-hint {
-            margin-top: 25px;
-            color: rgba(255,255,255,0.4);
-            font-size: 11px;
+
+          .auth-input-group :global(input) {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 14px 16px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            background: rgba(255, 255, 255, 0.04);
+            color: #fff;
+            font-size: 14px;
+            outline: none;
+            transition: border-color 0.2s ease, box-shadow 0.2s ease;
+          }
+
+          .auth-input-group :global(input:focus) {
+            border-color: rgba(1, 46, 2, 0.8);
+            box-shadow: 0 0 0 3px rgba(1, 46, 2, 0.2);
+          }
+
+          .auth-submit-wrap {
+            margin-top: 28px;
+          }
+
+          .auth-submit-wrap :global(.auth-submit-btn) {
+            width: 100%;
+            justify-content: center;
+            padding: 14px 20px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            letter-spacing: 0.3px;
+            text-transform: none;
+            cursor: pointer;
+            border: none;
+          }
+
+          .auth-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            width: 100%;
+          }
+
+          .auth-resend-btn {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 13px 20px;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 600;
+            letter-spacing: 0.3px;
+            text-transform: none;
+            cursor: pointer;
+            background: transparent;
+            border: 1.5px solid rgba(255, 255, 255, 0.35);
+            color: rgba(255, 255, 255, 0.9);
+            transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+          }
+
+          .auth-resend-btn:hover:not(:disabled) {
+            background: rgba(255, 255, 255, 0.08);
+            border-color: rgba(255, 255, 255, 0.55);
+            color: #ffffff;
+            transform: none;
+          }
+
+          .auth-resend-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+          }
+
+          .auth-error-msg {
+            color: #ef9a9a;
+            font-size: 12px;
+            margin: -4px 0 12px 0;
+            text-align: left;
+            line-height: 1.4;
+          }
+
+          .auth-success-msg {
+            color: #a5d6a7;
+            font-size: 12px;
+            margin: -4px 0 12px 0;
+            text-align: left;
+            line-height: 1.4;
+          }
+
+          @media (max-width: 768px) {
+            .login-split-card {
+              grid-template-columns: 1fr;
+              max-width: 420px;
+              min-height: auto;
+            }
+
+            .login-brand-panel {
+              padding: 36px 24px 28px;
+              border-right: none;
+              border-bottom: 1px solid rgba(1, 46, 2, 0.25);
+            }
+
+            .login-logo-ring {
+              width: 180px;
+              height: 180px;
+            }
+
+            .login-brand-tagline {
+              margin-top: 16px;
+            }
+
+            .login-form-panel {
+              padding: 32px 28px 36px;
+            }
           }
         `}</style>
       </div>
@@ -604,7 +1086,7 @@ export default function AdminDashboard({
       padding: "40px 20px",
       textAlign: "center",
       borderRadius: "8px",
-      border: "1px solid rgba(46, 125, 50, 0.2)",
+      border: "1px solid rgba(1, 30, 2, 0.2)",
       display: "flex",
       flexDirection: "column",
       alignItems: "center",
@@ -612,7 +1094,7 @@ export default function AdminDashboard({
       gap: "12px",
       marginTop: "20px"
     }}>
-      <Inbox className="text-muted" size={40} style={{ opacity: 0.5, color: "#2E7D32" }} />
+      <Inbox className="text-muted" size={40} style={{ opacity: 0.5, color: "rgba(255,255,255,0.5)" }} />
       <h5 style={{ margin: 0, fontSize: "16px", color: "rgba(255, 255, 255, 0.8)", fontFamily: "Playfair Display, serif" }}>{message}</h5>
       <p style={{ margin: 0, fontSize: "12px", color: "rgba(255, 255, 255, 0.4)", maxWidth: "300px", lineHeight: "1.5" }}>
         Adjust your search filters or check again later.
@@ -835,6 +1317,8 @@ export default function AdminDashboard({
             { id: "payments", label: "Payments", icon: <IndianRupee size={16} /> },
             { id: "updates", label: "Business Updates", icon: <Calendar size={16} /> },
             { id: "events", label: "Stall Events", icon: <Calendar size={16} /> },
+            { id: "upcoming", label: "Upcoming Items", icon: <Calendar size={16} /> },
+            { id: "contacts", label: `Inquiries (${contacts.length})`, icon: <MessageSquare size={16} /> },
             { id: "settings", label: "Console Settings", icon: <Settings size={16} /> }
           ].map(tab => (
             <button
@@ -872,7 +1356,7 @@ export default function AdminDashboard({
             </button>
             <div>
               <span className="header-subtitle-tag">ADMIN ACCESS GRANTED</span>
-              <h1 className="header-title">Chef's Control Center</h1>
+              <h1 className="header-title">Owner Control Center</h1>
             </div>
           </div>
           <div className="header-actions">
@@ -924,10 +1408,10 @@ export default function AdminDashboard({
                 <h4>Order Queue Allocation</h4>
                 <div className="allocation-list" style={{ marginTop: "15px" }}>
                   {[
-                    { label: "Pending Verification", count: stats?.pendingOrdersCount || 0, color: "#2E7D32" },
-                    { label: "Culinary Preparation", count: stats?.preparingOrdersCount || 0, color: "#165C3A" },
+                    { label: "Pending Verification", count: stats?.pendingOrdersCount || 0, color: "rgba(255,255,255,0.5)" },
+                    { label: "Culinary Preparation", count: stats?.preparingOrdersCount || 0, color: "rgba(255,255,255,0.5)" },
                     { label: "Out for Delivery", count: activeOrders.filter(o=>o.statusClass==='delivering').length, color: "#ffffff" },
-                    { label: "Delivered & Plated", count: stats?.deliveredOrdersCount || 0, color: "#2E7D32" },
+                    { label: "Delivered & Plated", count: stats?.deliveredOrdersCount || 0, color: "rgba(255,255,255,0.5)" },
                     { label: "Cancelled", count: stats?.cancelledOrdersCount || 0, color: "rgba(255,255,255,0.4)" }
                   ].map((stat, i) => (
                     <div key={i} className="alloc-row" style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
@@ -981,7 +1465,7 @@ export default function AdminDashboard({
                     onChange={(e) => setSelectedSellingDate(e.target.value)}
                     style={{
                       background: "rgba(10, 15, 12, 0.6)",
-                      border: "1px solid rgba(46, 125, 50, 0.2)",
+                      border: "1px solid rgba(1, 30, 2, 0.2)",
                       color: "#fff",
                       padding: "4px 8px",
                       borderRadius: "4px",
@@ -999,7 +1483,7 @@ export default function AdminDashboard({
                   ) : (
                     topSellingCreations.map(item => (
                       <div key={item.rank} style={{ display: "flex", alignItems: "center", justifySpace: "between", padding: "10px", background: "rgba(255,255,255,0.02)", borderRadius: "6px" }}>
-                        <span style={{ color: "#2E7D32", fontWeight: "600", marginRight: "15px" }}>#{item.rank}</span>
+                        <span style={{ color: "rgba(255,255,255,0.5)", fontWeight: "600", marginRight: "15px" }}>#{item.rank}</span>
                         <div style={{ flex: 1 }}>
                           <h5 style={{ margin: 0, fontSize: "13px" }}>{item.name}</h5>
                           <span style={{ fontSize: "11px", color: "rgba(255,255,255,0.5)" }}>{item.orders} checkouts</span>
@@ -1046,7 +1530,7 @@ export default function AdminDashboard({
                     onClick={() => setOrderFilter(f)}
                     className={`filter-tab-btn ${orderFilter === f ? "active" : ""}`}
                     style={{
-                      background: orderFilter === f ? "#2E7D32" : "rgba(255,255,255,0.05)",
+                      background: orderFilter === f ? "#011E02" : "rgba(255,255,255,0.05)",
                       color: "#fff",
                       border: "none",
                       padding: "6px 12px",
@@ -1085,7 +1569,14 @@ export default function AdminDashboard({
                         <td><span className="font-gold" style={{ cursor: "pointer" }} onClick={() => setSelectedOrder(order)}>{order.id}</span></td>
                         <td>{order.customerName}</td>
                         <td>{order.customerPhone}</td>
-                        <td className="truncate-text" style={{ maxWidth: "200px" }}>{order.location}</td>
+                        <td className="truncate-text" style={{ maxWidth: "200px" }}>
+                          {order.location && order.location.includes(" || Map: ") ? (
+                            <>
+                              {order.location.split(" || Map: ")[0]}{" "}
+                              <a href={order.location.split(" || Map: ")[1]} target="_blank" rel="noopener noreferrer" style={{ color: "#d4af37", textDecoration: "underline" }} onClick={(e) => e.stopPropagation()}>[Map]</a>
+                            </>
+                          ) : order.location}
+                        </td>
                         <td>₹{formatPrice(order?.grandTotal)}</td>
                         <td><span className={`status-pill ${order.statusClass}`}>{order.status}</span></td>
                         <td>{order.date}</td>
@@ -1094,15 +1585,13 @@ export default function AdminDashboard({
                             <button className="icon-action-btn" onClick={() => setSelectedOrder(order)} title="View full details">
                               <Eye size={14} />
                             </button>
-                            {getNextStatusConfig(order.status) && (
+                            {!isOrderCompleted(order.status) && (
                               <button 
-                                className="btn-status-transition"
-                                onClick={() => {
-                                  const next = getNextStatusConfig(order.status);
-                                  triggerStatusUpdate(order.id, next.status, next.statusClass);
-                                }}
+                                className="btn-status-transition delivered"
+                                onClick={() => markOrderDelivered(order.id)}
+                                title="Mark order as delivered"
                               >
-                                {getNextStatusConfig(order.status).label}
+                                Mark Delivered
                               </button>
                             )}
                           </div>
@@ -1132,7 +1621,7 @@ export default function AdminDashboard({
                   style={{ border: "none", background: "transparent", color: "#fff", outline: "none", width: "100%", fontSize: "13px" }}
                 />
               </div>
-              <button className="btn-primary" onClick={() => setProductForm({ mode: "create", name: "", price: "", category_id: categories[0]?.id || 1, calories: "", rating: "4.8", description: "", image: "/hero_sushi_bowl.png", in_stock: true })}>
+              <button className="btn-primary" onClick={() => setProductForm({ mode: "create", name: "", price: "", category_id: categories[0]?.id || 1, calories: "", rating: "4.8", description: "", image: "/hero_sushi_bowl.png", in_stock: true, subCategory: "regular", protein: "", carbohydrates: "", fats: "", ingredients: "" })}>
                 <Plus size={16} /> Add Item
               </button>
             </div>
@@ -1171,7 +1660,7 @@ export default function AdminDashboard({
                         </td>
                         <td>
                           <div style={{ display: "flex", gap: "8px" }}>
-                            <button className="icon-action-btn edit" onClick={() => setProductForm({ mode: "edit", id: prod.id, ...prod })}>Edit</button>
+                            <button className="icon-action-btn edit" onClick={() => setProductForm({ mode: "edit", id: prod.id, ...prod, protein: prod.protein ?? "", carbohydrates: prod.carbohydrates ?? "", fats: prod.fats ?? "", ingredients: prod.ingredients ?? "" })}>Edit</button>
                             <button className="icon-action-btn delete" onClick={() => handleProductDelete(prod.id)}><Trash2 size={12} /></button>
                           </div>
                         </td>
@@ -1222,10 +1711,50 @@ export default function AdminDashboard({
                         <input type="text" placeholder="https://..." value={productForm.image} onChange={(e)=>setProductForm({...productForm, image: e.target.value})} required />
                       </div>
                     </div>
-                    <div className="input-group">
+                    <div className="form-row">
+                      <div className="input-group">
+                        <label>Protein (g)</label>
+                        <input type="number" step="0.1" value={productForm.protein} onChange={(e)=>setProductForm({...productForm, protein: e.target.value})} required />
+                      </div>
+                      <div className="input-group">
+                        <label>Carbohydrates (g)</label>
+                        <input type="number" step="0.1" value={productForm.carbohydrates} onChange={(e)=>setProductForm({...productForm, carbohydrates: e.target.value})} required />
+                      </div>
+                      <div className="input-group">
+                        <label>Fats (g)</label>
+                        <input type="number" step="0.1" value={productForm.fats} onChange={(e)=>setProductForm({...productForm, fats: e.target.value})} required />
+                      </div>
+                    </div>
+                     <div className="input-group">
                       <label>Dietary Description</label>
                       <textarea rows="3" value={productForm.description} onChange={(e)=>setProductForm({...productForm, description: e.target.value})} required />
                     </div>
+                     <div className="input-group">
+                      <label>Ingredients (comma separated)</label>
+                      <textarea rows="3" placeholder="e.g. Rolled oats, Almond milk, Fresh berries" value={productForm.ingredients} onChange={(e)=>setProductForm({...productForm, ingredients: e.target.value})} />
+                    </div>
+                    {categories.find(c => c.id === parseInt(productForm.category_id))?.name?.toLowerCase() === "oats" && (
+                      <div className="input-group" style={{ marginTop: "15px" }}>
+                        <label>Oats Sub-category</label>
+                        <select 
+                          value={productForm.subCategory || "regular"} 
+                          onChange={(e) => setProductForm({ ...productForm, subCategory: e.target.value })}
+                          style={{
+                            width: "100%",
+                            background: "rgba(10, 15, 12, 0.6)",
+                            border: "1px solid rgba(1, 30, 2, 0.2)",
+                            color: "#fff",
+                            padding: "8px 12px",
+                            borderRadius: "6px",
+                            outline: "none",
+                            fontFamily: "Inter"
+                          }}
+                        >
+                          <option value="regular">Regular</option>
+                          <option value="oats signature">Oats Signature</option>
+                        </select>
+                      </div>
+                    )}
                     <div className="checkbox-group" style={{ margin: "15px 0" }}>
                       <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", cursor: "pointer" }}>
                         <input type="checkbox" checked={productForm.in_stock} onChange={(e)=>setProductForm({...productForm, in_stock: e.target.checked})} />
@@ -1252,7 +1781,7 @@ export default function AdminDashboard({
               <div style={{ display: "flex", alignItems: "center", gap: "15px", flexWrap: "wrap" }}>
                 <h4>Fine Dining Categories ({categories.length})</h4>
                 <div className="search-box-wrapper" style={{ display: "flex", alignItems: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "6px", padding: "5px 12px", width: "250px" }}>
-                  <Search size={14} className="text-muted" style={{ marginRight: "10px", color: "#2E7D32" }} />
+                  <Search size={14} className="text-muted" style={{ marginRight: "10px", color: "rgba(255,255,255,0.5)" }} />
                   <input 
                     type="text" 
                     placeholder="Search Categories..." 
@@ -1327,7 +1856,7 @@ export default function AdminDashboard({
               <div style={{ display: "flex", alignItems: "center", gap: "15px", flexWrap: "wrap" }}>
                 <h4>Ingredients & Add-ons Upgrade</h4>
                 <div className="search-box-wrapper" style={{ display: "flex", alignItems: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "6px", padding: "5px 12px", width: "250px" }}>
-                  <Search size={14} className="text-muted" style={{ marginRight: "10px", color: "#2E7D32" }} />
+                  <Search size={14} className="text-muted" style={{ marginRight: "10px", color: "rgba(255,255,255,0.5)" }} />
                   <input 
                     type="text" 
                     placeholder="Search Add-ons..." 
@@ -1422,7 +1951,7 @@ export default function AdminDashboard({
               <div style={{ display: "flex", alignItems: "center", gap: "15px", flexWrap: "wrap" }}>
                 <h4>Dining Room Offers & Promo Banners</h4>
                 <div className="search-box-wrapper" style={{ display: "flex", alignItems: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "6px", padding: "5px 12px", width: "250px" }}>
-                  <Search size={14} className="text-muted" style={{ marginRight: "10px", color: "#2E7D32" }} />
+                  <Search size={14} className="text-muted" style={{ marginRight: "10px", color: "rgba(255,255,255,0.5)" }} />
                   <input 
                     type="text" 
                     placeholder="Search Offers..." 
@@ -1500,7 +2029,7 @@ export default function AdminDashboard({
               <div style={{ display: "flex", alignItems: "center", gap: "15px", flexWrap: "wrap" }}>
                 <h4>Lounge Coupons Vault</h4>
                 <div className="search-box-wrapper" style={{ display: "flex", alignItems: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "6px", padding: "5px 12px", width: "250px" }}>
-                  <Search size={14} className="text-muted" style={{ marginRight: "10px", color: "#2E7D32" }} />
+                  <Search size={14} className="text-muted" style={{ marginRight: "10px", color: "rgba(255,255,255,0.5)" }} />
                   <input 
                     type="text" 
                     placeholder="Search Coupons..." 
@@ -1594,7 +2123,7 @@ export default function AdminDashboard({
             <div className="tab-actions-bar" style={{ display: "flex", justifyContent: "space-between", marginBottom: "20px", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
               <h4>Loyalty Wallet Coin Balances</h4>
               <div className="search-box-wrapper" style={{ display: "flex", alignItems: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "6px", padding: "5px 12px", width: "250px" }}>
-                <Search size={14} className="text-muted" style={{ marginRight: "10px", color: "#2E7D32" }} />
+                <Search size={14} className="text-muted" style={{ marginRight: "10px", color: "rgba(255,255,255,0.5)" }} />
                 <input 
                   type="text" 
                   placeholder="Search Phone..." 
@@ -1613,7 +2142,7 @@ export default function AdminDashboard({
                   <thead>
                     <tr>
                       <th>Customer Phone</th>
-                      <th>Loyalty points Balance</th>
+                      <th>Loyalty Coins Balance</th>
                       <th>Total Orders Placed</th>
                       <th>Actions</th>
                     </tr>
@@ -1622,16 +2151,19 @@ export default function AdminDashboard({
                     {filteredCoinsList.map(w => (
                       <tr key={w.phone}>
                         <td><strong>{w.phone}</strong></td>
-                        <td><span className="font-gold" style={{ fontWeight: "600" }}>★ {w.coinsBalance} pts</span></td>
+                        <td><span className="font-gold" style={{ fontWeight: "600" }}>★ {w.coinsBalance} coins</span></td>
                         <td>{w.ordersCount} checkouts</td>
                         <td>
                           <div style={{ display: "flex", gap: "5px" }}>
                             <button className="btn-status-transition accepted" onClick={() => setCoinAdjustForm({ phone: w.phone, actionType: "add", amount: 100 })}>+ Add</button>
                             <button className="btn-status-transition preparing" onClick={() => setCoinAdjustForm({ phone: w.phone, actionType: "remove", amount: 100 })}>- Remove</button>
                             <button className="btn-status-transition cancelled" onClick={() => {
-                              if (confirm("Reset this guest's coins balance to zero?")) {
-                                executeAction({ action: "coin-adjust", phone: w.phone, actionType: "reset", amount: 0 });
-                              }
+                              setAppConfirm({
+                                message: "Reset this guest's coins balance to zero?",
+                                onConfirm: () => {
+                                  executeAction({ action: "coin-adjust", phone: w.phone, actionType: "reset", amount: 0 });
+                                }
+                              });
                             }}>Reset</button>
                           </div>
                         </td>
@@ -1716,6 +2248,7 @@ export default function AdminDashboard({
                       <th>Total Spendings</th>
                       <th>Wallet Balance</th>
                       <th>Last Order Date</th>
+                      <th>Address</th>
                       <th>Details</th>
                     </tr>
                   </thead>
@@ -1726,8 +2259,31 @@ export default function AdminDashboard({
                         <td>{cust.phone}</td>
                         <td>{cust.ordersCount} times</td>
                         <td>₹{formatPrice(cust?.totalSpend)}</td>
-                        <td><span className="font-gold">★ {cust.coinsBalance} pts</span></td>
+                        <td><span className="font-gold">★ {cust.coinsBalance} coins</span></td>
                         <td>{cust.lastOrderDate ? new Date(cust.lastOrderDate).toLocaleDateString() : "No Orders"}</td>
+                        <td style={{ maxWidth: "220px" }}>
+                          {formatAddressForDisplay(cust.address) ? (
+                            <div>
+                              <p style={{ margin: 0, fontSize: "12px", color: "#ffffff", lineHeight: 1.4 }}>
+                                {formatAddressForDisplay(cust.address).slice(0, 60)}
+                                {formatAddressForDisplay(cust.address).length > 60 ? "…" : ""}
+                              </p>
+                              {getMapLinkFromAddress(cust.address) && (
+                                <a
+                                  href={getMapLinkFromAddress(cust.address)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  style={{ display: "inline-flex", alignItems: "center", gap: "4px", marginTop: "6px", color: "#d4af37", fontSize: "11px", fontWeight: 600, textDecoration: "none" }}
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <MapPin size={12} /> View Map
+                                </a>
+                              )}
+                            </div>
+                          ) : (
+                            <span style={{ color: "rgba(255,255,255,0.4)", fontSize: "12px" }}>No address</span>
+                          )}
+                        </td>
                         <td>
                           <button className="icon-action-btn" onClick={() => setSelectedCustomer(cust)} title="View customer logs">
                             <Eye size={14} />
@@ -1749,12 +2305,12 @@ export default function AdminDashboard({
                     <button className="btn-close" onClick={() => { setSelectedCustomer(null); setEditingCustomerFields(null); }} style={{ border: "none", background: "transparent", color: "#fff", cursor: "pointer", fontSize: "20px" }}>×</button>
                   </div>
                   <p><strong>Primary Contact Phone:</strong> {selectedCustomer.phone}</p>
-                  <p><strong>Loyalty Coins Balance:</strong> <span className="font-gold">★ {selectedCustomer.coinsBalance} pts</span></p>
+                  <p><strong>Loyalty Coins Balance:</strong> <span className="font-gold">★ {selectedCustomer.coinsBalance} coins</span></p>
                   <p><strong>Aggregate Dining Orders:</strong> {selectedCustomer.ordersCount} placements</p>
                   <p><strong>Cumulative Spendings:</strong> ₹{formatPrice(selectedCustomer?.totalSpend)}</p>
 
                   <div style={{ borderTop: "1px solid rgba(255,255,255,0.1)", paddingTop: "15px", marginTop: "15px" }}>
-                    <h5 style={{ color: "#2E7D32", fontSize: "13px", marginBottom: "10px" }}>Delivery & Address Profile</h5>
+                    <h5 style={{ color: "#ffffff", fontSize: "13px", marginBottom: "10px" }}>Delivery & Address Profile</h5>
                     {editingCustomerFields ? (
                       <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                         <div className="input-group">
@@ -1773,6 +2329,9 @@ export default function AdminDashboard({
                             onChange={(e) => setEditingCustomerFields({ ...editingCustomerFields, address: e.target.value })} 
                             style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.15)", color: "#fff", padding: "8px", borderRadius: "4px", fontSize: "13px", width: "100%", height: "60px", resize: "none" }}
                           />
+                          {editingCustomerFields.address && (
+                            <AdminAddressMapBlock address={editingCustomerFields.address} compact />
+                          )}
                         </div>
                         <div style={{ display: "flex", gap: "10px", marginTop: "5px" }}>
                           <button 
@@ -1806,7 +2365,7 @@ export default function AdminDashboard({
                                 alert("Failed to update profile.");
                               }
                             }}
-                            style={{ fontSize: "12px", padding: "6px 12px", background: "#2E7D32", color: "#fff", border: "none", borderRadius: "4px", fontWeight: "600", cursor: "pointer" }}
+                            style={{ fontSize: "12px", padding: "6px 12px", background: "#011E02", color: "#fff", border: "none", borderRadius: "4px", fontWeight: "600", cursor: "pointer" }}
                           >
                             Save Profile
                           </button>
@@ -1822,13 +2381,13 @@ export default function AdminDashboard({
                       </div>
                     ) : (
                       <div>
-                        <p><strong>Full Name:</strong> {selectedCustomer.name}</p>
-                        <p>
-                          <strong>Permanent Home Address:</strong>{" "}
-                          <span style={{ color: selectedCustomer.address === "No profile address saved" ? "rgba(255,255,255,0.4)" : "inherit" }}>
-                            {selectedCustomer.address || "No profile address saved"}
-                          </span>
+                        <p style={{ color: "#ffffff" }}><strong>Full Name:</strong> {selectedCustomer.name}</p>
+                        <p style={{ color: "#ffffff", marginTop: "8px" }}>
+                          <strong>Permanent Home Address:</strong>
                         </p>
+                        <div style={{ marginTop: "6px" }}>
+                          <AdminAddressMapBlock address={selectedCustomer.address} />
+                        </div>
                         <p style={{ fontSize: "11px", color: "rgba(255,255,255,0.35)", marginTop: "4px" }}>
                           ℹ️ This is the address saved in the user's profile — not a per-order address.
                         </p>
@@ -1849,7 +2408,7 @@ export default function AdminDashboard({
                   </div>
 
                   <div style={{ marginTop: "20px" }}>
-                    <h5 style={{ color: "#2E7D32", fontSize: "13px", margin: "0 0 4px 0" }}>Order Logs History</h5>
+                    <h5 style={{ color: "#ffffff", fontSize: "13px", margin: "0 0 4px 0" }}>Order Logs History</h5>
                     <p style={{ fontSize: "11px", color: "rgba(255,255,255,0.35)", margin: "0 0 10px 0" }}>
                       Click any order to see full details including the delivery address used for that specific order.
                     </p>
@@ -2100,8 +2659,8 @@ export default function AdminDashboard({
                             borderRadius: "10px", 
                             fontSize: "11px", 
                             fontWeight: "bold",
-                            background: evt.requires_registration ? "rgba(201, 162, 39, 0.15)" : "rgba(46, 125, 50, 0.15)",
-                            color: evt.requires_registration ? "var(--accent-gold)" : "#2E7D32"
+                            background: evt.requires_registration ? "rgba(201, 162, 39, 0.15)" : "rgba(1, 30, 2, 0.15)",
+                            color: evt.requires_registration ? "var(--accent-gold)" : "#ffffff"
                           }}>
                             {evt.requires_registration ? "Required" : "Free Entry"}
                           </span>
@@ -2131,7 +2690,83 @@ export default function AdminDashboard({
         )}
 
         {/* ========================================================
-            TAB 12: CONSOLE SETTINGS
+            TAB 12.5: UPCOMING ITEMS
+            ======================================================== */}
+        {activeTab === "upcoming" && (
+          <div className="console-tab-pane">
+            <div className="tab-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+              <h3 className="admin-title">Upcoming Items Preview</h3>
+              <button className="btn-primary" onClick={() => setUpcomingItemForm({ mode: "create", name: "", description: "", image: "/upcoming_sushi.png" })}>
+                <Plus size={16} /> Add Item
+              </button>
+            </div>
+            <div className="admin-table-container glass-effect" style={{ background: 'transparent', padding: 0 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '20px' }}>
+                {upcomingItems.map((item) => (
+                  <div key={item.id || item.name} className="glass-effect" style={{ borderRadius: '16px', overflow: 'hidden', display: 'flex', flexDirection: 'column', border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(1, 30, 2, 0.6)' }}>
+                    <img src={item.image} alt={item.name} style={{ width: '100%', height: '220px', objectFit: 'cover', borderBottom: '1px solid rgba(255,255,255,0.1)' }} />
+                    <div style={{ padding: '20px', flex: 1, display: 'flex', flexDirection: 'column' }}>
+                      <h4 style={{ fontSize: '1.25rem', color: '#fff', marginBottom: '10px', fontFamily: 'var(--font-title)' }}>{item.name}</h4>
+                      <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: '0.9rem', marginBottom: '20px', flex: 1, lineHeight: '1.5' }}>{item.description}</p>
+                      <div style={{ display: 'flex', gap: '10px' }}>
+                        <button className="btn-secondary" style={{ flex: 1, borderColor: 'rgba(255,255,255,0.3)' }} onClick={() => setUpcomingItemForm({ mode: "edit", ...item })}>Edit</button>
+                        <button className="btn-secondary" style={{ flex: 1, color: '#ff4d4f', borderColor: 'rgba(255, 77, 79, 0.4)' }} onClick={() => handleUpcomingItemDelete(item.id)}>Delete</button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {upcomingItems.length === 0 && (
+                <div style={{ color: '#fff', padding: '40px', textAlign: 'center', width: '100%', background: 'rgba(1, 30, 2, 0.4)', borderRadius: '16px' }}>
+                  No upcoming items found. Click "Add Item" to create one.
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================
+            TAB 12.75: CONTACT SUBMISSIONS (GUEST INQUIRIES)
+            ======================================================== */}
+        {activeTab === "contacts" && (
+          <div className="console-tab-pane">
+            <div className="tab-header" style={{ marginBottom: '20px' }}>
+              <h3 className="admin-title" style={{ fontFamily: 'var(--font-title)', fontSize: '2rem', color: '#fff', margin: 0 }}>Guest Inquiries</h3>
+            </div>
+            <div className="admin-table-container glass-effect" style={{ padding: '20px', borderRadius: '16px', background: 'rgba(15, 30, 20, 0.4)' }}>
+              {contacts && contacts.length > 0 ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+                  {contacts.map((c) => (
+                    <div key={c.id} style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid rgba(255, 255, 255, 0.08)', padding: '20px', borderRadius: '12px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', borderBottom: '1px solid rgba(255,255,255,0.05)', paddingBottom: '10px', marginBottom: '10px' }}>
+                        <div>
+                          <strong style={{ color: '#fff', fontSize: '1.1rem' }}>{c.name}</strong>
+                          <div style={{ fontSize: '0.85rem', color: 'rgba(255,255,255,0.6)', marginTop: '4px' }}>
+                            {c.email && <span style={{ marginRight: '15px' }}>📧 {c.email}</span>}
+                            {c.phone && <span>📞 {c.phone}</span>}
+                          </div>
+                        </div>
+                        <span style={{ fontSize: '0.8rem', color: 'var(--accent-gold)' }}>
+                          {new Date(c.created_at).toLocaleString()}
+                        </span>
+                      </div>
+                      <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: '0.9rem', margin: 0, lineHeight: '1.5', whiteSpace: 'pre-wrap' }}>
+                        {c.message}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div style={{ color: 'rgba(255,255,255,0.5)', padding: '40px', textAlign: 'center' }}>
+                  No guest inquiries submitted yet.
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================
+            TAB 13: CONSOLE SETTINGS
             ======================================================== */}
         {activeTab === "settings" && (
           <div className="console-tab-pane">
@@ -2160,27 +2795,27 @@ export default function AdminDashboard({
                 </div>
               </div>
 
-              <h5 style={{ margin: "25px 0 15px 0", color: "#2E7D32", fontSize: "14px" }}>Logistics fees & Taxation (INR)</h5>
+              <h5 style={{ margin: "25px 0 15px 0", color: "#ffffff", fontSize: "14px" }}>Logistics fees & Taxation (INR)</h5>
               <div className="form-row-four" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: "15px", marginBottom: "20px" }}>
                 <div className="input-group">
                   <label>Delivery Charge (₹)</label>
-                  <input type="number" step="0.01" value={settingsState.delivery_charge} onChange={(e)=>setSettingsState({...settingsState, delivery_charge: e.target.value})} required />
+                  <input type="text" inputMode="decimal" className="decimal-input" value={settingsState.delivery_charge} onChange={(e)=>setSettingsState({...settingsState, delivery_charge: sanitizeDecimalInput(e.target.value)})} required />
                 </div>
                 <div className="input-group">
                   <label>Packing Fee (₹)</label>
-                  <input type="number" step="0.01" value={settingsState.packing_charge} onChange={(e)=>setSettingsState({...settingsState, packing_charge: e.target.value})} required />
+                  <input type="text" inputMode="decimal" className="decimal-input" value={settingsState.packing_charge} onChange={(e)=>setSettingsState({...settingsState, packing_charge: sanitizeDecimalInput(e.target.value)})} required />
                 </div>
                 <div className="input-group">
                   <label>Service Tax / GST (%)</label>
-                  <input type="number" step="0.1" value={settingsState.gst_percent} onChange={(e)=>setSettingsState({...settingsState, gst_percent: e.target.value})} required />
+                  <input type="text" inputMode="decimal" className="decimal-input" value={settingsState.gst_percent} onChange={(e)=>setSettingsState({...settingsState, gst_percent: sanitizeDecimalInput(e.target.value)})} required />
                 </div>
                 <div className="input-group">
                   <label>Minimum Order (₹)</label>
-                  <input type="number" step="1.0" value={settingsState.minimum_order} onChange={(e)=>setSettingsState({...settingsState, minimum_order: e.target.value})} required />
+                  <input type="text" inputMode="decimal" className="decimal-input" value={settingsState.minimum_order} onChange={(e)=>setSettingsState({...settingsState, minimum_order: sanitizeDecimalInput(e.target.value)})} required />
                 </div>
               </div>
 
-              <h5 style={{ margin: "25px 0 15px 0", color: "#2E7D32", fontSize: "14px" }}>Loyalty system configurations</h5>
+              <h5 style={{ margin: "25px 0 15px 0", color: "#ffffff", fontSize: "14px" }}>Loyalty system configurations</h5>
               <div className="form-row-three" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "15px", marginBottom: "20px" }}>
                 <div className="input-group">
                   <label>Coins Earn Ratio (per ₹1 spent)</label>
@@ -2196,7 +2831,7 @@ export default function AdminDashboard({
                 </div>
               </div>
 
-              <h5 style={{ margin: "25px 0 15px 0", color: "#2E7D32", fontSize: "14px" }}>Restaurant Timings</h5>
+              <h5 style={{ margin: "25px 0 15px 0", color: "#ffffff", fontSize: "14px" }}>Restaurant Timings</h5>
               <div className="form-row" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px", marginBottom: "25px" }}>
                 <div className="input-group">
                   <label>Opening hour (Open)</label>
@@ -2248,8 +2883,8 @@ export default function AdminDashboard({
                   <p>
                     <strong>Order Type:</strong>{" "}
                     <span style={{ 
-                      display: "inline-block", background: "rgba(46,125,50,0.2)", 
-                      color: "#2E7D32", border: "1px solid rgba(46,125,50,0.4)",
+                      display: "inline-block", background: "rgba(1, 30, 2,0.2)", 
+                      color: "#ffffff", border: "1px solid rgba(255,255,255,0.25)",
                       borderRadius: "4px", padding: "2px 8px", fontSize: "12px", fontWeight: 700
                     }}>
                       🏪 Takeaway / Self Pickup
@@ -2257,7 +2892,12 @@ export default function AdminDashboard({
                   </p>
                 ) : (
                   <>
-                    <p><strong>Delivery Address:</strong> {selectedOrder.location || "Not specified"}</p>
+                    <div>
+                      <strong style={{ color: "#ffffff" }}>Delivery Address:</strong>
+                      <div style={{ marginTop: "6px" }}>
+                        <AdminAddressMapBlock address={selectedOrder.location || "Not specified"} />
+                      </div>
+                    </div>
                     {selectedOrder.landmark && <p><strong>Landmark:</strong> {selectedOrder.landmark}</p>}
                     <p><strong>Pincode:</strong> {selectedOrder.pincode}</p>
                   </>
@@ -2294,8 +2934,21 @@ export default function AdminDashboard({
                 <div className="bill-row"><span>Luxury Tax & Levy (8%)</span><span>₹{formatPrice(selectedOrder?.tax)}</span></div>
                 <div className="divider"></div>
                 <div className="bill-row total"><span>Grand Total Bill</span><span className="font-gold">₹{formatPrice(selectedOrder?.grandTotal)}</span></div>
-                <div className="bill-row coins-earned"><span style={{ color: "#2E7D32", fontSize: "11px" }}>★ Earned {selectedOrder.coinsEarned} Reserve coins</span></div>
+                <div className="bill-row coins-earned"><span style={{ color: "rgba(255,255,255,0.5)", fontSize: "11px" }}>★ Earned {selectedOrder.coinsEarned} Reserve coins</span></div>
               </div>
+
+              {!isOrderCompleted(selectedOrder.status) && (
+                <div style={{ marginTop: "20px", paddingTop: "16px", borderTop: "1px solid rgba(255,255,255,0.1)" }}>
+                  <button
+                    type="button"
+                    className="btn-status-transition delivered"
+                    style={{ width: "100%", justifyContent: "center", padding: "10px 16px" }}
+                    onClick={() => markOrderDelivered(selectedOrder.id)}
+                  >
+                    Mark Delivered — Complete Order
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -2456,6 +3109,55 @@ export default function AdminDashboard({
         </div>
       )}
 
+      {/* UPCOMING ITEM FORM */}
+      {upcomingItemForm && (
+        <div className="modal-overlay">
+          <div className="modal-content glass-effect" style={{ maxWidth: '800px', width: '100%', padding: '30px', position: 'relative' }}>
+            <button className="btn-close" onClick={() => setUpcomingItemForm(null)} style={{ position: 'absolute', top: '20px', right: '20px' }}>×</button>
+            <h3 className="admin-title" style={{ marginBottom: '25px' }}>{upcomingItemForm.mode === "create" ? "Add Upcoming Item" : "Edit Upcoming Item"}</h3>
+            <div style={{ display: 'flex', gap: '30px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
+              <form onSubmit={handleUpcomingItemSubmit} style={{ flex: '1 1 100%' }}>
+                <div className="input-group" style={{ marginBottom: "20px" }}>
+                  <label>Item Name</label>
+                  <input 
+                    type="text" 
+                    value={upcomingItemForm.name} 
+                    onChange={(e) => setUpcomingItemForm({...upcomingItemForm, name: e.target.value})} 
+                    required
+                  />
+                </div>
+
+                <div className="input-group" style={{ marginBottom: "20px" }}>
+                  <label>Image URL</label>
+                  <input 
+                    type="text" 
+                    value={upcomingItemForm.image} 
+                    onChange={(e) => setUpcomingItemForm({...upcomingItemForm, image: e.target.value})} 
+                    placeholder="e.g. /upcoming_sushi.png"
+                    required
+                  />
+                </div>
+
+                <div className="input-group" style={{ marginBottom: "25px" }}>
+                  <label>Description</label>
+                  <textarea 
+                    rows="4" 
+                    value={upcomingItemForm.description} 
+                    onChange={(e) => setUpcomingItemForm({...upcomingItemForm, description: e.target.value})} 
+                    required
+                  />
+                </div>
+
+                <div className="form-actions" style={{ justifyContent: 'flex-start', gap: '15px' }}>
+                  <button type="submit" className="btn-primary">{upcomingItemForm.mode === "create" ? "Save Item" : "Save Changes"}</button>
+                  <button type="button" className="btn-secondary" onClick={() => setUpcomingItemForm(null)}>Cancel</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* VIEW REGISTERED GUESTS DRAWER/MODAL */}
       {selectedEventRegs && (
         <div className="details-overlay-backdrop" style={{ zIndex: 2000 }} onClick={() => setSelectedEventRegs(null)}>
@@ -2501,15 +3203,92 @@ export default function AdminDashboard({
         </div>
       )}
 
+      {appAlert && (
+        <div className="modal-overlay" style={{ zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)' }}>
+          <div className="modal-content glass-effect" style={{ maxWidth: '400px', width: '90%', padding: '25px', borderRadius: '16px', border: '1px solid rgba(255,255,255,0.1)', textAlign: 'center', background: 'rgba(15,30,20,0.95)' }}>
+            <h3 style={{ color: '#fff', marginBottom: '15px', fontFamily: 'var(--font-title)' }}>Notification</h3>
+            <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: '0.9rem', marginBottom: '25px', lineHeight: '1.5' }}>
+              {appAlert.message}
+            </p>
+            <button 
+              onClick={() => {
+                const cb = appAlert.onOk;
+                setAppAlert(null);
+                if (cb) cb();
+              }} 
+              className="btn-primary"
+              style={{ padding: '8px 25px', borderRadius: '8px', border: 'none', background: 'var(--accent-gold)', color: '#fff', fontWeight: '600', cursor: 'pointer' }}
+            >
+              OK
+            </button>
+          </div>
+        </div>
+      )}
+
+      {appConfirm && (
+        <div className="modal-overlay" style={{ zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)' }}>
+          <div className="modal-content glass-effect" style={{ maxWidth: '400px', width: '90%', padding: '25px', borderRadius: '16px', border: '1px solid rgba(255,255,255,0.1)', textAlign: 'center', background: 'rgba(15,30,20,0.95)' }}>
+            <h3 style={{ color: '#fff', marginBottom: '15px', fontFamily: 'var(--font-title)' }}>Confirmation</h3>
+            <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: '0.9rem', marginBottom: '25px', lineHeight: '1.5' }}>
+              {appConfirm.message}
+            </p>
+            <div style={{ display: 'flex', gap: '15px', justifyContent: 'center' }}>
+              <button 
+                onClick={() => {
+                  const cb = appConfirm.onConfirm;
+                  setAppConfirm(null);
+                  if (cb) cb();
+                }} 
+                className="btn-primary"
+                style={{ padding: '8px 25px', borderRadius: '8px', border: 'none', background: 'var(--accent-gold)', color: '#fff', fontWeight: '600', cursor: 'pointer' }}
+              >
+                Confirm
+              </button>
+              <button 
+                onClick={() => setAppConfirm(null)} 
+                className="btn-secondary"
+                style={{ padding: '8px 25px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.2)', background: 'transparent', color: '#fff', cursor: 'pointer' }}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <style jsx>{`
         :global(body) {
           background-color: #0A0B09 !important;
+        }
+        .admin-console-layout h1,
+        .admin-console-layout h2,
+        .admin-console-layout h3,
+        .admin-console-layout h4,
+        .admin-console-layout h5,
+        .admin-console-layout h6,
+        .admin-console-layout p,
+        .admin-console-layout span,
+        .admin-console-layout td,
+        .admin-console-layout th,
+        .admin-console-layout label,
+        .admin-console-layout strong,
+        .admin-console-layout .form-modal-box p,
+        .admin-console-layout .form-modal-box strong,
+        .admin-console-layout .drawer-section p,
+        .admin-console-layout .drawer-section strong,
+        .admin-console-layout .metric-panel .value,
+        .admin-console-layout .chart-card h4 {
+          color: #ffffff !important;
+        }
+        .console-custom-table th {
+          color: #ffffff !important;
+          border-bottom: 1px solid rgba(255, 255, 255, 0.15) !important;
         }
         .admin-console-layout :global(.glass-effect) {
           background: rgba(10, 15, 12, 0.7) !important;
           backdrop-filter: blur(20px) !important;
           -webkit-backdrop-filter: blur(20px) !important;
-          border: 1px solid rgba(46, 125, 50, 0.15) !important;
+          border: 1px solid rgba(1, 30, 2, 0.15) !important;
           box-shadow: 0 4px 30px rgba(0, 0, 0, 0.4) !important;
         }
         /* ===== Hide all scrollbars across admin panel ===== */
@@ -2533,14 +3312,41 @@ export default function AdminDashboard({
           height: auto !important;
           line-height: normal !important;
           margin: 4px 0 !important;
+          background-color: #0F4D2F !important;
+          border: 1.5px solid #0F4D2F !important;
+          color: #ffffff !important;
+          box-shadow: none !important;
+          transition: all 0.2s ease !important;
+        }
+        .admin-console-layout :global(.btn-primary:hover),
+        .admin-console-layout :global(button.btn-primary:hover) {
+          background-color: #011E02 !important;
+          border-color: #011E02 !important;
+          color: #ffffff !important;
+          box-shadow: none !important;
+          transform: none !important;
         }
         .admin-console-layout :global(.btn-secondary),
         .admin-console-layout :global(button.btn-secondary) {
-          padding: 6px 12px !important;
-          font-size: 11px !important;
+          padding: 8px 18px !important;
+          font-size: 12px !important;
           height: auto !important;
           line-height: normal !important;
           margin: 4px 0 !important;
+          background: transparent !important;
+          border: 1.5px solid rgba(255, 255, 255, 0.3) !important;
+          color: rgba(255, 255, 255, 0.8) !important;
+          border-radius: 6px !important;
+          cursor: pointer !important;
+          transition: all 0.2s ease !important;
+          font-family: 'Inter', sans-serif !important;
+          letter-spacing: 0.3px !important;
+        }
+        .admin-console-layout :global(.btn-secondary:hover),
+        .admin-console-layout :global(button.btn-secondary:hover) {
+          background: rgba(255, 255, 255, 0.1) !important;
+          border-color: rgba(255, 255, 255, 0.5) !important;
+          color: #ffffff !important;
         }
         .admin-console-layout {
           display: flex;
@@ -2571,13 +3377,13 @@ export default function AdminDashboard({
           font-family: "Cinzel", serif;
           font-size: 20px;
           font-weight: 700;
-          color: #2E7D32;
+          color: #ffffff;
           letter-spacing: 1px;
         }
         .brand-subtitle-txt {
           font-family: "Peddana", serif;
           font-size: 13px;
-          color: #0F4D2F;
+          color: #ffffff;
         }
         .sidebar-nav-links {
           flex: 1;
@@ -2606,8 +3412,8 @@ export default function AdminDashboard({
           background: rgba(255, 255, 255, 0.03);
         }
         .sidebar-tab-btn.active {
-          color: #2E7D32;
-          background: rgba(46, 125, 50, 0.12);
+          color: #ffffff;
+          background: rgba(1, 30, 2, 0.4);
           font-weight: 600;
         }
         .sidebar-footer {
@@ -2665,7 +3471,7 @@ export default function AdminDashboard({
         }
         .header-subtitle-tag {
           font-size: 10px;
-          color: #2E7D32;
+          color: #ffffff;
           font-weight: 700;
           letter-spacing: 2px;
         }
@@ -2711,8 +3517,8 @@ export default function AdminDashboard({
           font-size: 22px;
           font-weight: 700;
         }
-        .font-gold { color: #2E7D32; }
-        .font-green { color: #2E7D32; }
+        .font-gold { color: #d4af37 !important; }
+        .font-green { color: #ffffff !important; }
         .font-red { color: rgba(255, 255, 255, 0.6); }
         .dashboard-charts-grid {
           display: grid;
@@ -2741,16 +3547,16 @@ export default function AdminDashboard({
         .console-custom-table th {
           padding: 12px 15px;
           font-size: 11px;
-          color: #2E7D32;
+          color: #ffffff !important;
           text-transform: uppercase;
           letter-spacing: 1px;
-          border-bottom: 1px solid rgba(46, 125, 50, 0.25);
+          border-bottom: 1px solid rgba(255, 255, 255, 0.15);
         }
         .console-custom-table td {
           padding: 12px 15px;
           font-size: 13px;
           border-bottom: 1px solid rgba(255,255,255,0.05);
-          color: rgba(255,255,255,0.9);
+          color: #ffffff !important;
         }
         .status-pill {
           display: inline-block;
@@ -2762,8 +3568,8 @@ export default function AdminDashboard({
         }
         .status-pill.preparing { background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.7); }
         .status-pill.delivering { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
-        .status-pill.delivered { background: rgba(46, 125, 50, 0.15); color: #2E7D32; }
-        .status-pill.accepted { background: rgba(22, 92, 58, 0.15); color: #165C3A; }
+        .status-pill.delivered { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
+        .status-pill.accepted { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
         .status-pill.cancelled { background: rgba(255, 255, 255, 0.05); color: rgba(255, 255, 255, 0.4); }
 
         /* Premium scoped overrides for glass-effects inside admin layout */
@@ -2771,13 +3577,13 @@ export default function AdminDashboard({
           background: rgba(18, 26, 22, 0.65) !important;
           backdrop-filter: blur(20px) !important;
           -webkit-backdrop-filter: blur(20px) !important;
-          border: 1px solid rgba(46, 125, 50, 0.2) !important;
+          border: 1px solid rgba(1, 30, 2, 0.2) !important;
         }
         .glass-dark-effect {
           background: rgba(10, 15, 12, 0.8) !important;
           backdrop-filter: blur(25px) !important;
           -webkit-backdrop-filter: blur(25px) !important;
-          border: 1px solid rgba(46, 125, 50, 0.2) !important;
+          border: 1px solid rgba(1, 30, 2, 0.2) !important;
         }
 
         /* Action Buttons */
@@ -2799,12 +3605,12 @@ export default function AdminDashboard({
           background: rgba(255, 255, 255, 0.1);
         }
         .icon-action-btn.edit {
-          background: rgba(46, 125, 50, 0.12);
-          color: #2E7D32;
-          border: 1px solid rgba(46, 125, 50, 0.3);
+          background: rgba(255, 255, 255, 0.08);
+          color: #ffffff;
+          border: 1px solid rgba(255, 255, 255, 0.25);
         }
         .icon-action-btn.edit:hover {
-          background: #2E7D32;
+          background: rgba(255, 255, 255, 0.2);
           color: #fff;
         }
         .icon-action-btn.delete {
@@ -2818,7 +3624,7 @@ export default function AdminDashboard({
         }
         .btn-status-transition {
           border: none;
-          background: #2E7D32;
+          background: #011E02;
           color: #fff;
           padding: 3px 8px;
           margin: 0 2px;
@@ -2828,6 +3634,13 @@ export default function AdminDashboard({
           cursor: pointer;
           white-space: nowrap;
         }
+        .btn-status-transition.delivered {
+          background: rgba(46, 125, 50, 0.35);
+          color: #c8e6c9;
+        }
+        .btn-status-transition.delivered:hover {
+          background: rgba(46, 125, 50, 0.55);
+        }
         .details-overlay-backdrop {
           position: fixed;
           top: 0; left: 0; right: 0; bottom: 0;
@@ -2835,6 +3648,7 @@ export default function AdminDashboard({
           display: flex;
           justify-content: flex-end;
           z-index: 1000;
+          overflow-y: auto;
         }
         .details-drawer {
           width: 100%;
@@ -2856,19 +3670,21 @@ export default function AdminDashboard({
         .btn-close { border: none; background: transparent; color: #fff; font-size: 24px; cursor: pointer; }
         .drawer-body { padding: 20px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 20px; }
         .drawer-section { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
-        .section-label { font-size: 9px; color: #2E7D32; font-weight: 700; letter-spacing: 1px; margin-bottom: 5px; }
-        .special-notes-box { background: rgba(255, 255, 255, 0.02); border-left: 2px solid #2E7D32; padding: 8px; margin-top: 5px; }
+        .section-label { font-size: 9px; color: rgba(255,255,255,0.65) !important; font-weight: 700; letter-spacing: 1px; margin-bottom: 5px; }
+        .special-notes-box { background: rgba(255, 255, 255, 0.02); border-left: 2px solid rgba(255,255,255,0.3); padding: 8px; margin-top: 5px; }
         .drawer-items-list { display: flex; flex-direction: column; gap: 10px; }
         .drawer-item-row { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.03); padding-bottom: 5px; }
         .addons-sub { font-size: 11px; color: rgba(255,255,255,0.5); margin: 2px 0 0 0; }
         .billing-summary { background: rgba(255,255,255,0.01); padding: 12px; border-radius: 6px; }
         .bill-row { display: flex; justify-content: space-between; margin-bottom: 6px; }
-        .bill-row.saving { color: #2E7D32; }
+        .bill-row.saving { color: #d4af37 !important; }
         .bill-row.total { font-size: 15px; font-weight: 700; margin-top: 10px; }
         .form-modal-box {
           margin: auto;
           width: 90%;
           max-width: 500px;
+          max-height: 90vh;
+          overflow-y: auto;
           padding: 30px;
           border-radius: 8px;
           border: 1px solid rgba(255,255,255,0.1);
@@ -2910,7 +3726,7 @@ export default function AdminDashboard({
         }
         .input-group input, .input-group select, .input-group textarea {
           background: rgba(10, 15, 12, 0.6);
-          border: 1px solid rgba(46, 125, 50, 0.2);
+          border: 1px solid rgba(1, 30, 2, 0.2);
           color: #fff;
           padding: 8px 12px;
           border-radius: 4px;
@@ -2920,12 +3736,20 @@ export default function AdminDashboard({
           box-sizing: border-box;
         }
         .input-group input:focus, .input-group select:focus, .input-group textarea:focus {
-          border-color: #2E7D32;
+          border-color: #011E02;
+        }
+        .input-group input.decimal-input {
+          -moz-appearance: textfield;
+        }
+        .input-group input.decimal-input::-webkit-outer-spin-button,
+        .input-group input.decimal-input::-webkit-inner-spin-button {
+          -webkit-appearance: none;
+          margin: 0;
         }
         input[type="date"], input[type="datetime-local"] {
           color-scheme: dark !important;
           background: rgba(10, 15, 12, 0.6) !important;
-          border: 1px solid rgba(46, 125, 50, 0.2) !important;
+          border: 1px solid rgba(1, 30, 2, 0.2) !important;
           color: #fff !important;
           padding: 6px 10px !important;
           border-radius: 4px !important;
@@ -2944,8 +3768,8 @@ export default function AdminDashboard({
           font-weight: 600;
           cursor: pointer;
         }
-        .stock-toggle-pill.active { background: rgba(46, 125, 50, 0.15); color: #2E7D32; }
-        .stock-toggle-pill.sold-out { background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.5); }
+        .stock-toggle-pill.active { background: rgba(46, 125, 50, 0.2); color: #4CAF50; }
+        .stock-toggle-pill.sold-out { background: rgba(255, 77, 79, 0.1); color: #ff4d4f; }
         @media (max-width: 1100px) {
           .dashboard-charts-grid {
             grid-template-columns: 1fr !important;

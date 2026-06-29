@@ -1,13 +1,34 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Award, Package, MapPin } from "lucide-react";
+import { Award, Package, MapPin, Coins, Phone, Mail } from "lucide-react";
+import LocationVerifierModal from "./LocationVerifierModal";
 
 export default function UserDashboard({ userCoins, orderHistory, onFetchProfile, activePhone }) {
   const [phoneInput, setPhoneInput] = useState("");
   const [syncedProfile, setSyncedProfile] = useState(null);
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
+  const [isLocationVerifierOpen, setIsLocationVerifierOpen] = useState(false);
+  const [deskSettings, setDeskSettings] = useState({
+    restaurant_name: "The OH Reserve",
+    restaurant_phone: "+1 (800) 902-1402",
+    restaurant_email: "concierge@theohreserve.com",
+    restaurant_address: "Malkam Cheruvu Heritage Rocks, Hyderabad",
+    open_time: "10:00",
+    close_time: "23:00"
+  });
+
+  useEffect(() => {
+    fetch("/api/menu")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && data.settings) {
+          setDeskSettings((prev) => ({ ...prev, ...data.settings }));
+        }
+      })
+      .catch((err) => console.error("Failed to load desk settings:", err));
+  }, []);
 
   useEffect(() => {
     // Check localStorage first as a fallback if activePhone is not yet passed from parent
@@ -58,7 +79,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
           deliveryAddress: data.wallet.deliveryAddress,
           phone: data.wallet.phone
         });
-        setSuccessMsg(`Lounge profile synced! Active balance: ${data.wallet.balance} pts.`);
+        setSuccessMsg(`Lounge profile synced! Active balance: ${data.wallet.balance} coins.`);
       } else {
         setErrorMsg(data.error || "Profile not found.");
       }
@@ -71,27 +92,51 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
   const handleSaveProfile = async () => {
     setErrorMsg("");
     setSuccessMsg("");
+
+    const phoneToSave = (phoneInput || syncedProfile?.phone || "").trim();
+    const digits = phoneToSave.replace(/[^0-9]/g, "");
+
+    if (!phoneToSave || digits.length < 10) {
+      setErrorMsg("Please enter a valid phone number and click Access Suite before saving your profile.");
+      return;
+    }
+
+    if (!editName.trim()) {
+      setErrorMsg("Please enter your name.");
+      return;
+    }
+
+    if (!editAddress.trim()) {
+      setErrorMsg("Please enter your delivery address.");
+      return;
+    }
+
     try {
       const res = await fetch("/api/user", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          phone: phoneInput,
-          customerName: editName,
-          deliveryAddress: editAddress
+          phone: phoneToSave,
+          customerName: editName.trim(),
+          deliveryAddress: editAddress.trim()
         })
       });
       const data = await res.json();
       if (data.success) {
+        setPhoneInput(phoneToSave);
         setSyncedProfile({
-          customerName: editName,
-          deliveryAddress: editAddress,
-          phone: phoneInput
+          customerName: editName.trim(),
+          deliveryAddress: editAddress.trim(),
+          phone: phoneToSave
         });
         setIsEditing(false);
-        setSuccessMsg("Lounge profile updated in database!");
-        // Refresh profile data
-        handleSync();
+        setSuccessMsg("Profile saved successfully!");
+        if (onFetchProfile) {
+          onFetchProfile(userCoins, orderHistory, phoneToSave);
+        }
+        if (typeof window !== "undefined") {
+          localStorage.setItem("theoh_phone", phoneToSave);
+        }
       } else {
         setErrorMsg(data.error || "Failed to update profile.");
       }
@@ -101,10 +146,51 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
     }
   };
 
+
+
+  const formatAddressForDisplay = (addr) => {
+    if (!addr) return "";
+    if (addr.includes(" || Map: ")) {
+      return addr.split(" || Map: ")[0];
+    }
+    return addr;
+  };
+
+  const getMapLink = (addr) => {
+    if (!addr) return null;
+    if (addr.includes(" || Map: ")) {
+      return addr.split(" || Map: ")[1];
+    }
+    return null;
+  };
+
+  const getEmbedUrl = (addr) => {
+    if (!addr) return "";
+    let searchStr = addr;
+    if (addr.includes(" || Map: ")) {
+      const parts = addr.split(" || Map: ");
+      const mapLink = parts[1];
+      const match = mapLink.match(/query=([^&]+)/);
+      if (match) {
+        searchStr = match[1];
+      } else {
+        searchStr = parts[0];
+      }
+    }
+    return `https://maps.google.com/maps?q=${encodeURIComponent(searchStr)}&z=15&output=embed`;
+  };
+
   const startEditing = () => {
+    const activePhone = (phoneInput || syncedProfile?.phone || "").trim();
+    if (!activePhone || activePhone.replace(/[^0-9]/g, "").length < 10) {
+      setErrorMsg("Enter your phone number and click Access Suite before updating your address.");
+      return;
+    }
+    setPhoneInput(activePhone);
     setEditName(syncedProfile ? syncedProfile.customerName : "User");
     setEditAddress(syncedProfile ? syncedProfile.deliveryAddress : "Flat 402, Green Meadows Apartments");
     setIsEditing(true);
+    setErrorMsg("");
   };
 
   const displayHistory = orderHistory || [];
@@ -118,43 +204,21 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
         </h2>
         <p className="dashboard-welcome">Access your private suite records and loyalty benefits by entering your phone number.</p>
         
-        <div style={{ display: "flex", flexDirection: "column", gap: "5px", marginTop: "15px" }}>
-          <div style={{ display: "flex", gap: "10px", maxWidth: "450px" }}>
-            <input 
-              type="text" 
-              placeholder="+91 9876543210" 
-              value={phoneInput} 
+        <div className="dashboard-phone-sync">
+          <div className="dashboard-phone-row">
+            <input
+              type="text"
+              className="dashboard-phone-input"
+              placeholder="+91 9876543210"
+              value={phoneInput}
               onChange={(e) => setPhoneInput(e.target.value)}
-              style={{ 
-                background: "rgba(0, 0, 0, 0.05)", 
-                border: "1px solid rgba(0, 0, 0, 0.15)", 
-                color: "#111", 
-                padding: "10px 14px", 
-                borderRadius: "6px", 
-                flex: 1,
-                fontSize: "14px",
-                fontFamily: "Inter"
-              }}
             />
-            <button 
-              onClick={handleSync}
-              style={{ 
-                background: "var(--accent-gold)", 
-                color: "#0F4D2F", 
-                border: "none", 
-                padding: "10px 20px", 
-                borderRadius: "6px", 
-                fontWeight: "600",
-                fontSize: "14px",
-                cursor: "pointer",
-                transition: "opacity 0.2s"
-              }}
-            >
+            <button onClick={handleSync} className="user-panel-btn dashboard-sync-btn">
               Access Suite
             </button>
           </div>
-          {errorMsg && <p style={{ color: "#C62828", fontSize: "12px", margin: "5px 0 0 0" }}>{errorMsg}</p>}
-          {successMsg && <p style={{ color: "#2E7D32", fontSize: "12px", margin: "5px 0 0 0" }}>{successMsg}</p>}
+          {errorMsg && <p className="dashboard-msg dashboard-msg-error">{errorMsg}</p>}
+          {successMsg && <p className="dashboard-msg dashboard-msg-success">{successMsg}</p>}
         </div>
       </div>
 
@@ -162,7 +226,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
         {/* Loyalty Reward Cards */}
         <div className="dashboard-card reward-card glass-effect">
           <div className="card-header-icon">
-            <Award className="icon-gold" size={24} />
+            <Award className="icon-gold" size={20} />
             <h4>Reserve Club Membership</h4>
           </div>
           <div className="reward-content">
@@ -171,14 +235,50 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
             <div className="reward-progress-track">
               <div className="reward-progress-fill" style={{ width: `${Math.min(100, (userCoins/1000)*100)}%` }}></div>
             </div>
-            <p className="reward-footer-desc">Earn 1 Reserve Coin for every ₹10 spent. Redeem for premium gold leafing or truffle shavings.</p>
+            <p className="reward-footer-desc">Earn 5 Reserve Coins for every order. Redeem 1 Coin for ₹1.</p>
+          </div>
+        </div>
+
+        {/* Reserve Desk — synced from admin Console Settings */}
+        <div className="dashboard-card glass-effect">
+          <div className="card-header-icon">
+            <Phone size={20} className="icon-primary" />
+            <h4>Reserve Desk</h4>
+          </div>
+          <div className="address-content" style={{ marginTop: "10px" }}>
+            <p style={{ fontWeight: 600, fontSize: "14px", color: "#111", margin: "0 0 12px" }}>
+              {deskSettings.restaurant_name || "The OH Reserve"}
+            </p>
+            <div style={{ display: "flex", flexDirection: "column", gap: "10px", fontSize: "13px", color: "#444" }}>
+              <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
+                <Phone size={14} style={{ marginTop: "2px", flexShrink: 0, color: "var(--primary-brand)" }} />
+                <a href={`tel:${(deskSettings.restaurant_phone || "").replace(/\s/g, "")}`} style={{ color: "#111", textDecoration: "none" }}>
+                  {deskSettings.restaurant_phone || "—"}
+                </a>
+              </div>
+              <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
+                <Mail size={14} style={{ marginTop: "2px", flexShrink: 0, color: "var(--primary-brand)" }} />
+                <a href={`mailto:${deskSettings.restaurant_email || ""}`} style={{ color: "#111", textDecoration: "none" }}>
+                  {deskSettings.restaurant_email || "—"}
+                </a>
+              </div>
+              <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
+                <MapPin size={14} style={{ marginTop: "2px", flexShrink: 0, color: "var(--primary-brand)" }} />
+                <span>{deskSettings.restaurant_address || "—"}</span>
+              </div>
+            </div>
+            {(deskSettings.open_time || deskSettings.close_time) && (
+              <p style={{ fontSize: "12px", color: "#666", marginTop: "12px", marginBottom: 0 }}>
+                Hours: {deskSettings.open_time || "10:00"} – {deskSettings.close_time || "23:00"}
+              </p>
+            )}
           </div>
         </div>
 
         {/* Address Card */}
         <div className="dashboard-card address-card glass-effect">
           <div className="card-header-icon">
-            <MapPin size={24} className="icon-primary" />
+            <MapPin size={20} className="icon-primary" />
             <h4>Primary Residence Suite</h4>
           </div>
           
@@ -191,22 +291,44 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
                 onChange={(e) => setEditName(e.target.value)}
                 style={{ background: "rgba(0, 0, 0, 0.05)", border: "1px solid rgba(0, 0, 0, 0.15)", color: "#111", padding: "8px", borderRadius: "4px", fontSize: "13px" }}
               />
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span style={{ fontSize: "11px", color: "#111", fontWeight: "600" }}>Delivery Address</span>
+                <button 
+                  type="button" 
+                  onClick={() => setIsLocationVerifierOpen(true)}
+                  style={{ background: "none", border: "none", color: "var(--primary-brand)", fontSize: "11px", cursor: "pointer", textDecoration: "underline", padding: 0 }}
+                >
+                  Use Current Location
+                </button>
+              </div>
               <textarea 
                 placeholder="Delivery Address" 
                 value={editAddress} 
                 onChange={(e) => setEditAddress(e.target.value)}
                 style={{ background: "rgba(0, 0, 0, 0.05)", border: "1px solid rgba(0, 0, 0, 0.15)", color: "#111", padding: "8px", borderRadius: "4px", fontSize: "13px", height: "60px", resize: "none" }}
               />
-              <div style={{ display: "flex", gap: "10px" }}>
+              {editAddress && (
+                <div style={{ width: "100%", height: "120px", borderRadius: "8px", overflow: "hidden", marginTop: "5px", border: "1px solid rgba(0,0,0,0.08)" }}>
+                  <iframe
+                    title="Edit Profile Address Map"
+                    width="100%"
+                    height="100%"
+                    frameBorder="0"
+                    src={getEmbedUrl(editAddress)}
+                    style={{ border: 0 }}
+                  ></iframe>
+                </div>
+              )}
+              <div className="dashboard-profile-actions">
                 <button 
                   onClick={handleSaveProfile}
-                  style={{ background: "var(--accent-gold)", color: "#0F4D2F", border: "none", padding: "6px 12px", borderRadius: "4px", fontWeight: "600", fontSize: "12px", cursor: "pointer" }}
+                  className="user-panel-btn dashboard-action-btn"
                 >
                   Save
                 </button>
                 <button 
                   onClick={() => setIsEditing(false)}
-                  style={{ background: "rgba(255,255,255,0.1)", color: "#fff", border: "none", padding: "6px 12px", borderRadius: "4px", fontSize: "12px", cursor: "pointer" }}
+                  className="dashboard-action-btn dashboard-action-btn-secondary"
                 >
                   Cancel
                 </button>
@@ -217,10 +339,37 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
               <p className="resident-name">
                 {syncedProfile ? syncedProfile.customerName : "User"}
               </p>
-              <p className="resident-address">
-                {syncedProfile ? syncedProfile.deliveryAddress : "Flat 402, Green Meadows Apartments"}
+              <p className="resident-address" style={{ fontSize: "13px", color: "#444", margin: "5px 0" }}>
+                {syncedProfile ? formatAddressForDisplay(syncedProfile.deliveryAddress) : "Flat 402, Green Meadows Apartments"}
               </p>
-              <p className="resident-phone">
+              
+              {(syncedProfile?.deliveryAddress || "Flat 402, Green Meadows Apartments") && (
+                <div style={{ width: "100%", height: "140px", borderRadius: "8px", overflow: "hidden", marginTop: "10px", border: "1px solid rgba(0,0,0,0.08)", marginBottom: "10px" }}>
+                  <iframe
+                    title="Profile View Address Map"
+                    width="100%"
+                    height="100%"
+                    frameBorder="0"
+                    src={getEmbedUrl(syncedProfile ? syncedProfile.deliveryAddress : "Flat 402, Green Meadows Apartments")}
+                    style={{ border: 0 }}
+                  ></iframe>
+                </div>
+              )}
+
+              {getMapLink(syncedProfile ? syncedProfile.deliveryAddress : null) && (
+                <div style={{ marginBottom: "10px" }}>
+                  <a 
+                    href={getMapLink(syncedProfile.deliveryAddress)}
+                    target="_blank" 
+                    rel="noopener noreferrer"
+                    style={{ fontSize: "11px", color: "var(--primary-brand)", textDecoration: "underline", fontWeight: "600", display: "inline-flex", alignItems: "center", gap: "4px" }}
+                  >
+                    📍 Open in Google Maps
+                  </a>
+                </div>
+              )}
+
+              <p className="resident-phone" style={{ marginBottom: "10px" }}>
                 Phone: {syncedProfile ? syncedProfile.phone : "+91 9876543210"}
               </p>
               <button onClick={startEditing} className="edit-address-btn">Update Residence Suite</button>
@@ -231,7 +380,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
         {/* Recent Orders Card */}
         <div className="dashboard-card orders-card span-2 glass-effect">
           <div className="card-header-icon">
-            <Package size={24} className="icon-primary" />
+            <Package size={20} className="icon-primary" />
             <h4>Order History & Trackers</h4>
           </div>
           
@@ -266,6 +415,12 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
           </div>
         </div>
       </div>
+
+      <LocationVerifierModal 
+        isOpen={isLocationVerifierOpen} 
+        onClose={() => setIsLocationVerifierOpen(false)} 
+        onConfirm={setEditAddress} 
+      />
     </div>
   );
 }

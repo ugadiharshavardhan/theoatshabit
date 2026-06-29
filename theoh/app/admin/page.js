@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import AdminDashboard from "../components/AdminDashboard";
+import { parseJsonResponse } from "../lib/fetchJson";
 
 export default function AdminPage() {
   const [menuItems, setMenuItems] = useState([]);
@@ -18,6 +19,9 @@ export default function AdminPage() {
   const [adminSettings, setAdminSettings] = useState({});
   const [adminUpdates, setAdminUpdates] = useState([]);
   const [adminEvents, setAdminEvents] = useState([]);
+  const [adminUpcomingItems, setAdminUpcomingItems] = useState([]);
+  const [adminContacts, setAdminContacts] = useState([]);
+  const [isAdminAuthed, setIsAdminAuthed] = useState(false);
 
   // Audio synthesizer function for new order alerts
   const triggerOrderChime = (order) => {
@@ -70,7 +74,11 @@ export default function AdminPage() {
   const fetchAdminData = async () => {
     try {
       const res = await fetch("/api/admin");
-      const data = await res.json();
+      if (res.status === 401) {
+        setIsAdminAuthed(false);
+        return;
+      }
+      const data = await parseJsonResponse(res);
       if (data.success) {
         setAdminStats(data.stats);
         
@@ -97,18 +105,21 @@ export default function AdminPage() {
         setAdminSettings(data.settings);
         setAdminUpdates(data.updates || []);
         setAdminEvents(data.events || []);
+        setAdminUpcomingItems(data.upcomingItems || []);
+        setAdminContacts(data.contacts || []);
       }
     } catch (err) {
       console.error("Failed to fetch admin dashboard indexes:", err);
     }
   };
 
-  // Poll kitchen queues and overview stats periodically
+  // Poll kitchen queues and overview stats periodically (only when authenticated)
   useEffect(() => {
+    if (!isAdminAuthed) return;
     fetchAdminData();
     const interval = setInterval(fetchAdminData, 5000);
     return () => clearInterval(interval);
-  }, []);
+  }, [isAdminAuthed]);
 
   const handleUpdateOrderStatus = async (orderId, newStatus, statusClass) => {
     try {
@@ -148,8 +159,11 @@ export default function AdminPage() {
         settings={adminSettings}
         updates={adminUpdates}
         events={adminEvents}
+        upcomingItems={adminUpcomingItems}
+        contacts={adminContacts}
         onUpdateOrderStatus={handleUpdateOrderStatus}
         onRefreshData={fetchAdminData}
+        onAuthChange={setIsAdminAuthed}
       />
     </div>
   );

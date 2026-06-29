@@ -4,10 +4,14 @@ import { useState, useEffect } from "react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import CheckoutStepper from "../components/CheckoutStepper";
-import { ShoppingBag, ArrowRight } from "lucide-react";
+import ProductDetailsModal from "../components/ProductDetailsModal";
+import { ShoppingBag, ArrowRight, ExternalLink } from "lucide-react";
 
 export default function CartPage() {
   const [cart, setCart] = useState([]);
+  const [menuItems, setMenuItems] = useState([]);
+  const [selectedItem, setSelectedItem] = useState(null);
+  const [cartEditIndex, setCartEditIndex] = useState(null);
   const [userCoins, setUserCoins] = useState(0);
   const [syncedPhone, setSyncedPhone] = useState("");
   const [orderHistory, setOrderHistory] = useState([]);
@@ -16,6 +20,7 @@ export default function CartPage() {
   const [promoDiscount, setPromoDiscount] = useState(0);
   const [settings, setSettings] = useState({});
   const [activeCoupons, setActiveCoupons] = useState([]);
+  const [offers, setOffers] = useState([]);
 
   // Load state from localStorage on mount
   useEffect(() => {
@@ -36,8 +41,10 @@ export default function CartPage() {
       .then(res => res.json())
       .then(data => {
         if (data.success) {
+          if (data.menu) setMenuItems(data.menu);
           if (data.settings) setSettings(data.settings);
           if (data.coupons) setActiveCoupons(data.coupons);
+          if (data.offers) setOffers(data.offers);
         }
       })
       .catch(err => console.error("Error fetching settings:", err));
@@ -64,6 +71,75 @@ export default function CartPage() {
     setCart((prevCart) => prevCart.filter((_, idx) => idx !== index));
   };
 
+  const normalizeAddonKey = (addons = []) =>
+    [...addons].map((a) => `${a.name}::${Number(a.price)}`).sort().join("|");
+
+  const computeAddonsTotal = (addons = []) =>
+    addons.reduce((sum, a) => sum + parseFloat(a.price || 0), 0);
+
+  const buildCartLine = (item, overrides = {}) => {
+    const selectedAddons = Array.isArray(overrides.selectedAddons)
+      ? overrides.selectedAddons
+      : Array.isArray(item.selectedAddons)
+      ? item.selectedAddons
+      : [];
+    const quantity = overrides.quantity ?? item.quantity ?? 1;
+    return {
+      ...item,
+      ...overrides,
+      id: Number(item.id),
+      selectedAddons,
+      addonsTotal: computeAddonsTotal(selectedAddons),
+      quantity
+    };
+  };
+
+  const handleAddToCart = (item) => {
+    const newItem = buildCartLine(item, {
+      selectedAddons: item.selectedAddons,
+      quantity: item.quantity || 1
+    });
+
+    setCart((prevCart) => {
+      const matchIdx = prevCart.findIndex(
+        (i) =>
+          Number(i.id) === newItem.id &&
+          normalizeAddonKey(i.selectedAddons) === normalizeAddonKey(newItem.selectedAddons)
+      );
+
+      if (matchIdx > -1) {
+        const updated = [...prevCart];
+        updated[matchIdx] = {
+          ...updated[matchIdx],
+          quantity: updated[matchIdx].quantity + newItem.quantity,
+          selectedAddons: newItem.selectedAddons,
+          addonsTotal: newItem.addonsTotal
+        };
+        return updated;
+      }
+      return [...prevCart, newItem];
+    });
+  };
+
+  const handleReplaceCartItem = (index, item) => {
+    const newItem = buildCartLine(item, {
+      selectedAddons: item.selectedAddons,
+      quantity: item.quantity || 1
+    });
+    setCart((prevCart) => {
+      const updated = [...prevCart];
+      updated[index] = newItem;
+      return updated;
+    });
+  };
+
+  const handleViewCartItem = (idx) => {
+    const line = cart[idx];
+    const full = menuItems.find((m) => Number(m.id) === Number(line.id)) || line;
+    setCartEditIndex(idx);
+    setSelectedItem(full);
+  };
+
   const handleOrderConfirmed = (orderId, grandTotal) => {
     const finalOrderId = orderId || "OH-" + Math.floor(100000 + Math.random() * 900000);
     const newOrder = {
@@ -87,7 +163,7 @@ export default function CartPage() {
 
   // Compute pricing totals
   const subtotal = cart.reduce((sum, item) => sum + (item.price + (item.addonsTotal || 0)) * item.quantity, 0);
-  const coinDiscountVal = coinDiscountApplied ? Math.min(subtotal, userCoins * 0.10) : 0;
+  const coinDiscountVal = coinDiscountApplied ? Math.min(subtotal, userCoins * 1) : 0;
   const promoDiscountVal = (subtotal - coinDiscountVal) * (promoDiscount / 100);
   const totalDiscount = coinDiscountVal + promoDiscountVal;
   const taxableAmount = Math.max(0, subtotal - totalDiscount);
@@ -103,7 +179,9 @@ export default function CartPage() {
       promoDiscount: promoDiscountVal,
       tax,
       grandTotal,
-      couponCode: ""
+      couponCode: "",
+      userCoins: userCoins,
+      useCoins: coinDiscountApplied
     });
   };
 
@@ -132,7 +210,12 @@ export default function CartPage() {
             }}
             settings={settings}
             activeCoupons={activeCoupons}
+            offers={offers}
             syncedPhone={syncedPhone}
+            menuItems={menuItems}
+            onAddToCart={handleAddToCart}
+            onUpdateCartItem={handleReplaceCartItem}
+            userCoins={userCoins}
           />
         ) : cart.length === 0 ? (
           <div className="empty-cart-state" style={{ padding: "80px 20px", textAlign: "center" }}>
@@ -152,17 +235,38 @@ export default function CartPage() {
               
               {/* Cart List */}
               <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-                {cart.map((item, idx) => (
+                {cart.map((item, idx) => {
+                  const unitCost = item.price + (item.addonsTotal || 0);
+                  return (
                   <div key={idx} className="checkout-summary-row" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "rgba(0,0,0,0.02)", padding: "20px", borderRadius: "8px", border: "1px solid rgba(0,0,0,0.08)" }}>
                     <div style={{ display: "flex", gap: "15px", alignItems: "center" }}>
                       <img src={item.image} alt={item.name} style={{ width: "80px", height: "80px", objectFit: "cover", borderRadius: "6px" }} />
                       <div>
                         <h4 style={{ margin: 0, fontSize: "16px", color: "var(--primary-brand)" }}>{item.name}</h4>
-                        {item.selectedAddons && item.selectedAddons.length > 0 && (
-                          <p style={{ margin: "5px 0 0 0", fontSize: "12px", color: "rgba(0,0,0,0.6)" }}>
-                            +{item.selectedAddons.map(a => a.name).join(", ")}
-                          </p>
+                        {item.selectedAddons && item.selectedAddons.length > 0 ? (
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: "4px", marginTop: "6px" }}>
+                            {item.selectedAddons.map((a) => (
+                              <span key={`${a.name}-${a.price}`} className="addon-tag">
+                                +{a.name} ₹{parseFloat(a.price).toFixed(0)}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <p style={{ margin: "5px 0 0 0", fontSize: "12px", color: "rgba(0,0,0,0.45)" }}>No add-ons selected</p>
                         )}
+                        <p style={{ margin: "6px 0 0 0", fontSize: "12px", color: "rgba(0,0,0,0.55)" }}>
+                          Base ₹{item.price.toFixed(2)}
+                          {(item.addonsTotal || 0) > 0 && ` · Add-ons ₹${item.addonsTotal.toFixed(2)}`}
+                          {` · ₹${unitCost.toFixed(2)} each`}
+                        </p>
+                        <button
+                          type="button"
+                          className="cart-view-item-btn"
+                          style={{ color: "var(--accent-gold)" }}
+                          onClick={() => handleViewCartItem(idx)}
+                        >
+                          <ExternalLink size={11} /> View item & add-ons
+                        </button>
                         <div style={{ display: "flex", gap: "10px", alignItems: "center", marginTop: "10px" }}>
                           <button onClick={() => handleUpdateQty(idx, item.quantity - 1)} style={{ background: "rgba(0,0,0,0.05)", border: "none", color: "#111", width: "24px", height: "24px", borderRadius: "4px", cursor: "pointer" }}>-</button>
                           <span style={{ color: "#111", fontSize: "14px" }}>{item.quantity}</span>
@@ -172,12 +276,12 @@ export default function CartPage() {
                     </div>
                     <div style={{ textAlign: "right" }}>
                       <span style={{ fontSize: "18px", fontWeight: "600", color: "var(--accent-gold)", display: "block" }}>
-                        ₹{((item.price + (item.addonsTotal || 0)) * item.quantity).toFixed(2)}
+                        ₹{(unitCost * item.quantity).toFixed(2)}
                       </span>
                       <button onClick={() => handleRemoveCartItem(idx)} style={{ background: "transparent", border: "none", color: "#C62828", fontSize: "13px", cursor: "pointer", marginTop: "10px" }}>Remove</button>
                     </div>
                   </div>
-                ))}
+                );})}
               </div>
 
               {/* Summary Panel */}
@@ -211,6 +315,27 @@ export default function CartPage() {
         )}
       </main>
       <Footer onDashboardToggle={() => {}} setActiveSection={() => {}} />
+
+      {selectedItem && (
+        <ProductDetailsModal
+          item={selectedItem}
+          cartLine={cartEditIndex != null ? cart[cartEditIndex] : null}
+          onClose={() => {
+            setSelectedItem(null);
+            setCartEditIndex(null);
+          }}
+          onAddToCart={handleAddToCart}
+          onUpdateCartLine={
+            cartEditIndex != null
+              ? (updated) => {
+                  handleReplaceCartItem(cartEditIndex, updated);
+                  setSelectedItem(null);
+                  setCartEditIndex(null);
+                }
+              : null
+          }
+        />
+      )}
     </div>
   );
 }

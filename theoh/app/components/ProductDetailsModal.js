@@ -3,27 +3,24 @@
 import { useState, useEffect } from "react";
 import { X, Star, Flame, Check, Plus, Minus } from "lucide-react";
 
-export default function ProductDetailsModal({ item, onClose, onAddToCart }) {
-  const [activeTab, setActiveTab] = useState("ingredients");
+export default function ProductDetailsModal({ item, onClose, onAddToCart, cartLine = null, onUpdateCartLine = null }) {
+  const [activeTab, setActiveTab] = useState("nutrition");
   const [quantity, setQuantity] = useState(1);
   const [selectedAddons, setSelectedAddons] = useState([]);
   const [mainImage, setMainImage] = useState(item.image);
 
-  // Available premium add-ons based on category or standard premium options
-  const addonsList = item.addons && item.addons.length > 0 ? item.addons : [
-    { id: "gold_flakes", name: "24K Edible Gold Leaves", price: 5.00 },
-    { id: "black_truffle", name: "Shaved Black Truffle", price: 8.00 },
-    { id: "uni_cream", name: "Premium Hokkaido Uni", price: 12.00 },
-    { id: "fresh_wasabi", name: "Freshly Grated Wasabi Root", price: 3.00 }
-  ];
+  const isEditing = cartLine != null && typeof onUpdateCartLine === "function";
 
-  // Reset states when item changes
+  // Available premium add-ons based on category or standard premium options
+  const addonsList = item.addons || [];
+
+  // Reset states when item or cart line changes
   useEffect(() => {
-    setQuantity(1);
-    setSelectedAddons([]);
+    setQuantity(cartLine?.quantity ?? 1);
+    setSelectedAddons(cartLine?.selectedAddons ? [...cartLine.selectedAddons] : []);
     setMainImage(item.image);
     setActiveTab("ingredients");
-  }, [item]);
+  }, [item, cartLine]);
 
   const handleToggleAddon = (addon) => {
     if (selectedAddons.find(a => a.name === addon.name)) {
@@ -34,18 +31,25 @@ export default function ProductDetailsModal({ item, onClose, onAddToCart }) {
   };
 
   const calculateAddonsTotal = () => {
-    return selectedAddons.reduce((sum, current) => sum + current.price, 0);
+    return selectedAddons.reduce((sum, current) => sum + parseFloat(current.price || 0), 0);
   };
 
   const finalPrice = (item.price + calculateAddonsTotal()) * quantity;
+  const inStock = item.inStock !== false && item.in_stock !== false;
 
   const handleAddToCartClick = () => {
-    onAddToCart({
+    if (!inStock) return;
+    const payload = {
       ...item,
       selectedAddons,
       addonsTotal: calculateAddonsTotal(),
       quantity
-    });
+    };
+    if (isEditing) {
+      onUpdateCartLine(payload);
+    } else {
+      onAddToCart(payload);
+    }
     onClose();
   };
 
@@ -70,7 +74,12 @@ export default function ProductDetailsModal({ item, onClose, onAddToCart }) {
           {/* Gallery Section */}
           <div className="modal-gallery">
             <div className="main-image-wrapper">
-              <img src={mainImage} alt={item.name} className="modal-main-image" />
+              <img src={mainImage} alt={item.name} className={`modal-main-image ${!inStock ? "card-image-dimmed" : ""}`} />
+              {!inStock && (
+                <div className="out-of-stock-overlay modal-out-of-stock">
+                  <span className="out-of-stock-badge">Out of Stock</span>
+                </div>
+              )}
             </div>
             <div className="gallery-thumbnails">
               {galleryImages.map((img, idx) => (
@@ -140,7 +149,7 @@ export default function ProductDetailsModal({ item, onClose, onAddToCart }) {
             {/* Interactive Tabs */}
             <div className="details-section tabs-section">
               <div className="tabs-header">
-                {["ingredients", "nutrition", "reviews"].map((tab) => (
+                {["nutrition", "ingredients"].map((tab) => (
                   <button
                     key={tab}
                     onClick={() => setActiveTab(tab)}
@@ -152,29 +161,20 @@ export default function ProductDetailsModal({ item, onClose, onAddToCart }) {
               </div>
 
               <div className="tab-content">
-                {activeTab === "ingredients" && (
-                  <ul className="ingredients-list">
-                    <li>Organic Japanese sourcing credentials</li>
-                    <li>Sustainably farmed, line-caught fish and Wagyu selections</li>
-                    <li>Infused organic herbs, traditional dashi reduction, premium sesame oil</li>
-                    <li>Prepared by master chefs under sterile negative-pressure modern kitchen settings</li>
-                  </ul>
-                )}
-
                 {activeTab === "nutrition" && (
                   <table className="nutrition-table">
                     <tbody>
                       <tr>
                         <td>Protein</td>
-                        <td>{Math.round(item.price * 1.5)}g</td>
+                        <td>{item.protein ?? Math.round(item.price * 1.5)}g</td>
                       </tr>
                       <tr>
                         <td>Carbohydrates</td>
-                        <td>{Math.round(item.price * 2.2)}g</td>
+                        <td>{item.carbohydrates ?? Math.round(item.price * 2.2)}g</td>
                       </tr>
                       <tr>
                         <td>Healthy Fats</td>
-                        <td>{Math.round(item.price * 0.8)}g</td>
+                        <td>{item.fats ?? Math.round(item.price * 0.8)}g</td>
                       </tr>
                       <tr>
                         <td>Dietary Fiber</td>
@@ -183,21 +183,14 @@ export default function ProductDetailsModal({ item, onClose, onAddToCart }) {
                     </tbody>
                   </table>
                 )}
-
-                {activeTab === "reviews" && (
-                  <div className="reviews-carousel">
-                    <div className="review-item">
-                      <div className="review-stars">
-                        {[...Array(5)].map((_, i) => (
-                          <Star key={i} size={12} fill="var(--accent-gold)" color="var(--accent-gold)" />
-                        ))}
-                      </div>
-                      <p className="review-text">
-                        "The plating and presentation was absolute perfection. The combination of textures is otherworldly."
-                      </p>
-                      <span className="review-author">— Chef Kenji A., Culinary Critic</span>
-                    </div>
-                  </div>
+                {activeTab === "ingredients" && (
+                  <ul className="ingredients-list">
+                    {item.ingredients
+                      ? item.ingredients.split(",").map((ing, idx) => (
+                          <li key={idx}>{ing.trim()}</li>
+                        ))
+                      : <li>No ingredients specified.</li>}
+                  </ul>
                 )}
               </div>
             </div>
@@ -221,8 +214,13 @@ export default function ProductDetailsModal({ item, onClose, onAddToCart }) {
                 </button>
               </div>
 
-              <button className="modal-add-to-cart-btn btn-primary" onClick={handleAddToCartClick}>
-                Add to Order • ₹{finalPrice.toFixed(2)}
+              <button
+                className="modal-add-to-cart-btn btn-primary"
+                onClick={handleAddToCartClick}
+                disabled={!inStock}
+                style={!inStock ? { opacity: 0.5, cursor: "not-allowed" } : undefined}
+              >
+                {!inStock ? "Out of Stock" : isEditing ? "Update Item" : "Add to Order"} • ₹{finalPrice.toFixed(2)}
               </button>
             </div>
 

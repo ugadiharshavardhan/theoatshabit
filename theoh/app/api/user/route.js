@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabase } from "@/app/lib/supabaseClient";
-import { getWalletDetails } from "@/app/lib/dbService";
+import { getWalletDetails, getUsedCouponCodes } from "@/app/lib/dbService";
 
 export async function GET(request) {
   try {
@@ -18,6 +18,7 @@ export async function GET(request) {
 
     // 1. Fetch wallet details
     const wallet = await getWalletDetails(cleanPhone);
+    const usedCouponCodes = await getUsedCouponCodes(cleanPhone);
 
     // Retrieve profile details to show guest name & address
     let customerName = "User";
@@ -136,7 +137,8 @@ export async function GET(request) {
         favorites
       },
       orders: formattedOrders,
-      addresses: Array.from(uniqueAddresses)
+      addresses: Array.from(uniqueAddresses),
+      usedCouponCodes
     });
 
   } catch (error) {
@@ -158,10 +160,20 @@ export async function POST(request) {
     }
 
     const cleanPhone = phone.trim();
+    const phoneDigits = cleanPhone.replace(/[^0-9]/g, "");
+
+    if (phoneDigits.length < 10) {
+      return NextResponse.json(
+        { success: false, error: "A valid 10-digit phone number is required." },
+        { status: 400 }
+      );
+    }
+
+    const normalizedPhone = phoneDigits.slice(-10);
 
     // 1. Try upserting to user_details table
     const payload = {
-      phone: cleanPhone,
+      phone: normalizedPhone,
       updated_at: new Date().toISOString()
     };
     if (customerName !== undefined) payload.customer_name = customerName;
@@ -169,15 +181,19 @@ export async function POST(request) {
     if (favorites !== undefined) payload.favorites = favorites;
 
     try {
-      await supabase
+      const { error: userDetailsError } = await supabase
         .from("user_details")
         .upsert(payload);
+
+      if (userDetailsError) {
+        console.warn("user_details upsert warning:", userDetailsError.message);
+      }
     } catch (e) {
       console.warn("Failsafe: user_details table not available, using orders fallback.");
     }
 
     // 2. Failsafe / duplicate write to PROFILE- order row
-    const profileId = `PROFILE-${cleanPhone}`;
+    const profileId = `PROFILE-${normalizedPhone}`;
     let existingName = "User";
     let existingAddress = "Flat 402, Green Meadows Apartments";
     let existingInstructions = JSON.stringify([1, 3]);
@@ -204,9 +220,9 @@ export async function POST(request) {
         id: profileId,
         razorpay_order_id: profileId,
         customer_name: finalName,
-        customer_phone: cleanPhone,
+        customer_phone: normalizedPhone,
         receiver_name: finalName,
-        receiver_phone: cleanPhone,
+        receiver_phone: normalizedPhone,
         delivery_address: finalAddress,
         pincode: "000000",
         subtotal: 0.00,
@@ -223,14 +239,14 @@ export async function POST(request) {
     const { data: wallet } = await supabase
       .from("coin_wallet")
       .select("balance")
-      .eq("phone", cleanPhone)
+      .eq("phone", normalizedPhone)
       .maybeSingle();
 
     if (!wallet) {
       const { error: insertError } = await supabase
         .from("coin_wallet")
         .insert({
-          phone: cleanPhone,
+          phone: normalizedPhone,
           balance: 10, // 10 welcome coins for every unique user
           order_count: 0
         });

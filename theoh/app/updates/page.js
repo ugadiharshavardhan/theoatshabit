@@ -19,6 +19,8 @@ export default function UpdatesPage() {
   const [regForm, setRegForm] = useState({ name: "", phone: "", email: "" });
   const [regSuccess, setRegSuccess] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [appAlert, setAppAlert] = useState(null);
+  const alert = (message) => setAppAlert({ message });
 
   useEffect(() => {
     // Load local storage details
@@ -365,7 +367,28 @@ export default function UpdatesPage() {
                 </form>
               </>
             )}
+          </div>
+        </div>
+      )}
 
+      {appAlert && (
+        <div className="modal-overlay" style={{ zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)' }}>
+          <div className="modal-content glass-effect" style={{ maxWidth: '400px', width: '90%', padding: '25px', borderRadius: '16px', border: '1px solid rgba(15, 30, 20, 0.1)', textAlign: 'center', background: 'rgba(15,30,20,0.95)' }}>
+            <h3 style={{ color: '#fff', marginBottom: '15px', fontFamily: 'var(--font-title)' }}>Notification</h3>
+            <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: '0.9rem', marginBottom: '25px', lineHeight: '1.5' }}>
+              {appAlert.message}
+            </p>
+            <button 
+              onClick={() => {
+                const cb = appAlert.onOk;
+                setAppAlert(null);
+                if (cb) cb();
+              }} 
+              className="btn-primary"
+              style={{ padding: '8px 25px', borderRadius: '8px', border: 'none', background: 'var(--accent-gold)', color: '#fff', fontWeight: '600', cursor: 'pointer' }}
+            >
+              OK
+            </button>
           </div>
         </div>
       )}

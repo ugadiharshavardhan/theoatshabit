@@ -1,7 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import { X, Trash2, ArrowRight, Ticket, Award, Plus, Minus } from "lucide-react";
+import { X, Trash2, ArrowRight, Award, Plus, Minus, ExternalLink } from "lucide-react";
 
 export default function CartDrawer({ 
   isOpen, 
@@ -9,35 +8,14 @@ export default function CartDrawer({
   onExploreMenu,
   cartItems, 
   onUpdateQty, 
-  onRemoveItem, 
+  onRemoveItem,
+  onViewCartItem,
   userCoins, 
   onCheckoutTrigger,
   coinDiscountApplied,
   setCoinDiscountApplied,
-  promoDiscount,
-  setPromoDiscount,
-  settings = {},
-  activeCoupons = [],
-  syncedPhone = ""
+  settings = {}
 }) {
-  const [promoCode, setPromoCode] = useState("");
-  const [promoError, setPromoError] = useState("");
-  const [promoSuccess, setPromoSuccess] = useState("");
-
-  const handleApplyPromo = (e) => {
-    e.preventDefault();
-    const code = promoCode.trim().toUpperCase();
-    const validCoupon = availableCoupons.find(c => c.code.toUpperCase() === code);
-    
-    if (validCoupon) {
-      setPromoDiscount(validCoupon.discount_percent / 100);
-      setPromoSuccess(`Promo code ${validCoupon.code} applied: ${validCoupon.discount_percent}% Off!`);
-      setPromoError("");
-    } else {
-      setPromoError("Invalid or restricted promotional code.");
-      setPromoSuccess("");
-    }
-  };
 
   const calculateSubtotal = () => {
     return cartItems.reduce((total, item) => {
@@ -47,30 +25,24 @@ export default function CartDrawer({
   };
 
   const subtotal = calculateSubtotal();
-  const coinDiscountVal = coinDiscountApplied ? Math.min(subtotal, userCoins * 1) : 0; // 1 coin = ₹1
-  const promoDiscountVal = (subtotal - coinDiscountVal) * promoDiscount;
-  const taxRate = 0.08; // 8% fine dining / service tax
-  const taxableAmount = Math.max(0, subtotal - coinDiscountVal - promoDiscountVal);
+  const coinDiscountVal = coinDiscountApplied ? Math.min(subtotal, userCoins * 1) : 0;
+  const taxRate = 0.08;
+  const taxableAmount = Math.max(0, subtotal - coinDiscountVal);
   const tax = taxableAmount * taxRate;
 
-  const deliveryCharge = parseFloat(settings.delivery_charge || "15.00");
   const packingCharge = parseFloat(settings.packing_charge || "10.00");
-  const grandTotal = taxableAmount + tax + deliveryCharge + packingCharge;
-
-  const availableCoupons = activeCoupons.filter(coupon => {
-    if (!coupon.phone_restriction) return true;
-    return syncedPhone && coupon.phone_restriction.trim() === syncedPhone.trim();
-  });
+  const grandTotal = taxableAmount + tax + packingCharge;
 
   const handleCheckoutClick = () => {
     onCheckoutTrigger({
       subtotal,
       coinDiscount: coinDiscountVal,
-      promoDiscount: promoDiscountVal,
+      promoDiscount: 0,
       tax,
       grandTotal,
-      couponCode: promoCode.trim(),
-      useCoins: coinDiscountApplied
+      couponCode: "",
+      useCoins: coinDiscountApplied,
+      userCoins
     });
     onClose();
   };
@@ -112,16 +84,33 @@ export default function CartDrawer({
                     <img src={item.image} alt={item.name} className="cart-item-img" />
                     <div className="cart-item-details">
                       <h4 className="cart-item-name">{item.name}</h4>
-                      {item.selectedAddons && item.selectedAddons.length > 0 && (
+                      {item.selectedAddons && item.selectedAddons.length > 0 ? (
                         <div className="cart-item-addons">
-                          {item.selectedAddons.map(a => (
-                            <span key={a.id} className="addon-tag">+{a.name}</span>
+                          {item.selectedAddons.map((a) => (
+                            <span key={`${a.name}-${a.price}`} className="addon-tag">
+                              +{a.name} ₹{parseFloat(a.price).toFixed(0)}
+                            </span>
                           ))}
                         </div>
+                      ) : (
+                        <p className="cart-item-no-addons">No add-ons selected</p>
                       )}
                       <div className="cart-item-pricing">
-                        <span>₹{itemUnitCost.toFixed(2)} each</span>
+                        <span>Base ₹{item.price.toFixed(2)}</span>
+                        {(item.addonsTotal || 0) > 0 && (
+                          <span> · Add-ons ₹{item.addonsTotal.toFixed(2)}</span>
+                        )}
+                        <span> · ₹{itemUnitCost.toFixed(2)} each</span>
                       </div>
+                      {onViewCartItem && (
+                        <button
+                          type="button"
+                          className="cart-view-item-btn"
+                          onClick={() => onViewCartItem(idx)}
+                        >
+                          <ExternalLink size={11} /> View item & add-ons
+                        </button>
+                      )}
                       
                       {/* Quantity buttons & delete icon */}
                       <div className="cart-item-actions">
@@ -183,57 +172,6 @@ export default function CartDrawer({
               </div>
             )}
 
-            {/* Promo Code Input */}
-            <form className="promo-code-form" onSubmit={handleApplyPromo}>
-              <div className="promo-input-wrapper">
-                <Ticket size={16} className="icon-promo" />
-                <input
-                  type="text"
-                  placeholder="PROMO CODE (e.g. RESERVE10)"
-                  value={promoCode}
-                  onChange={(e) => setPromoCode(e.target.value)}
-                  className="promo-input"
-                />
-              </div>
-              <button type="submit" className="promo-submit-btn">Apply</button>
-            </form>
-            {promoError && <p className="promo-message error">{promoError}</p>}
-            {promoSuccess && <p className="promo-message success">{promoSuccess}</p>}
-
-            {/* Clickable Available Coupons Options */}
-            {availableCoupons.length > 0 && (
-              <div className="available-coupons-section" style={{ marginTop: "12px", marginBottom: "15px" }}>
-                <span style={{ fontSize: "11px", color: "rgba(255, 255, 255, 0.5)", display: "block", marginBottom: "6px", textTransform: "uppercase", letterSpacing: "0.5px" }}>Available Coupons</span>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-                  {availableCoupons.map((coupon) => (
-                    <button
-                      key={coupon.code}
-                      onClick={() => {
-                        setPromoCode(coupon.code);
-                        setPromoDiscount(parseFloat(coupon.discount_percent) / 100);
-                        setPromoSuccess(`Coupon ${coupon.code} applied: ${coupon.discount_percent}% Off!`);
-                        setPromoError("");
-                      }}
-                      type="button"
-                      style={{
-                        background: promoCode.toUpperCase() === coupon.code.toUpperCase() ? "rgba(46, 125, 50, 0.2)" : "rgba(255, 255, 255, 0.04)",
-                        border: promoCode.toUpperCase() === coupon.code.toUpperCase() ? "1px solid #2E7D32" : "1px solid rgba(255, 255, 255, 0.08)",
-                        borderRadius: "20px",
-                        padding: "4px 10px",
-                        color: promoCode.toUpperCase() === coupon.code.toUpperCase() ? "#2E7D32" : "#fff",
-                        fontSize: "11px",
-                        fontWeight: "600",
-                        cursor: "pointer",
-                        transition: "all 0.2s"
-                      }}
-                    >
-                      🎟️ {coupon.code} ({coupon.discount_percent}%)
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
             {/* Pricing Details */}
             <div className="pricing-summary-table">
               <div className="summary-row">
@@ -246,12 +184,6 @@ export default function CartDrawer({
                   <span>-₹{coinDiscountVal.toFixed(2)}</span>
                 </div>
               )}
-              {promoDiscount > 0 && (
-                <div className="summary-row saving">
-                  <span>Promo Code ({(promoDiscount*100)}%)</span>
-                  <span>-₹{promoDiscountVal.toFixed(2)}</span>
-                </div>
-              )}
               <div className="summary-row">
                 <span>Taxes & Luxury Levy (8%)</span>
                 <span>₹{tax.toFixed(2)}</span>
@@ -261,8 +193,8 @@ export default function CartDrawer({
                 <span>₹{packingCharge.toFixed(2)}</span>
               </div>
               <div className="summary-row">
-                <span>Delivery Fee (Estimate)</span>
-                <span>₹{deliveryCharge.toFixed(2)}</span>
+                <span>Delivery Fee (from ₹100 at checkout)</span>
+                <span>—</span>
               </div>
               <div className="divider"></div>
               <div className="summary-row grand-total">
