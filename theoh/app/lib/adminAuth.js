@@ -90,8 +90,7 @@ export async function setAdminSession(email) {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
-    path: "/",
-    maxAge: SESSION_TTL_MS / 1000
+    path: "/"
   });
 }
 

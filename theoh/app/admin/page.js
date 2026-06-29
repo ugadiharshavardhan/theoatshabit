@@ -12,7 +12,6 @@ export default function AdminPage() {
   const [adminCategories, setAdminCategories] = useState([]);
   const [adminProducts, setAdminProducts] = useState([]);
   const [adminAddons, setAdminAddons] = useState([]);
-  const [adminOffers, setAdminOffers] = useState([]);
   const [adminCoupons, setAdminCoupons] = useState([]);
   const [adminCustomers, setAdminCustomers] = useState([]);
   const [adminPayments, setAdminPayments] = useState([]);
@@ -98,7 +97,6 @@ export default function AdminPage() {
         setAdminCategories(data.categories);
         setAdminProducts(data.products);
         setAdminAddons(data.addons);
-        setAdminOffers(data.offers);
         setAdminCoupons(data.coupons);
         setAdminCustomers(data.customers);
         setAdminPayments(data.payments);
@@ -152,7 +150,6 @@ export default function AdminPage() {
         categories={adminCategories}
         products={adminProducts}
         addons={adminAddons}
-        offers={adminOffers}
         coupons={adminCoupons}
         customers={adminCustomers}
         payments={adminPayments}

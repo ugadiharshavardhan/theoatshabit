@@ -8,18 +8,27 @@ export default function ProductDetailsModal({ item, onClose, onAddToCart, cartLi
   const [quantity, setQuantity] = useState(1);
   const [selectedAddons, setSelectedAddons] = useState([]);
   const [mainImage, setMainImage] = useState(item.image);
+  const sizes = Array.isArray(item.sizes) && item.sizes.length > 0
+    ? item.sizes
+    : [{ label: "Regular", price: parseFloat(item.price) || 0 }];
+  const [selectedSize, setSelectedSize] = useState(sizes[0]);
 
   const isEditing = cartLine != null && typeof onUpdateCartLine === "function";
 
-  // Available premium add-ons based on category or standard premium options
   const addonsList = item.addons || [];
 
-  // Reset states when item or cart line changes
   useEffect(() => {
     setQuantity(cartLine?.quantity ?? 1);
     setSelectedAddons(cartLine?.selectedAddons ? [...cartLine.selectedAddons] : []);
     setMainImage(item.image);
     setActiveTab("ingredients");
+    const sizeOptions = Array.isArray(item.sizes) && item.sizes.length > 0
+      ? item.sizes
+      : [{ label: "Regular", price: parseFloat(item.price) || 0 }];
+    const matchedSize = cartLine?.sizeLabel
+      ? sizeOptions.find((s) => s.label === cartLine.sizeLabel) || sizeOptions[0]
+      : sizeOptions[0];
+    setSelectedSize(matchedSize);
   }, [item, cartLine]);
 
   const handleToggleAddon = (addon) => {
@@ -34,13 +43,15 @@ export default function ProductDetailsModal({ item, onClose, onAddToCart, cartLi
     return selectedAddons.reduce((sum, current) => sum + parseFloat(current.price || 0), 0);
   };
 
-  const finalPrice = (item.price + calculateAddonsTotal()) * quantity;
+  const finalPrice = (selectedSize.price + calculateAddonsTotal()) * quantity;
   const inStock = item.inStock !== false && item.in_stock !== false;
 
   const handleAddToCartClick = () => {
     if (!inStock) return;
     const payload = {
       ...item,
+      price: selectedSize.price,
+      sizeLabel: selectedSize.label,
       selectedAddons,
       addonsTotal: calculateAddonsTotal(),
       quantity
@@ -113,10 +124,26 @@ export default function ProductDetailsModal({ item, onClose, onAddToCart, cartLi
               </div>
 
               <p className="details-intro-desc">{item.description}</p>
-              <div className="details-price-row">
-                <span className="details-base-price">₹{item.price.toFixed(2)}</span>
-                <span className="details-label">Base Price</span>
-              </div>
+              {sizes.length > 1 ? (
+                <div className="details-size-options">
+                  {sizes.map((sizeOption) => (
+                    <button
+                      key={sizeOption.label}
+                      type="button"
+                      className={`details-size-btn ${selectedSize.label === sizeOption.label ? "active" : ""}`}
+                      onClick={() => setSelectedSize(sizeOption)}
+                    >
+                      <span>{sizeOption.label}</span>
+                      <strong>₹{Number(sizeOption.price).toFixed(0)}</strong>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="details-price-row">
+                  <span className="details-base-price">₹{Number(selectedSize.price).toFixed(2)}</span>
+                  <span className="details-label">Base Price</span>
+                </div>
+              )}
             </div>
 
             {/* Customization Addons */}

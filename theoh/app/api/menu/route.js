@@ -10,43 +10,9 @@ export async function GET() {
     const events = await getEvents();
     const upcomingItems = await getUpcomingItems();
     
-    // Fetch all active coupons
     const { data: couponsData } = await supabase.from("coupons").select("*").eq("is_active", true);
-
-    // Fetch all offers
-    const { data: offersData } = await supabase.from("offers").select("*").order("created_at", { ascending: false });
-
-    // Build virtual coupons list from offers with promo_codes
-    const virtualCoupons = [];
-    if (offersData) {
-      offersData.forEach(offer => {
-        if (offer.promo_code) {
-          let discountPercent = 10;
-          const badgeMatch = offer.badge ? offer.badge.match(/(\d+)%/) : null;
-          const descMatch = offer.description ? offer.description.match(/(\d+)%/) : null;
-          if (badgeMatch) {
-            discountPercent = parseFloat(badgeMatch[1]);
-          } else if (descMatch) {
-            discountPercent = parseFloat(descMatch[1]);
-          }
-          virtualCoupons.push({
-            code: offer.promo_code.toUpperCase(),
-            discount_percent: discountPercent,
-            is_active: true
-          });
-        }
-      });
-    }
-
-    const combinedCoupons = [...(couponsData || [])];
-    virtualCoupons.forEach(vc => {
-      if (!combinedCoupons.some(c => c.code.toUpperCase() === vc.code)) {
-        combinedCoupons.push(vc);
-      }
-    });
     
-    // Fetch all settings
-    const { data: settingsData } = await supabase.from("settings").select("*");
+    const { data: settingsData } = await supabase.from("settings").select('*');
     const settings = {};
     if (settingsData) {
       settingsData.forEach((s) => {
@@ -57,12 +23,11 @@ export async function GET() {
     return NextResponse.json({ 
       success: true, 
       menu,
-      coupons: combinedCoupons,
+      coupons: couponsData || [],
       settings,
       updates,
       events,
-      upcomingItems,
-      offers: offersData || []
+      upcomingItems
     });
   } catch (error) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });

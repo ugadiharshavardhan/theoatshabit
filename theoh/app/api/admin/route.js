@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
-export const dynamic = 'force-dynamic';
 import { supabase } from "@/app/lib/supabaseClient";
+import {
+  parseDescriptionParts,
+  parseSizePrices,
+  extractSizePricesRaw
+} from "@/app/lib/productSizes";
+import { normalizeProfileAddress } from "@/app/lib/profileAddress";
 import { isAdminAuthenticated } from "@/app/lib/adminAuth";
 import {
   updateOrderStatus,
@@ -14,9 +19,6 @@ import {
   createAddon,
   updateAddon,
   deleteAddon,
-  createOffer,
-  updateOffer,
-  deleteOffer,
   createCoupon,
   updateCoupon,
   deleteCoupon,
@@ -51,7 +53,7 @@ export async function GET() {
         udRows.forEach(u => {
           userDetailsMap[u.phone] = {
             name: u.customer_name,
-            address: u.delivery_address
+            address: normalizeProfileAddress(u.delivery_address)
           };
         });
       }
@@ -64,7 +66,6 @@ export async function GET() {
       categoriesRes,
       productsRes,
       addonsRes,
-      offersRes,
       couponsRes,
       walletsRes,
       settingsRes,
@@ -76,7 +77,6 @@ export async function GET() {
       supabase.from("categories").select("*").order("id", { ascending: true }),
       supabase.from("products").select("*, categories(name)").order("id", { ascending: true }),
       supabase.from("product_addons").select("*").order("id", { ascending: true }),
-      supabase.from("offers").select("*").order("created_at", { ascending: false }),
       supabase.from("coupons").select("*").order("created_at", { ascending: false }),
       supabase.from("coin_wallet").select("*"),
       supabase.from("settings").select("*"),
@@ -89,7 +89,6 @@ export async function GET() {
     if (categoriesRes.error) throw categoriesRes.error;
     if (productsRes.error) throw productsRes.error;
     if (addonsRes.error) throw addonsRes.error;
-    if (offersRes.error) throw offersRes.error;
     if (couponsRes.error) throw couponsRes.error;
     if (walletsRes.error) throw walletsRes.error;
     if (settingsRes.error) throw settingsRes.error;
@@ -102,25 +101,26 @@ export async function GET() {
     
     // Map products list to display nested categories name and parse subCategory
     const products = (productsRes.data || []).map(p => {
-      let subCategory = "regular";
-      let cleanDescription = p.description || "";
-      if (cleanDescription.includes(" || sub_category:")) {
-        const parts = cleanDescription.split(" || sub_category:");
-        cleanDescription = parts[0];
-        subCategory = parts[1].trim();
-      } else if (p.name === "High Protein Oats Chocolate" || p.name === "All Mix Oats (Fruits & Nuts)") {
-        subCategory = "oats signature";
+      const { cleanDescription, subCategory, sizePricesRaw } = parseDescriptionParts(p.description || "");
+      let resolvedSubCategory = subCategory;
+      if (
+        resolvedSubCategory === "regular" &&
+        (p.name === "High Protein Oats Chocolate" || p.name === "All Mix Oats (Fruits & Nuts)")
+      ) {
+        resolvedSubCategory = "oats signature";
       }
+      const sizes = parseSizePrices(sizePricesRaw, p.price);
       return {
         ...p,
         description: cleanDescription,
-        subCategory,
+        subCategory: resolvedSubCategory,
+        sizePricesRaw: sizePricesRaw || extractSizePricesRaw(p.description || ""),
+        sizes,
         categoryName: p.categories?.name || "Sushi"
       };
     });
     
     const addons = addonsRes.data || [];
-    const offers = offersRes.data || [];
     const coupons = couponsRes.data || [];
     const wallets = walletsRes.data || [];
     const settingsList = settingsRes.data || [];
@@ -149,7 +149,12 @@ export async function GET() {
     const avgOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
     const totalCoinsAwarded = orders.reduce((sum, o) => sum + (o.coins_earned || 0), 0);
 
-    const pendingOrdersCount = orders.filter((o) => o.status === "Pending").length;
+    const isPendingOrderStatus = (status) => {
+      const s = (status || "").toLowerCase();
+      return s !== "delivered & plated" && s !== "delivered" && s !== "cancelled";
+    };
+
+    const pendingOrdersCount = orders.filter((o) => isPendingOrderStatus(o.status)).length;
     const preparingOrdersCount = orders.filter(
       (o) => o.status === "Culinary Preparation" || o.status === "Preparing"
     ).length;
@@ -201,7 +206,7 @@ export async function GET() {
         customerMap[phone] = {
           phone,
           name: ud?.name || prof.customer_name,
-          profileAddress: ud?.address || prof.delivery_address || null,
+          profileAddress: ud?.address || normalizeProfileAddress(prof.delivery_address) || null,
           ordersCount: 0,
           totalSpend: 0,
           coinsBalance: 0,
@@ -211,7 +216,7 @@ export async function GET() {
       } else {
         // user_details wins; only use PROFILE- row if user_details had nothing
         if (!customerMap[phone].profileAddress) {
-          customerMap[phone].profileAddress = prof.delivery_address || null;
+          customerMap[phone].profileAddress = normalizeProfileAddress(prof.delivery_address) || null;
         }
         if (customerMap[phone].name === "Lounge Guest" && prof.customer_name) {
           customerMap[phone].name = ud?.name || prof.customer_name;
@@ -246,7 +251,7 @@ export async function GET() {
 
     const customers = Object.values(customerMap).map((c) => ({
       ...c,
-      address: c.profileAddress || "No profile address saved",
+      address: c.profileAddress || "Not added",
       totalSpend: parseFloat(c.totalSpend.toFixed(2))
     }));
 
@@ -341,7 +346,6 @@ export async function GET() {
       categories,
       products,
       addons,
-      offers,
       coupons,
       customers,
       payments,
@@ -445,18 +449,6 @@ export async function POST(request) {
         } else {
           result = await deleteAddon(body.id);
         }
-        break;
-      }
-      case "offer-create": {
-        result = await createOffer(body.offer);
-        break;
-      }
-      case "offer-update": {
-        result = await updateOffer(body.id, body.offer);
-        break;
-      }
-      case "offer-delete": {
-        result = await deleteOffer(body.id);
         break;
       }
       case "coupon-create": {

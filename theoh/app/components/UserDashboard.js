@@ -3,6 +3,12 @@
 import { useState, useEffect } from "react";
 import { Award, Package, MapPin, Coins, Phone, Mail } from "lucide-react";
 import LocationVerifierModal from "./LocationVerifierModal";
+import { normalizeProfileAddress } from "../lib/profileAddress";
+import TermsOfServiceBlock from "./TermsOfServiceBlock";
+
+function getDisplayAddress(addr) {
+  return normalizeProfileAddress(addr);
+}
 
 export default function UserDashboard({ userCoins, orderHistory, onFetchProfile, activePhone }) {
   const [phoneInput, setPhoneInput] = useState("");
@@ -188,7 +194,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
     }
     setPhoneInput(activePhone);
     setEditName(syncedProfile ? syncedProfile.customerName : "User");
-    setEditAddress(syncedProfile ? syncedProfile.deliveryAddress : "Flat 402, Green Meadows Apartments");
+    setEditAddress(getDisplayAddress(syncedProfile?.deliveryAddress) || "");
     setIsEditing(true);
     setErrorMsg("");
   };
@@ -235,7 +241,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
             <div className="reward-progress-track">
               <div className="reward-progress-fill" style={{ width: `${Math.min(100, (userCoins/1000)*100)}%` }}></div>
             </div>
-            <p className="reward-footer-desc">Earn 5 Reserve Coins for every order. Redeem 1 Coin for ₹1.</p>
+            <p className="reward-footer-desc">Earn 2% of item total as Reserve Coins on every order. Redeem 1 Coin for ₹1.</p>
           </div>
         </div>
 
@@ -340,23 +346,25 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
                 {syncedProfile ? syncedProfile.customerName : "User"}
               </p>
               <p className="resident-address" style={{ fontSize: "13px", color: "#444", margin: "5px 0" }}>
-                {syncedProfile ? formatAddressForDisplay(syncedProfile.deliveryAddress) : "Flat 402, Green Meadows Apartments"}
+                {getDisplayAddress(syncedProfile?.deliveryAddress)
+                  ? formatAddressForDisplay(syncedProfile.deliveryAddress)
+                  : "Not added"}
               </p>
               
-              {(syncedProfile?.deliveryAddress || "Flat 402, Green Meadows Apartments") && (
+              {getDisplayAddress(syncedProfile?.deliveryAddress) && (
                 <div style={{ width: "100%", height: "140px", borderRadius: "8px", overflow: "hidden", marginTop: "10px", border: "1px solid rgba(0,0,0,0.08)", marginBottom: "10px" }}>
                   <iframe
                     title="Profile View Address Map"
                     width="100%"
                     height="100%"
                     frameBorder="0"
-                    src={getEmbedUrl(syncedProfile ? syncedProfile.deliveryAddress : "Flat 402, Green Meadows Apartments")}
+                    src={getEmbedUrl(syncedProfile.deliveryAddress)}
                     style={{ border: 0 }}
                   ></iframe>
                 </div>
               )}
 
-              {getMapLink(syncedProfile ? syncedProfile.deliveryAddress : null) && (
+              {getMapLink(getDisplayAddress(syncedProfile?.deliveryAddress)) && (
                 <div style={{ marginBottom: "10px" }}>
                   <a 
                     href={getMapLink(syncedProfile.deliveryAddress)}
@@ -414,6 +422,10 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
             </div>
           </div>
         </div>
+      </div>
+
+      <div className="dashboard-card terms-card span-2 glass-effect" style={{ marginTop: "24px" }}>
+        <TermsOfServiceBlock compact />
       </div>
 
       <LocationVerifierModal 

@@ -7,6 +7,7 @@ import {
   resolveDeliveryCoords
 } from "@/app/lib/delivery";
 import { supabase } from "@/app/lib/supabaseClient";
+import { getSettingNumber } from "@/app/lib/settings";
 
 export async function POST(request) {
   try {
@@ -73,7 +74,7 @@ export async function POST(request) {
         }
       }
 
-      const itemPrice = dbItem.price;
+      const itemPrice = typeof item.price === "number" ? item.price : dbItem.price;
       const unitTotal = itemPrice + addonsTotal;
       calculatedSubtotal += unitTotal * item.quantity;
 
@@ -119,8 +120,8 @@ export async function POST(request) {
       });
     }
 
-    const packingCharge = parseFloat(settings.packing_charge || "10.00");
-    const taxRate = parseFloat(settings.gst_percent || "8.0") / 100;
+    const packingCharge = getSettingNumber(settings, "packing_charge") ?? 0;
+    const taxRate = (getSettingNumber(settings, "gst_percent") ?? 0) / 100;
 
     const isTakeaway = isTakeawayAddress(deliveryAddress);
     let activeDeliveryFee = 0;
@@ -142,9 +143,7 @@ export async function POST(request) {
     const taxVal = parseFloat((taxableAmount * taxRate).toFixed(2));
     const grandTotalVal = parseFloat((taxableAmount + taxVal + activePackingFee + activeDeliveryFee).toFixed(2));
 
-    // Calculate loyalty coins to earn:
-    // Every successful order earns a flat 5 coins (each coin = ₹1)
-    let coinsEarned = 5;
+    const coinsEarned = calculateCoinsEarned(calculatedSubtotal);
 
     // 5. Create Razorpay Order
     // Amount in cents / smallest currency unit (multiply by 100 and round)

@@ -83,7 +83,10 @@ export default function CartDrawer({
                   <div key={`${item.id}-${idx}`} className="cart-item-row">
                     <img src={item.image} alt={item.name} className="cart-item-img" />
                     <div className="cart-item-details">
-                      <h4 className="cart-item-name">{item.name}</h4>
+                      <h4 className="cart-item-name">
+                        {item.name}
+                        {item.sizeLabel ? <span className="cart-item-size"> · {item.sizeLabel}</span> : null}
+                      </h4>
                       {item.selectedAddons && item.selectedAddons.length > 0 ? (
                         <div className="cart-item-addons">
                           {item.selectedAddons.map((a) => (

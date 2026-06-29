@@ -92,17 +92,7 @@ CREATE TABLE IF NOT EXISTS coupons (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
--- 8. OFFERS TABLE
-CREATE TABLE IF NOT EXISTS offers (
-    id SERIAL PRIMARY KEY,
-    title VARCHAR(255) NOT NULL,
-    badge VARCHAR(50),
-    description TEXT,
-    promo_code VARCHAR(100),
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-);
-
--- 9. ADMIN ORDER LOGS (Notifications & Alerts)
+-- 8. ADMIN ORDER LOGS (Notifications & Alerts)
 CREATE TABLE IF NOT EXISTS admin_order_logs (
     id SERIAL PRIMARY KEY,
     order_id VARCHAR(100) REFERENCES orders(id) ON DELETE CASCADE,

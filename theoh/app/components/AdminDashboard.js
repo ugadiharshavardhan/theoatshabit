@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import { parseJsonResponse } from "../lib/fetchJson";
+import { normalizeSizePricesInput, extractSizePricesRaw } from "../lib/productSizes";
 import { 
   IndianRupee, Inbox, Users, Plus, Check, ChevronRight, Trash2, 
   Settings, Award, Sparkles, LogOut, Lock, Search, Filter, 
-  MapPin, Phone, User, Tag, ShoppingBag, Eye, Calendar, RefreshCw,
+  MapPin, Phone, User, Tag, ShoppingBag, Eye, EyeOff, Calendar, RefreshCw,
   Menu, X, MessageSquare
 } from "lucide-react";
 
@@ -26,20 +27,20 @@ const sanitizeDecimalInput = (value) => {
 };
 
 const formatAddressForDisplay = (addr) => {
-  if (!addr || addr === "No profile address saved") return "";
+  if (!addr || addr === "Not added" || addr === "No profile address saved") return "";
   if (addr.includes(" || Map: ")) return addr.split(" || Map: ")[0];
   return addr;
 };
 
 const getMapLinkFromAddress = (addr) => {
-  if (!addr || addr === "No profile address saved") return null;
+  if (!addr || addr === "Not added" || addr === "No profile address saved") return null;
   if (addr.includes(" || Map: ")) return addr.split(" || Map: ")[1];
   const display = formatAddressForDisplay(addr);
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(display)}`;
 };
 
 const getEmbedUrlFromAddress = (addr) => {
-  if (!addr || addr === "No profile address saved") return "";
+  if (!addr || addr === "Not added" || addr === "No profile address saved") return "";
   if (addr.includes(" || Map: ")) {
     const mapLink = addr.split(" || Map: ")[1];
     const match = mapLink.match(/query=([^&]+)/);
@@ -58,7 +59,7 @@ function AdminAddressMapBlock({ address, compact = false }) {
   const embedUrl = getEmbedUrlFromAddress(address);
 
   if (!displayAddr) {
-    return <span style={{ color: "rgba(255,255,255,0.4)" }}>No profile address saved</span>;
+    return <span style={{ color: "rgba(255,255,255,0.4)" }}>Not added</span>;
   }
 
   return (
@@ -115,6 +116,13 @@ function AdminAddressMapBlock({ address, compact = false }) {
   );
 }
 
+const isPendingOrderStatus = (status) => {
+  const s = (status || "").toLowerCase();
+  return s !== "delivered & plated" && s !== "delivered" && s !== "cancelled";
+};
+
+const ADMIN_TAB_SESSION_KEY = "theoh_admin_tab_session";
+
 export default function AdminDashboard({ 
   menuItems = [], 
   activeOrders = [], 
@@ -123,7 +131,6 @@ export default function AdminDashboard({
   categories = [],
   products = [],
   addons = [],
-  offers = [],
   coupons = [],
   customers = [],
   payments = [],
@@ -153,14 +160,14 @@ export default function AdminDashboard({
   const alert = (message) => setAppAlert({ message });
 
   // Search and Filter States
-  const [orderFilter, setOrderFilter] = useState("All"); // All, Pending, Preparing, Delivering, Completed, Cancelled
+  const [orderFilter, setOrderFilter] = useState("All"); // All, Pending, Delivered, Cancelled
+  const [revealedOrderIds, setRevealedOrderIds] = useState(() => new Set());
   const [orderDateFilter, setOrderDateFilter] = useState("");
   const [orderSearch, setOrderSearch] = useState("");
   const [productSearch, setProductSearch] = useState("");
   const [customerSearch, setCustomerSearch] = useState("");
   const [categorySearch, setCategorySearch] = useState("");
   const [addonSearch, setAddonSearch] = useState("");
-  const [offerSearch, setOfferSearch] = useState("");
   const [couponSearch, setCouponSearch] = useState("");
   const [coinSearch, setCoinSearch] = useState("");
   const [paymentSearch, setPaymentSearch] = useState("");
@@ -179,7 +186,6 @@ export default function AdminDashboard({
   const [productForm, setProductForm] = useState(null); // null or { mode: 'create'|'edit', id?: number, name, price, category_id, calories, rating, description, image, in_stock }
   const [categoryForm, setCategoryForm] = useState(null); // null or { mode: 'create'|'edit', id?: number, name }
   const [addonForm, setAddonForm] = useState(null); // null or { mode: 'create'|'edit', id?: number, product_id, name, price }
-  const [offerForm, setOfferForm] = useState(null); // null or { mode: 'create'|'edit', id?: number, title, badge, description, promo_code }
   const [couponForm, setCouponForm] = useState(null); // null or { mode: 'create'|'edit', code?: string, discount_percent, is_active, phone_restriction }
   const [coinAdjustForm, setCoinAdjustForm] = useState(null); // null or { phone, actionType: 'add'|'remove'|'reset', amount: 100 }
   const [updateForm, setUpdateForm] = useState(null); // null or { mode: 'create'|'edit', id?: number, title, subtitle, content, tag, image_url }
@@ -201,40 +207,59 @@ export default function AdminDashboard({
     restaurant_phone: "+1 (800) 902-1402",
     restaurant_email: "concierge@theohreserve.com",
     restaurant_address: "Shibuya / NY",
-    delivery_charge: "15.00",
-    packing_charge: "10.00",
-    gst_percent: "8.0",
-    minimum_order: "50.00",
-    coins_earned_ratio: "1.0",
-    order_reward_count_trigger: "6",
-    reward_coupon_discount: "15.0",
+    packing_charge: "",
+    gst_percent: "",
     open_time: "12:00",
     close_time: "23:00"
   });
+  const settingsDirtyRef = useRef(false);
 
-  // Load Auth Status from server session
+  const updateSettingsField = (key, value) => {
+    settingsDirtyRef.current = true;
+    setSettingsState((prev) => ({ ...prev, [key]: value }));
+  };
+
+  // Load Auth Status — tab session only (clears when tab is closed)
   useEffect(() => {
     const checkSession = async () => {
       try {
+        if (typeof window !== "undefined" && !sessionStorage.getItem(ADMIN_TAB_SESSION_KEY)) {
+          await fetch("/api/admin/auth", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "logout" })
+          });
+          return;
+        }
         const res = await fetch("/api/admin/auth");
         const data = await parseJsonResponse(res);
         if (data.success && data.authenticated) {
           setIsAuthenticated(true);
           if (onAuthChange) onAuthChange(true);
+        } else {
+          sessionStorage.removeItem(ADMIN_TAB_SESSION_KEY);
         }
       } catch (err) {
         console.error("Failed to verify admin session:", err);
+        sessionStorage.removeItem(ADMIN_TAB_SESSION_KEY);
       }
     };
     checkSession();
   }, [onAuthChange]);
 
-  // Sync settings when loaded
+  // Sync settings from server only before the admin edits the form
   useEffect(() => {
-    if (settings && Object.keys(settings).length > 0) {
-      setSettingsState(prev => ({
+    if (settings && Object.keys(settings).length > 0 && !settingsDirtyRef.current) {
+      setSettingsState((prev) => ({
         ...prev,
-        ...settings
+        restaurant_name: settings.restaurant_name ?? prev.restaurant_name,
+        restaurant_phone: settings.restaurant_phone ?? prev.restaurant_phone,
+        restaurant_email: settings.restaurant_email ?? prev.restaurant_email,
+        restaurant_address: settings.restaurant_address ?? prev.restaurant_address,
+        packing_charge: settings.packing_charge ?? prev.packing_charge,
+        gst_percent: settings.gst_percent ?? prev.gst_percent,
+        open_time: settings.open_time ?? prev.open_time,
+        close_time: settings.close_time ?? prev.close_time
       }));
     }
   }, [settings]);
@@ -293,6 +318,7 @@ export default function AdminDashboard({
       const data = await parseJsonResponse(res);
 
       if (data.success) {
+        sessionStorage.setItem(ADMIN_TAB_SESSION_KEY, "1");
         setIsAuthenticated(true);
         setAuthError("");
         if (onAuthChange) onAuthChange(true);
@@ -317,6 +343,7 @@ export default function AdminDashboard({
     } catch (err) {
       console.error("Logout error:", err);
     }
+    sessionStorage.removeItem(ADMIN_TAB_SESSION_KEY);
     setIsAuthenticated(false);
     setOtpSent(false);
     setOtp("");
@@ -357,6 +384,8 @@ export default function AdminDashboard({
     return s === "delivered & plated" || s === "delivered" || s === "cancelled";
   };
 
+  const pendingOrdersList = activeOrders.filter((o) => isPendingOrderStatus(o.status));
+
   const markOrderDelivered = async (orderId) => {
     await triggerStatusUpdate(orderId, DELIVERED_STATUS, DELIVERED_CLASS);
   };
@@ -382,7 +411,8 @@ export default function AdminDashboard({
       product: {
         category_id: parseInt(productForm.category_id, 10),
         name: productForm.name,
-        price: parseFloat(productForm.price),
+        price: parseFloat(String(productForm.sizePricesRaw || productForm.price).split(",")[0]),
+        sizePricesRaw: normalizeSizePricesInput(productForm.sizePricesRaw || productForm.price),
         calories: parseInt(productForm.calories || 350, 10),
         rating: parseFloat(productForm.rating || 4.8),
         description: productForm.description,
@@ -531,37 +561,6 @@ export default function AdminDashboard({
     });
   };
 
-  // Offer CRUD
-  const handleOfferSubmit = async (e) => {
-    e.preventDefault();
-    const action = offerForm.mode === "create" ? "offer-create" : "offer-update";
-    const payload = {
-      action,
-      offer: {
-        title: offerForm.title,
-        badge: offerForm.badge,
-        description: offerForm.description,
-        promo_code: offerForm.promo_code
-      }
-    };
-    if (offerForm.mode === "edit") {
-      payload.id = offerForm.id;
-    }
-    const res = await executeAction(payload);
-    if (res.success) {
-      setOfferForm(null);
-    }
-  };
-
-  const handleOfferDelete = async (id) => {
-    setAppConfirm({
-      message: "Are you sure you want to delete this offer?",
-      onConfirm: async () => {
-        await executeAction({ action: "offer-delete", id });
-      }
-    });
-  };
-
   // Coupon CRUD
   const handleCouponSubmit = async (e) => {
     e.preventDefault();
@@ -613,6 +612,7 @@ export default function AdminDashboard({
       settings: settingsState
     });
     if (res.success) {
+      settingsDirtyRef.current = false;
       alert("System Settings saved successfully!");
     }
   };
@@ -1129,6 +1129,34 @@ export default function AdminDashboard({
     </div>
   );
 
+  const toggleOrderIdReveal = (orderId) => {
+    setRevealedOrderIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(orderId)) next.delete(orderId);
+      else next.add(orderId);
+      return next;
+    });
+  };
+
+  const renderOrderIdCell = (orderId) => {
+    const revealed = revealedOrderIds.has(orderId);
+    return (
+      <div className="order-id-cell">
+        <span className={`order-id-text font-gold ${revealed ? "revealed" : "masked"}`}>
+          {revealed ? orderId : "••••••"}
+        </span>
+        <button
+          type="button"
+          className="icon-action-btn order-id-toggle"
+          onClick={() => toggleOrderIdReveal(orderId)}
+          title={revealed ? "Hide order ID" : "Show order ID"}
+        >
+          {revealed ? <EyeOff size={13} /> : <Eye size={13} />}
+        </button>
+      </div>
+    );
+  };
+
   // Filters for Orders
   const getFilteredOrders = () => {
     let list = activeOrders;
@@ -1144,10 +1172,8 @@ export default function AdminDashboard({
     // Status filters
     if (orderFilter !== "All") {
       list = list.filter(o => {
-        if (orderFilter === "Pending") return o.status === "Pending";
-        if (orderFilter === "Preparing") return o.status === "Culinary Preparation" || o.status === "Preparing";
-        if (orderFilter === "Delivering") return o.status === "Plated / Out for Delivery" || o.status === "delivering";
-        if (orderFilter === "Completed") return o.status === "Delivered & Plated" || o.status === "Delivered";
+        if (orderFilter === "Pending") return isPendingOrderStatus(o.status);
+        if (orderFilter === "Delivered") return o.status === "Delivered & Plated" || o.status === "Delivered";
         if (orderFilter === "Cancelled") return o.status === "Cancelled";
         return true;
       });
@@ -1244,20 +1270,6 @@ export default function AdminDashboard({
   };
   const filteredAddonsList = getFilteredAddons();
 
-  // Filters for Offers
-  const getFilteredOffers = () => {
-    let list = offers;
-    if (offerSearch.trim()) {
-      const q = offerSearch.toLowerCase();
-      list = list.filter(o => 
-        o.title.toLowerCase().includes(q) || 
-        (o.promo_code && o.promo_code.toLowerCase().includes(q))
-      );
-    }
-    return list;
-  };
-  const filteredOffersList = getFilteredOffers();
-
   // Filters for Coupons
   const getFilteredCoupons = () => {
     let list = coupons;
@@ -1337,7 +1349,6 @@ export default function AdminDashboard({
             { id: "products", label: "Items", icon: <Tag size={16} /> },
             { id: "categories", label: "Categories", icon: <Filter size={16} /> },
             { id: "addons", label: "Add-ons", icon: <Plus size={16} /> },
-            { id: "offers", label: "Offers", icon: <Sparkles size={16} /> },
             { id: "coupons", label: "Coupons", icon: <Tag size={16} /> },
             { id: "coins", label: "Coins Rewards", icon: <Award size={16} /> },
             { id: "customers", label: "Customers", icon: <Users size={16} /> },
@@ -1408,15 +1419,15 @@ export default function AdminDashboard({
                 <span className="value">{stats ? stats.todayOrdersCount : 0}</span>
               </div>
               <div className="metric-panel glass-effect">
-                <span className="label">Pending Preparations</span>
+                <span className="label">Pending Orders</span>
                 <span className="value font-gold">{stats ? stats.pendingOrdersCount : 0}</span>
               </div>
               <div className="metric-panel glass-effect">
-                <span className="label">Delivered & Plated</span>
+                <span className="label">Delivered</span>
                 <span className="value font-green">{stats ? stats.deliveredOrdersCount : 0}</span>
               </div>
               <div className="metric-panel glass-effect">
-                <span className="label">Cancelled Reserves</span>
+                <span className="label">Cancelled</span>
                 <span className="value font-red">{stats ? stats.cancelledOrdersCount : 0}</span>
               </div>
               <div className="metric-panel glass-effect">
@@ -1435,10 +1446,8 @@ export default function AdminDashboard({
                 <h4>Order Queue Allocation</h4>
                 <div className="allocation-list" style={{ marginTop: "15px" }}>
                   {[
-                    { label: "Pending Verification", count: stats?.pendingOrdersCount || 0, color: "rgba(255,255,255,0.5)" },
-                    { label: "Culinary Preparation", count: stats?.preparingOrdersCount || 0, color: "rgba(255,255,255,0.5)" },
-                    { label: "Out for Delivery", count: activeOrders.filter(o=>o.statusClass==='delivering').length, color: "#ffffff" },
-                    { label: "Delivered & Plated", count: stats?.deliveredOrdersCount || 0, color: "rgba(255,255,255,0.5)" },
+                    { label: "Pending", count: stats?.pendingOrdersCount || 0, color: "rgba(255,255,255,0.7)" },
+                    { label: "Delivered", count: stats?.deliveredOrdersCount || 0, color: "rgba(255,255,255,0.5)" },
                     { label: "Cancelled", count: stats?.cancelledOrdersCount || 0, color: "rgba(255,255,255,0.4)" }
                   ].map((stat, i) => (
                     <div key={i} className="alloc-row" style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
@@ -1456,30 +1465,32 @@ export default function AdminDashboard({
             {/* Popular items and recent list */}
             <div className="dashboard-grid-two-cols" style={{ marginTop: "30px", display: "grid", gridTemplateColumns: "1.2fr 0.8fr", gap: "25px" }}>
               <div className="recent-orders-mini-card glass-effect" style={{ padding: "20px", borderRadius: "8px" }}>
-                <h4 style={{ marginBottom: "15px" }}>Recent Orders Stream</h4>
+                <h4 style={{ marginBottom: "15px" }}>Pending Orders</h4>
                 <div className="table-responsive">
-                  <table className="console-custom-table">
-                    <thead>
-                      <tr>
-                        <th>Order ID</th>
-                        <th>Guest</th>
-                        <th>Total</th>
-                        <th>Status</th>
-                        <th>Time</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {activeOrders.slice(0, 5).map(o => (
-                        <tr key={o.id}>
-                          <td><span className="font-gold">{o.id}</span></td>
-                          <td>{o.customerName}</td>
-                          <td>₹{formatPrice(o?.grandTotal)}</td>
-                          <td><span className={`status-pill ${o.statusClass}`}>{o.status}</span></td>
-                          <td>{o.date}</td>
+                  {pendingOrdersList.length === 0 ? (
+                    <p style={{ color: "rgba(255,255,255,0.5)", fontSize: "13px", margin: 0 }}>No pending orders right now.</p>
+                  ) : (
+                    <table className="console-custom-table">
+                      <thead>
+                        <tr>
+                          <th>Guest</th>
+                          <th>Total</th>
+                          <th>Status</th>
+                          <th>Time</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {pendingOrdersList.slice(0, 8).map(o => (
+                          <tr key={o.id} style={{ cursor: "pointer" }} onClick={() => { setActiveTab("orders"); setSelectedOrder(o); }}>
+                            <td>{o.customerName}</td>
+                            <td>₹{formatPrice(o?.grandTotal)}</td>
+                            <td><span className={`status-pill ${o.statusClass}`}>{o.status}</span></td>
+                            <td>{o.date}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
                 </div>
               </div>
 
@@ -1530,28 +1541,28 @@ export default function AdminDashboard({
             ======================================================== */}
         {activeTab === "orders" && (
           <div className="console-tab-pane">
-            <div className="filters-bar glass-effect" style={{ padding: "15px", borderRadius: "8px", marginBottom: "20px", display: "flex", gap: "15px", alignItems: "center", flexWrap: "wrap" }}>
-              <div className="search-box-wrapper" style={{ display: "flex", alignItems: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "6px", padding: "5px 12px", width: "300px" }}>
-                <Search size={14} className="text-muted" style={{ marginRight: "10px" }} />
-                <input 
-                  type="text" 
-                  placeholder="Search ID, Name, Phone..." 
-                  value={orderSearch}
-                  onChange={(e) => setOrderSearch(e.target.value)}
-                  style={{ border: "none", background: "transparent", color: "#fff", outline: "none", width: "100%", fontSize: "13px" }}
-                />
+            <div className="filters-bar glass-effect orders-filters-bar">
+              <div className="orders-search-date-row">
+                <div className="search-box-wrapper orders-search-input">
+                  <Search size={14} className="text-muted" style={{ marginRight: "10px", flexShrink: 0 }} />
+                  <input
+                    type="text"
+                    placeholder="Search ID, Name, Phone..."
+                    value={orderSearch}
+                    onChange={(e) => setOrderSearch(e.target.value)}
+                  />
+                </div>
+                <div className="search-box-wrapper orders-date-input">
+                  <Calendar size={14} style={{ marginRight: "8px", color: "var(--accent-gold)", flexShrink: 0 }} />
+                  <input
+                    type="date"
+                    value={orderDateFilter}
+                    onChange={(e) => setOrderDateFilter(e.target.value)}
+                  />
+                </div>
               </div>
-              <div className="search-box-wrapper" style={{ display: "flex", alignItems: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "6px", padding: "5px 12px", width: "180px" }}>
-                <Calendar size={14} style={{ marginRight: "10px", color: "var(--accent-gold)" }} />
-                <input 
-                  type="date" 
-                  value={orderDateFilter}
-                  onChange={(e) => setOrderDateFilter(e.target.value)}
-                  style={{ border: "none", background: "transparent", color: "#fff", outline: "none", width: "100%", fontSize: "13px", colorScheme: "dark" }}
-                />
-              </div>
-              <div className="filter-tabs" style={{ display: "flex", gap: "8px" }}>
-                {["All", "Pending", "Preparing", "Delivering", "Completed", "Cancelled"].map(f => (
+              <div className="filter-tabs">
+                {["All", "Pending", "Delivered", "Cancelled"].map(f => (
                   <button 
                     key={f}
                     onClick={() => setOrderFilter(f)}
@@ -1593,7 +1604,7 @@ export default function AdminDashboard({
                   <tbody>
                     {filteredOrdersList.map(order => (
                       <tr key={order.id}>
-                        <td><span className="font-gold" style={{ cursor: "pointer" }} onClick={() => setSelectedOrder(order)}>{order.id}</span></td>
+                        <td>{renderOrderIdCell(order.id)}</td>
                         <td>{order.customerName}</td>
                         <td>{order.customerPhone}</td>
                         <td className="truncate-text" style={{ maxWidth: "200px" }}>
@@ -1648,7 +1659,7 @@ export default function AdminDashboard({
                   style={{ border: "none", background: "transparent", color: "#fff", outline: "none", width: "100%", fontSize: "13px" }}
                 />
               </div>
-              <button className="btn-primary" onClick={() => setProductForm({ mode: "create", name: "", price: "", category_id: categories[0]?.id || 1, calories: "", rating: "4.8", description: "", image: "/hero_sushi_bowl.png", in_stock: true, subCategory: "regular", protein: "", carbohydrates: "", fats: "", ingredients: "" })}>
+              <button className="btn-primary" onClick={() => setProductForm({ mode: "create", name: "", price: "", sizePricesRaw: "", category_id: categories[0]?.id || 1, calories: "", rating: "4.8", description: "", image: "/hero_sushi_bowl.png", in_stock: true, subCategory: "regular", protein: "", carbohydrates: "", fats: "", ingredients: "" })}>
                 <Plus size={16} /> Add Item
               </button>
             </div>
@@ -1663,7 +1674,7 @@ export default function AdminDashboard({
                       <th>Item</th>
                       <th>Name</th>
                       <th>Category</th>
-                      <th>Price</th>
+                      <th>Size Prices (₹)</th>
                       <th>Calories</th>
                       <th>Stock status</th>
                       <th>Actions</th>
@@ -1675,7 +1686,7 @@ export default function AdminDashboard({
                         <td><img src={prod.image} alt={prod.name} style={{ width: "32px", height: "32px", borderRadius: "4px", objectFit: "cover" }} /></td>
                         <td><strong>{prod.name}</strong></td>
                         <td>{prod.categoryName}</td>
-                        <td>₹{formatPrice(prod?.price)}</td>
+                        <td>{prod.sizePricesRaw || prod.sizes?.map((s) => s.price).join(", ") || formatPrice(prod?.price)}</td>
                         <td>{prod.calories} kcal</td>
                         <td>
                           <button 
@@ -1687,7 +1698,16 @@ export default function AdminDashboard({
                         </td>
                         <td>
                           <div style={{ display: "flex", gap: "8px" }}>
-                            <button className="icon-action-btn edit" onClick={() => setProductForm({ mode: "edit", id: prod.id, ...prod, protein: prod.protein ?? "", carbohydrates: prod.carbohydrates ?? "", fats: prod.fats ?? "", ingredients: prod.ingredients ?? "" })}>Edit</button>
+                            <button className="icon-action-btn edit" onClick={() => setProductForm({
+                              mode: "edit",
+                              id: prod.id,
+                              ...prod,
+                              sizePricesRaw: prod.sizePricesRaw || prod.sizes?.map((s) => s.price).join(", ") || String(prod.price ?? ""),
+                              protein: prod.protein ?? "",
+                              carbohydrates: prod.carbohydrates ?? "",
+                              fats: prod.fats ?? "",
+                              ingredients: prod.ingredients ?? ""
+                            })}>Edit</button>
                             <button className="icon-action-btn delete" onClick={() => handleProductDelete(prod.id)}><Trash2 size={12} /></button>
                           </div>
                         </td>
@@ -1710,8 +1730,17 @@ export default function AdminDashboard({
                         <input type="text" value={productForm.name} onChange={(e)=>setProductForm({...productForm, name: e.target.value})} required />
                       </div>
                       <div className="input-group">
-                        <label>Price (₹)</label>
-                        <input type="number" step="0.01" value={productForm.price} onChange={(e)=>setProductForm({...productForm, price: e.target.value})} required />
+                        <label>Size Prices — Regular, Medium, Large (₹)</label>
+                        <input
+                          type="text"
+                          placeholder="e.g. 90,120,150"
+                          value={productForm.sizePricesRaw ?? ""}
+                          onChange={(e) => setProductForm({ ...productForm, sizePricesRaw: normalizeSizePricesInput(e.target.value) })}
+                          required
+                        />
+                        <small style={{ display: "block", marginTop: "6px", color: "rgba(255,255,255,0.45)", fontSize: "11px" }}>
+                          Enter three comma-separated prices for Regular, Medium, and Large.
+                        </small>
                       </div>
                     </div>
                     <div className="form-row">
@@ -1961,84 +1990,6 @@ export default function AdminDashboard({
                     <div className="form-actions" style={{ marginTop: "20px" }}>
                       <button type="button" className="btn-secondary" onClick={()=>setAddonForm(null)}>Cancel</button>
                       <button type="submit" className="btn-primary">Save</button>
-                    </div>
-                  </form>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ========================================================
-            TAB 6: OFFERS MANAGEMENT
-            ======================================================== */}
-        {activeTab === "offers" && (
-          <div className="console-tab-pane">
-            <div className="tab-actions-bar" style={{ display: "flex", justifyContent: "space-between", marginBottom: "20px", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "15px", flexWrap: "wrap" }}>
-                <h4>Dining Room Offers & Promo Banners</h4>
-                <div className="search-box-wrapper" style={{ display: "flex", alignItems: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "6px", padding: "5px 12px", width: "250px" }}>
-                  <Search size={14} className="text-muted" style={{ marginRight: "10px", color: "rgba(255,255,255,0.5)" }} />
-                  <input 
-                    type="text" 
-                    placeholder="Search Offers..." 
-                    value={offerSearch}
-                    onChange={(e) => setOfferSearch(e.target.value)}
-                    style={{ border: "none", background: "transparent", color: "#fff", outline: "none", width: "100%", fontSize: "13px" }}
-                  />
-                </div>
-              </div>
-              <button className="btn-primary" onClick={() => setOfferForm({ mode: "create", title: "", badge: "", description: "", promo_code: "" })}>
-                <Plus size={16} /> Create Offer
-              </button>
-            </div>
-
-            {filteredOffersList.length === 0 ? (
-              renderEmptyState("No offers found")
-            ) : (
-              <div className="offers-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: "20px" }}>
-                {filteredOffersList.map(off => (
-                  <div key={off.id} className="offer-card glass-effect" style={{ padding: "20px", borderRadius: "8px", position: "relative" }}>
-                    <span className="offer-badge" style={{ position: "absolute", top: "15px", right: "15px" }}>{off.badge}</span>
-                    <h4 style={{ color: "#fff", marginBottom: "10px", paddingRight: "70px" }}>{off.title}</h4>
-                    <p style={{ color: "rgba(255,255,255,0.6)", fontSize: "12px", marginBottom: "15px" }}>{off.description}</p>
-                    {off.promo_code && <p style={{ fontSize: "13px" }}>Use code: <strong>{off.promo_code}</strong></p>}
-                    <div style={{ display: "flex", gap: "10px", marginTop: "20px", justifyContent: "flex-end" }}>
-                      <button className="icon-action-btn edit" onClick={() => setOfferForm({ mode: "edit", id: off.id, ...off })}>Edit</button>
-                      <button className="icon-action-btn delete" onClick={() => handleOfferDelete(off.id)}><Trash2 size={12} /></button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* OFFER FORM OVERLAY */}
-            {offerForm && (
-              <div className="details-overlay-backdrop" onClick={() => setOfferForm(null)}>
-                <div className="form-modal-box glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "450px" }}>
-                  <h4>{offerForm.mode === "create" ? "Add Promotional Offer" : "Modify Promotional Offer"}</h4>
-                  <form onSubmit={handleOfferSubmit}>
-                    <div className="form-row">
-                      <div className="input-group">
-                        <label>Offer Title</label>
-                        <input type="text" value={offerForm.title} onChange={(e)=>setOfferForm({...offerForm, title: e.target.value})} required />
-                      </div>
-                      <div className="input-group">
-                        <label>Badge text (e.g. 20% OFF)</label>
-                        <input type="text" value={offerForm.badge} onChange={(e)=>setOfferForm({...offerForm, badge: e.target.value})} required />
-                      </div>
-                    </div>
-                    <div className="input-group" style={{ marginTop: "15px" }}>
-                      <label>Promo Code (Optional)</label>
-                      <input type="text" value={offerForm.promo_code} onChange={(e)=>setOfferForm({...offerForm, promo_code: e.target.value})} />
-                    </div>
-                    <div className="input-group" style={{ marginTop: "15px" }}>
-                      <label>Detailed Description</label>
-                      <textarea rows="3" value={offerForm.description} onChange={(e)=>setOfferForm({...offerForm, description: e.target.value})} required />
-                    </div>
-                    <div className="form-actions" style={{ marginTop: "20px" }}>
-                      <button type="button" className="btn-secondary" onClick={()=>setOfferForm(null)}>Cancel</button>
-                      <button type="submit" className="btn-primary">Save Offer</button>
                     </div>
                   </form>
                 </div>
@@ -2308,7 +2259,7 @@ export default function AdminDashboard({
                               )}
                             </div>
                           ) : (
-                            <span style={{ color: "rgba(255,255,255,0.4)", fontSize: "12px" }}>No address</span>
+                            <span style={{ color: "rgba(255,255,255,0.4)", fontSize: "12px" }}>Not added</span>
                           )}
                         </td>
                         <td>
@@ -2803,58 +2754,34 @@ export default function AdminDashboard({
               <div className="form-row-three" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px", marginBottom: "20px" }}>
                 <div className="input-group">
                   <label>Restaurant Name</label>
-                  <input type="text" value={settingsState.restaurant_name} onChange={(e)=>setSettingsState({...settingsState, restaurant_name: e.target.value})} required />
+                  <input type="text" value={settingsState.restaurant_name} onChange={(e) => updateSettingsField("restaurant_name", e.target.value)} required />
                 </div>
                 <div className="input-group">
                   <label>Phone Desk</label>
-                  <input type="text" value={settingsState.restaurant_phone} onChange={(e)=>setSettingsState({...settingsState, restaurant_phone: e.target.value})} required />
+                  <input type="text" value={settingsState.restaurant_phone} onChange={(e) => updateSettingsField("restaurant_phone", e.target.value)} required />
                 </div>
               </div>
 
               <div className="form-row" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px", marginBottom: "20px" }}>
                 <div className="input-group">
                   <label>Email Desk</label>
-                  <input type="email" value={settingsState.restaurant_email} onChange={(e)=>setSettingsState({...settingsState, restaurant_email: e.target.value})} required />
+                  <input type="email" value={settingsState.restaurant_email} onChange={(e) => updateSettingsField("restaurant_email", e.target.value)} required />
                 </div>
                 <div className="input-group">
                   <label>Miyashita Address</label>
-                  <input type="text" value={settingsState.restaurant_address} onChange={(e)=>setSettingsState({...settingsState, restaurant_address: e.target.value})} required />
+                  <input type="text" value={settingsState.restaurant_address} onChange={(e) => updateSettingsField("restaurant_address", e.target.value)} required />
                 </div>
               </div>
 
               <h5 style={{ margin: "25px 0 15px 0", color: "#ffffff", fontSize: "14px" }}>Logistics fees & Taxation (INR)</h5>
-              <div className="form-row-four" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: "15px", marginBottom: "20px" }}>
-                <div className="input-group">
-                  <label>Delivery Charge (₹)</label>
-                  <input type="text" inputMode="decimal" className="decimal-input" value={settingsState.delivery_charge} onChange={(e)=>setSettingsState({...settingsState, delivery_charge: sanitizeDecimalInput(e.target.value)})} required />
-                </div>
+              <div className="form-row-four" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "15px", marginBottom: "20px" }}>
                 <div className="input-group">
                   <label>Packing Fee (₹)</label>
-                  <input type="text" inputMode="decimal" className="decimal-input" value={settingsState.packing_charge} onChange={(e)=>setSettingsState({...settingsState, packing_charge: sanitizeDecimalInput(e.target.value)})} required />
+                  <input type="text" inputMode="decimal" className="decimal-input" value={settingsState.packing_charge} onChange={(e) => updateSettingsField("packing_charge", sanitizeDecimalInput(e.target.value))} required />
                 </div>
                 <div className="input-group">
                   <label>Service Tax / GST (%)</label>
-                  <input type="text" inputMode="decimal" className="decimal-input" value={settingsState.gst_percent} onChange={(e)=>setSettingsState({...settingsState, gst_percent: sanitizeDecimalInput(e.target.value)})} required />
-                </div>
-                <div className="input-group">
-                  <label>Minimum Order (₹)</label>
-                  <input type="text" inputMode="decimal" className="decimal-input" value={settingsState.minimum_order} onChange={(e)=>setSettingsState({...settingsState, minimum_order: sanitizeDecimalInput(e.target.value)})} required />
-                </div>
-              </div>
-
-              <h5 style={{ margin: "25px 0 15px 0", color: "#ffffff", fontSize: "14px" }}>Loyalty system configurations</h5>
-              <div className="form-row-three" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "15px", marginBottom: "20px" }}>
-                <div className="input-group">
-                  <label>Coins Earn Ratio (per ₹1 spent)</label>
-                  <input type="number" step="0.1" value={settingsState.coins_earned_ratio} onChange={(e)=>setSettingsState({...settingsState, coins_earned_ratio: e.target.value})} required />
-                </div>
-                <div className="input-group">
-                  <label>6th Order trigger (counts)</label>
-                  <input type="number" value={settingsState.order_reward_count_trigger} onChange={(e)=>setSettingsState({...settingsState, order_reward_count_trigger: e.target.value})} required />
-                </div>
-                <div className="input-group">
-                  <label>Reward Coupon discount (%)</label>
-                  <input type="number" step="0.1" value={settingsState.reward_coupon_discount} onChange={(e)=>setSettingsState({...settingsState, reward_coupon_discount: e.target.value})} required />
+                  <input type="text" inputMode="decimal" className="decimal-input" value={settingsState.gst_percent} onChange={(e) => updateSettingsField("gst_percent", sanitizeDecimalInput(e.target.value))} required />
                 </div>
               </div>
 
@@ -2862,11 +2789,11 @@ export default function AdminDashboard({
               <div className="form-row" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px", marginBottom: "25px" }}>
                 <div className="input-group">
                   <label>Opening hour (Open)</label>
-                  <input type="time" value={settingsState.open_time} onChange={(e)=>setSettingsState({...settingsState, open_time: e.target.value})} required />
+                  <input type="time" value={settingsState.open_time} onChange={(e) => updateSettingsField("open_time", e.target.value)} required />
                 </div>
                 <div className="input-group">
                   <label>Closing hour (Close)</label>
-                  <input type="time" value={settingsState.close_time} onChange={(e)=>setSettingsState({...settingsState, close_time: e.target.value})} required />
+                  <input type="time" value={settingsState.close_time} onChange={(e) => updateSettingsField("close_time", e.target.value)} required />
                 </div>
               </div>
 
@@ -3611,6 +3538,74 @@ export default function AdminDashboard({
           backdrop-filter: blur(25px) !important;
           -webkit-backdrop-filter: blur(25px) !important;
           border: 1px solid rgba(1, 30, 2, 0.2) !important;
+        }
+
+        /* Orders filters & ID mask */
+        .orders-filters-bar {
+          padding: 15px;
+          border-radius: 8px;
+          margin-bottom: 20px;
+          display: flex;
+          flex-direction: column;
+          gap: 12px;
+        }
+        .orders-search-date-row {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          flex-wrap: nowrap;
+        }
+        .orders-search-date-row .search-box-wrapper {
+          display: flex;
+          align-items: center;
+          background: rgba(255, 255, 255, 0.05);
+          border: 1px solid rgba(255, 255, 255, 0.1);
+          border-radius: 6px;
+          padding: 5px 10px;
+        }
+        .orders-search-input {
+          flex: 1;
+          min-width: 0;
+        }
+        .orders-date-input {
+          flex: 0 0 130px;
+          max-width: 130px;
+        }
+        .orders-search-date-row input {
+          border: none;
+          background: transparent;
+          color: #fff;
+          outline: none;
+          width: 100%;
+          font-size: 12px;
+          color-scheme: dark;
+        }
+        .orders-filters-bar .filter-tabs {
+          display: flex;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        .order-id-cell {
+          display: flex;
+          align-items: center;
+          gap: 4px;
+          max-width: 88px;
+        }
+        .order-id-text {
+          font-size: 11px;
+          line-height: 1.2;
+        }
+        .order-id-text.masked {
+          letter-spacing: 1px;
+          color: rgba(255, 255, 255, 0.45);
+        }
+        .order-id-text.revealed {
+          word-break: break-all;
+          max-width: 72px;
+        }
+        .order-id-toggle {
+          flex-shrink: 0;
+          padding: 2px 5px !important;
         }
 
         /* Action Buttons */

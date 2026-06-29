@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Send } from "lucide-react";
+import TermsOfServiceBlock from "./TermsOfServiceBlock";
 
 export default function Footer({ onDashboardToggle, setActiveSection }) {
   const [email, setEmail] = useState("");
@@ -77,7 +78,7 @@ export default function Footer({ onDashboardToggle, setActiveSection }) {
           <ul className="footer-links">
             <li><button onClick={() => handleLinkClick("contact")} className="footer-btn">Contact Concierge</button></li>
             <li><button onClick={() => { if (typeof window !== "undefined") window.location.href = "/delivery-map"; }} className="footer-btn">Delivery Map</button></li>
-            <li><a href="#terms" className="footer-btn">Terms of Service</a></li>
+            <li><button type="button" onClick={() => handleLinkClick("terms")} className="footer-btn">Terms of Service</button></li>
           </ul>
         </div>
 
@@ -104,6 +105,12 @@ export default function Footer({ onDashboardToggle, setActiveSection }) {
         </div>
 
       </div>
+
+      <section id="terms" className="footer-terms-section">
+        <div className="footer-container">
+          <TermsOfServiceBlock />
+        </div>
+      </section>
 
       <div className="footer-divider"></div>
 

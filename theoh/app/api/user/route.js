@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabase } from "@/app/lib/supabaseClient";
 import { getWalletDetails, getUsedCouponCodes } from "@/app/lib/dbService";
+import { normalizeProfileAddress } from "@/app/lib/profileAddress";
 
 export async function GET(request) {
   try {
@@ -22,7 +23,7 @@ export async function GET(request) {
 
     // Retrieve profile details to show guest name & address
     let customerName = "User";
-    let deliveryAddress = "Flat 402, Green Meadows Apartments";
+    let deliveryAddress = null;
     let favorites = [1, 3];
 
     // Try fetching from user_details table
@@ -34,10 +35,10 @@ export async function GET(request) {
 
     if (userProfile && !profileError) {
       customerName = userProfile.customer_name || "User";
-      deliveryAddress = userProfile.delivery_address || "Flat 402, Green Meadows Apartments";
+      deliveryAddress = normalizeProfileAddress(userProfile.delivery_address);
       favorites = userProfile.favorites || [1, 3];
     } else {
-      // Fallback to PROFILE order
+      // Fallback to PROFILE order row (saved profile only — not checkout orders)
       const { data: profileOrder } = await supabase
         .from("orders")
         .select("customer_name, delivery_address, special_instructions")
@@ -45,29 +46,14 @@ export async function GET(request) {
         .maybeSingle();
 
       if (profileOrder) {
-        customerName = profileOrder.customer_name;
-        deliveryAddress = profileOrder.delivery_address;
+        customerName = profileOrder.customer_name || "User";
+        deliveryAddress = normalizeProfileAddress(profileOrder.delivery_address);
         if (profileOrder.special_instructions) {
           try {
             favorites = JSON.parse(profileOrder.special_instructions);
           } catch (e) {
             favorites = [1, 3];
           }
-        }
-      } else {
-        // Fallback to latest order
-        const { data: lastOrder } = await supabase
-          .from("orders")
-          .select("customer_name, delivery_address")
-          .eq("customer_phone", cleanPhone)
-          .not("id", "ilike", "PROFILE-%")
-          .order("created_at", { ascending: false })
-          .limit(1)
-          .maybeSingle();
-
-        if (lastOrder) {
-          customerName = lastOrder.customer_name;
-          deliveryAddress = lastOrder.delivery_address;
         }
       }
     }
@@ -113,17 +99,10 @@ export async function GET(request) {
       };
     });
 
-    // Extract unique saved addresses (excluding takeaway)
+    // Saved addresses for checkout — profile address only (not past order addresses)
     const uniqueAddresses = new Set();
-    if (deliveryAddress && !deliveryAddress.startsWith("Takeaway") && !deliveryAddress.includes("Pickup:")) {
+    if (deliveryAddress) {
       uniqueAddresses.add(deliveryAddress);
-    }
-    if (orders) {
-      orders.forEach(o => {
-        if (o.delivery_address && !o.delivery_address.startsWith("Takeaway") && !o.delivery_address.includes("Pickup:")) {
-          uniqueAddresses.add(o.delivery_address);
-        }
-      });
     }
 
     return NextResponse.json({
@@ -195,7 +174,7 @@ export async function POST(request) {
     // 2. Failsafe / duplicate write to PROFILE- order row
     const profileId = `PROFILE-${normalizedPhone}`;
     let existingName = "User";
-    let existingAddress = "Flat 402, Green Meadows Apartments";
+    let existingAddress = "";
     let existingInstructions = JSON.stringify([1, 3]);
 
     const { data: existingProfile } = await supabase

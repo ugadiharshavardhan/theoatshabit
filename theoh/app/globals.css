@@ -1216,6 +1216,74 @@ button {
   margin: 60px 0 30px 0;
 }
 
+.footer-terms-section {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0 24px 20px;
+}
+
+.terms-of-service-block {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  padding: 28px 32px;
+}
+
+.terms-of-service-block--compact {
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.terms-block-title {
+  font-family: var(--font-title);
+  font-size: 1.25rem;
+  color: var(--background-ivory);
+  margin: 0 0 10px;
+}
+
+.terms-block-intro {
+  font-size: 0.9rem;
+  color: rgba(248, 246, 242, 0.75);
+  line-height: 1.6;
+  margin: 0 0 20px;
+}
+
+.terms-sections-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 18px;
+}
+
+.terms-section-item h5 {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--accent-gold);
+  margin: 0 0 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.terms-section-item p {
+  font-size: 0.82rem;
+  color: rgba(248, 246, 242, 0.7);
+  line-height: 1.55;
+  margin: 0;
+}
+
+.dashboard-card.terms-card .terms-block-title {
+  color: var(--text-charcoal);
+}
+
+.dashboard-card.terms-card .terms-block-intro,
+.dashboard-card.terms-card .terms-section-item p {
+  color: #555;
+}
+
+.dashboard-card.terms-card .terms-section-item h5 {
+  color: var(--primary-brand);
+}
+
 .footer-delivery-map {
   max-width: 1440px;
   margin: 0 auto;

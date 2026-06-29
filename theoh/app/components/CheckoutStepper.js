@@ -1,10 +1,12 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import { Check, CreditCard, Landmark, Truck, ShieldCheck, ShoppingCart, Award, ExternalLink } from "lucide-react";
+import { Check, CreditCard, Landmark, Truck, ShieldCheck, ShoppingCart, Award, ExternalLink, Trash2, MapPin } from "lucide-react";
 import LocationVerifierModal from "./LocationVerifierModal";
 import ProductDetailsModal from "./ProductDetailsModal";
 import { hasMapLinkInAddress, getDeliveryRouteMapEmbedUrl, getDeliveryRouteMapLink } from "../lib/delivery";
+import { calculateCoinsEarned } from "../lib/coins";
+import { getSettingNumber, hasSettingsLoaded } from "../lib/settings";
 
 export default function CheckoutStepper({ 
   orderSummary, 
@@ -16,10 +18,10 @@ export default function CheckoutStepper({
   settings = {},
   syncedPhone = "",
   activeCoupons = [],
-  offers = [],
   menuItems = [],
   onAddToCart,
   onUpdateCartItem,
+  onRemoveCartItem,
   userCoins = 0
 }) {
   const [step, setStep] = useState(1); // 1: Dining/Suite, 2: Selections, 3: Payment, 4: Confirmation
@@ -109,9 +111,12 @@ export default function CheckoutStepper({
   const [detailCartIndex, setDetailCartIndex] = useState(null);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [earnedCoins, setEarnedCoins] = useState(0);
 
-  const packingCharge = parseFloat(settings.packing_charge || "10.00");
-  const activePackingFee = packingCharge;
+  const packingCharge = getSettingNumber(settings, "packing_charge");
+  const gstPercent = getSettingNumber(settings, "gst_percent");
+  const settingsReady = hasSettingsLoaded(settings);
+  const activePackingFee = packingCharge ?? 0;
   const activeDeliveryFee =
     addressData.diningMode === "delivery" ? deliveryFeeInfo.deliveryFee : 0;
 
@@ -199,7 +204,7 @@ export default function CheckoutStepper({
     [cartItems]
   );
 
-  const gstRate = parseFloat(settings.gst_percent || "8.0") / 100;
+  const gstRate = gstPercent !== null ? gstPercent / 100 : 0;
   const availableCoins = userCoins || orderSummary.userCoins || 0;
 
   // Coins discount: 1 coin = ₹1, capped at subtotal
@@ -218,31 +223,7 @@ export default function CheckoutStepper({
   const liveTax = parseFloat((taxableAmount * gstRate).toFixed(2));
   const currentGrandTotal = taxableAmount + liveTax + activePackingFee + activeDeliveryFee;
 
-  const offerCoupons = useMemo(() => (offers || [])
-    .filter((offer) => offer.promo_code)
-    .map((offer) => {
-      let discountPercent = 10;
-      const badgeMatch = offer.badge ? offer.badge.match(/(\d+)%/) : null;
-      const descMatch = offer.description ? offer.description.match(/(\d+)%/) : null;
-      if (badgeMatch) discountPercent = parseFloat(badgeMatch[1]);
-      else if (descMatch) discountPercent = parseFloat(descMatch[1]);
-      return {
-        code: offer.promo_code.toUpperCase(),
-        discount_percent: discountPercent,
-        label: offer.title,
-        source: "offer"
-      };
-    }), [offers]);
-
-  const allSelectableCodes = useMemo(() => {
-    const combined = [...activeCoupons];
-    offerCoupons.forEach((offerCoupon) => {
-      if (!combined.some((c) => c.code.toUpperCase() === offerCoupon.code)) {
-        combined.push(offerCoupon);
-      }
-    });
-    return combined;
-  }, [activeCoupons, offerCoupons]);
+  const allSelectableCodes = useMemo(() => [...activeCoupons], [activeCoupons]);
 
   const applicableCoupons = useMemo(() => allSelectableCodes.filter((coupon) => {
     const code = coupon.code.toUpperCase();
@@ -333,7 +314,12 @@ export default function CheckoutStepper({
   };
 
   useEffect(() => {
-    // Generate static order number once
+    if (cartItems.length === 0 && step < 4 && onClose) {
+      onClose();
+    }
+  }, [cartItems.length, step, onClose]);
+
+  useEffect(() => {
     setOrderNumber("OH-" + Math.floor(100000 + Math.random() * 900000));
   }, []);
 
@@ -354,7 +340,7 @@ export default function CheckoutStepper({
         return;
       }
       if (addressData.diningMode === "delivery" && !addressData.location.trim()) {
-        showAlert("Please enter your Luxury Residence / Suite Location.");
+        showAlert("Please enter your residence address.");
         return;
       }
       if (addressData.diningMode === "takeaway" && !addressData.tableNo.trim()) {
@@ -385,8 +371,11 @@ export default function CheckoutStepper({
       ? `${addressData.deliveryDate} | ${addressData.deliveryTimeSlot}`
       : "—";
 
+  const coinsToEarn = useMemo(() => calculateCoinsEarned(liveSubtotal), [liveSubtotal]);
+
   const completeOrderSuccess = (orderId, grandTotal, coinsEarned) => {
     setOrderNumber(orderId);
+    setEarnedCoins(coinsEarned);
     setPaymentStatus("success");
     setStep(4);
     setShowSuccessModal(true);
@@ -421,7 +410,9 @@ export default function CheckoutStepper({
                     <img src={item.image} alt={item.name} className="order-summary-item-thumb" />
                   )}
                   <div className="order-summary-item-info">
-                    <span className="order-summary-item-name">{item.quantity}x {item.name}</span>
+                    <span className="order-summary-item-name">
+                      {item.quantity}x {item.name}{item.sizeLabel ? ` (${item.sizeLabel})` : ""}
+                    </span>
                     {item.selectedAddons?.length > 0 && (
                       <span className="order-summary-item-addons">
                         + {item.selectedAddons.map((a) => `${a.name} (₹${parseFloat(a.price).toFixed(0)})`).join(", ")}
@@ -716,7 +707,9 @@ export default function CheckoutStepper({
                     )}
                     <span className="qty-tag">{item.quantity}x</span>
                     <div>
-                      <p className="item-name">{item.name}</p>
+                      <p className="item-name">
+                        {item.name}{item.sizeLabel ? ` (${item.sizeLabel})` : ""}
+                      </p>
                       {item.selectedAddons && item.selectedAddons.length > 0 ? (
                         <p className="addons-subtext">
                           Add-ons: {item.selectedAddons.map((a) => `${a.name} (+₹${parseFloat(a.price).toFixed(0)})`).join(", ")}
@@ -731,7 +724,19 @@ export default function CheckoutStepper({
                       </button>
                     </div>
                   </div>
-                  <span className="item-price">₹{((item.price + (item.addonsTotal || 0)) * item.quantity).toFixed(2)}</span>
+                  <div className="checkout-item-actions">
+                    <span className="item-price">₹{((item.price + (item.addonsTotal || 0)) * item.quantity).toFixed(2)}</span>
+                    {onRemoveCartItem && (
+                      <button
+                        type="button"
+                        className="checkout-remove-item-btn"
+                        onClick={() => onRemoveCartItem(idx)}
+                        title="Remove item"
+                      >
+                        <Trash2 size={14} /> Remove
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -762,7 +767,7 @@ export default function CheckoutStepper({
                           Use {availableCoins} Coins (₹{availableCoins} off)
                         </p>
                         <p style={{ fontSize: "11px", color: "var(--text-muted)", margin: "2px 0 0 0" }}>
-                          1 Coin = ₹1 • You earn 5 coins per order
+                          1 Coin = ₹1 • You earn {coinsToEarn} coins (2% of item total)
                         </p>
                       </div>
                     </div>
@@ -788,7 +793,7 @@ export default function CheckoutStepper({
                 )}
 
                 {/* Offer / Coupon Dropdown */}
-                <p style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "8px", textTransform: "uppercase", letterSpacing: "0.5px" }}>Select one offer or coupon</p>
+                <p style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "8px", textTransform: "uppercase", letterSpacing: "0.5px" }}>Select one coupon</p>
                 <select
                   value={localPromoCode}
                   onChange={(e) => handleOfferSelect(e.target.value)}
@@ -805,7 +810,7 @@ export default function CheckoutStepper({
                     marginBottom: "10px"
                   }}
                 >
-                  <option value="">No offer / coupon</option>
+                  <option value="">No coupon</option>
                   {applicableCoupons.map((coupon) => (
                     <option key={coupon.code} value={coupon.code}>
                       {coupon.label ? `${coupon.label} — ` : ""}{coupon.code} ({coupon.discount_percent}% off)
@@ -822,8 +827,8 @@ export default function CheckoutStepper({
                 {applicableCoupons.length === 0 && (
                   <p style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "15px" }}>
                     {addressData.phone.replace(/[^0-9]/g, "").length >= 10
-                      ? "No offers or coupons are available for this order."
-                      : "Enter your phone in Dining/Suite step to see personalized offers."}
+                      ? "No coupons are available for this order."
+                      : "Enter your phone in the Dining step to see personalized coupons."}
                   </p>
                 )}
                 {couponSuccess && <p style={{ fontSize: "12px", color: "#4CAF50", marginTop: "10px" }}>{couponSuccess}</p>}
@@ -847,12 +852,12 @@ export default function CheckoutStepper({
                 </div>
               )}
               <div className="math-row">
-                <span>Tax ({settings.gst_percent || "8.0"}%)</span>
-                <span>₹{liveTax.toFixed(2)}</span>
+                <span>Tax{gstPercent !== null ? ` (${gstPercent}%)` : ""}</span>
+                <span>{settingsReady ? `₹${liveTax.toFixed(2)}` : "—"}</span>
               </div>
               <div className="math-row">
                 <span>Packing Fee</span>
-                <span>₹{packingCharge.toFixed(2)}</span>
+                <span>{settingsReady ? `₹${activePackingFee.toFixed(2)}` : "—"}</span>
               </div>
               <div className="math-row">
                 <span>
@@ -868,14 +873,21 @@ export default function CheckoutStepper({
               <div className="divider"></div>
               <div className="math-row total">
                 <span>Total Bill</span>
-                <span>₹{currentGrandTotal.toFixed(2)}</span>
+                <span>{settingsReady ? `₹${currentGrandTotal.toFixed(2)}` : "—"}</span>
               </div>
-              <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "8px", textAlign: "right" }}>🪙 You will earn 5 coins with this order</p>
+              {!settingsReady && (
+                <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "8px", textAlign: "right" }}>
+                  Loading fees from kitchen settings…
+                </p>
+              )}
+              {settingsReady && (
+              <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "8px", textAlign: "right" }}>🪙 You will earn {coinsToEarn} coins with this order (2% of ₹{liveSubtotal.toFixed(2)} items)</p>
+              )}
             </div>
 
             <div className="stepper-actions">
               <button className="btn-secondary" onClick={handlePrevStep}>Back</button>
-              <button className="btn-primary" onClick={() => setShowConfirmModal(true)}>Proceed to Payment</button>
+              <button className="btn-primary" onClick={() => setShowConfirmModal(true)} disabled={!settingsReady}>Proceed to Payment</button>
             </div>
           </div>
         )}
@@ -933,16 +945,17 @@ export default function CheckoutStepper({
 
               {addressData.diningMode === "delivery" ? (
                 <div className="input-group span-2">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                    <label style={{ margin: 0 }}>Luxury Residence / Suite Location</label>
-                    <button 
-                      type="button" 
-                      onClick={() => setIsLocationVerifierOpen(true)}
-                      style={{ background: 'none', border: 'none', color: 'var(--accent-gold)', fontSize: '11px', cursor: 'pointer', textDecoration: 'underline' }}
-                    >
-                      Use Current Location
-                    </button>
-                  </div>
+                  <label>Residence Address</label>
+                  <p className="address-field-hint">
+                    Please use your exact delivery location so we can calculate distance and reach you accurately.
+                  </p>
+                  <button
+                    type="button"
+                    className="use-current-location-btn"
+                    onClick={() => setIsLocationVerifierOpen(true)}
+                  >
+                    <MapPin size={14} /> Use Current Location
+                  </button>
                   
                   {savedAddresses.length > 0 && (
                     <div style={{ marginBottom: "12px" }}>
@@ -978,7 +991,7 @@ export default function CheckoutStepper({
                     type="text" 
                     name="address"
                     autoComplete="street-address"
-                    placeholder="e.g. Flat 402, Green Meadows Apartments"
+                    placeholder="Building, street, area, landmark"
                     value={addressData.location} 
                     onChange={(e) => setAddressData({...addressData, location: e.target.value})}
                   />
@@ -1135,12 +1148,16 @@ export default function CheckoutStepper({
                       </div>
                     )}
                     <div style={{ display: "flex", justifyContent: "space-between" }}>
-                      <span style={{ color: "var(--text-muted)" }}>Tax & Fees:</span>
-                      <span>₹{(liveTax + activePackingFee + activeDeliveryFee).toFixed(2)}</span>
+                      <span style={{ color: "var(--text-muted)" }}>Tax{gstPercent !== null ? ` (${gstPercent}%)` : ""}:</span>
+                      <span>{settingsReady ? `₹${liveTax.toFixed(2)}` : "—"}</span>
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "space-between" }}>
+                      <span style={{ color: "var(--text-muted)" }}>Packing & Delivery:</span>
+                      <span>{settingsReady ? `₹${(activePackingFee + activeDeliveryFee).toFixed(2)}` : "—"}</span>
                     </div>
                     <div style={{ display: "flex", justifyContent: "space-between", fontSize: "1.3rem", marginTop: "10px", paddingTop: "10px", borderTop: "1px dashed rgba(255,255,255,0.2)" }}>
                       <span>Total Bill:</span>
-                      <strong className="text-gold">₹{currentGrandTotal.toFixed(2)}</strong>
+                      <strong className="text-gold">{settingsReady ? `₹${currentGrandTotal.toFixed(2)}` : "—"}</strong>
                     </div>
                   </div>
 
@@ -1150,7 +1167,7 @@ export default function CheckoutStepper({
 
                   <div className="stepper-actions" style={{ width: "100%", maxWidth: "400px" }}>
                     <button className="btn-secondary" style={{ flex: 1 }} onClick={handlePrevStep}>Back</button>
-                    <button className="btn-primary" style={{ flex: 2, justifyContent: "center" }} onClick={handlePayment}>
+                    <button className="btn-primary" style={{ flex: 2, justifyContent: "center" }} onClick={handlePayment} disabled={!settingsReady}>
                       Pay with Razorpay <CreditCard size={16} />
                     </button>
                   </div>
@@ -1213,7 +1230,7 @@ export default function CheckoutStepper({
                 <Award size={16} className="icon-gold" />
                 <div>
                   <p className="reward-title">Coins Earned</p>
-                  <p className="reward-desc">+5 Reserve coins credited to your account</p>
+                  <p className="reward-desc">+{earnedCoins || coinsToEarn} Reserve coins credited to your account</p>
                 </div>
               </div>
             </div>

@@ -31,7 +31,6 @@ export default function Home() {
   // Catalog state
   const [menuItems, setMenuItems] = useState(INITIAL_MENU);
   const [upcomingItems, setUpcomingItems] = useState([]);
-  const [offers, setOffers] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [selectedOatsSub, setSelectedOatsSub] = useState("regular");
   const [favorites, setFavorites] = useState([1, 3]);
@@ -61,7 +60,6 @@ export default function Home() {
           setSettings(data.settings || {});
           setActiveCoupons(data.coupons || []);
           if (data.upcomingItems) setUpcomingItems(data.upcomingItems);
-          if (data.offers) setOffers(data.offers);
         }
       } catch (err) {
         console.error("Failed to load catalog menu:", err);
@@ -296,15 +294,22 @@ export default function Home() {
       ? item.selectedAddons
       : [];
     const quantity = overrides.quantity ?? item.quantity ?? 1;
+    const sizeLabel = overrides.sizeLabel ?? item.sizeLabel ?? "Regular";
+    const unitPrice = overrides.price ?? item.price;
     return {
       ...item,
       ...overrides,
       id: Number(item.id),
+      price: parseFloat(unitPrice),
+      sizeLabel,
       selectedAddons,
       addonsTotal: computeAddonsTotal(selectedAddons),
       quantity
     };
   };
+
+  const cartLineKey = (line) =>
+    `${Number(line.id)}|${line.sizeLabel || "Regular"}|${normalizeAddonKey(line.selectedAddons)}`;
 
   const handleAddToCart = (item, details = null) => {
     const source = details || item;
@@ -312,15 +317,13 @@ export default function Home() {
 
     const newItem = buildCartLine(item, {
       selectedAddons: source.selectedAddons,
-      quantity: source.quantity || 1
+      quantity: source.quantity || 1,
+      price: source.price ?? item.price,
+      sizeLabel: source.sizeLabel || item.sizeLabel || "Regular"
     });
 
     setCart((prevCart) => {
-      const matchIdx = prevCart.findIndex(
-        (i) =>
-          Number(i.id) === newItem.id &&
-          normalizeAddonKey(i.selectedAddons) === normalizeAddonKey(newItem.selectedAddons)
-      );
+      const matchIdx = prevCart.findIndex((i) => cartLineKey(i) === cartLineKey(newItem));
 
       if (matchIdx > -1) {
         const updated = [...prevCart];
@@ -328,7 +331,9 @@ export default function Home() {
           ...updated[matchIdx],
           quantity: updated[matchIdx].quantity + newItem.quantity,
           selectedAddons: newItem.selectedAddons,
-          addonsTotal: newItem.addonsTotal
+          addonsTotal: newItem.addonsTotal,
+          price: newItem.price,
+          sizeLabel: newItem.sizeLabel
         };
         return updated;
       }
@@ -363,10 +368,7 @@ export default function Home() {
   const handleIncrementQty = (item) => {
     if (item.inStock === false || item.in_stock === false) return;
     setCart((prevCart) => {
-      let idx = prevCart.findIndex(i => i.id === item.id && (!i.selectedAddons || i.selectedAddons.length === 0));
-      if (idx === -1) {
-        idx = prevCart.findIndex(i => i.id === item.id);
-      }
+      const idx = prevCart.findIndex((i) => cartLineKey(i) === cartLineKey(item));
       if (idx > -1) {
         const updated = [...prevCart];
         updated[idx] = {
@@ -375,16 +377,13 @@ export default function Home() {
         };
         return updated;
       }
-      return [...prevCart, { ...item, selectedAddons: [], addonsTotal: 0, quantity: 1 }];
+      return [...prevCart, buildCartLine(item, { selectedAddons: [], quantity: 1 })];
     });
   };
 
   const handleDecrementQty = (item) => {
     setCart((prevCart) => {
-      let idx = prevCart.findIndex(i => i.id === item.id && (!i.selectedAddons || i.selectedAddons.length === 0));
-      if (idx === -1) {
-        idx = prevCart.findIndex(i => i.id === item.id);
-      }
+      const idx = prevCart.findIndex((i) => cartLineKey(i) === cartLineKey(item));
       if (idx > -1) {
         const updated = [...prevCart];
         if (updated[idx].quantity > 1) {
@@ -393,9 +392,8 @@ export default function Home() {
             quantity: updated[idx].quantity - 1
           };
           return updated;
-        } else {
-          return updated.filter((_, i) => i !== idx);
         }
+        return updated.filter((_, i) => i !== idx);
       }
       return prevCart;
     });
@@ -589,10 +587,10 @@ export default function Home() {
             settings={settings}
             syncedPhone={syncedPhone}
             activeCoupons={activeCoupons}
-            offers={offers}
             menuItems={menuItems}
             onAddToCart={handleAddToCart}
             onUpdateCartItem={handleReplaceCartItem}
+            onRemoveCartItem={handleRemoveCartItem}
             userCoins={userCoins}
           />
         </main>

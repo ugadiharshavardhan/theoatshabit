@@ -6,6 +6,7 @@ import Footer from "../components/Footer";
 import CheckoutStepper from "../components/CheckoutStepper";
 import ProductDetailsModal from "../components/ProductDetailsModal";
 import { ShoppingBag, ArrowRight, ExternalLink } from "lucide-react";
+import { getSettingNumber, hasSettingsLoaded } from "../lib/settings";
 
 export default function CartPage() {
   const [cart, setCart] = useState([]);
@@ -20,7 +21,6 @@ export default function CartPage() {
   const [promoDiscount, setPromoDiscount] = useState(0);
   const [settings, setSettings] = useState({});
   const [activeCoupons, setActiveCoupons] = useState([]);
-  const [offers, setOffers] = useState([]);
 
   // Load state from localStorage on mount
   useEffect(() => {
@@ -44,7 +44,6 @@ export default function CartPage() {
           if (data.menu) setMenuItems(data.menu);
           if (data.settings) setSettings(data.settings);
           if (data.coupons) setActiveCoupons(data.coupons);
-          if (data.offers) setOffers(data.offers);
         }
       })
       .catch(err => console.error("Error fetching settings:", err));
@@ -168,9 +167,11 @@ export default function CartPage() {
   const totalDiscount = coinDiscountVal + promoDiscountVal;
   const taxableAmount = Math.max(0, subtotal - totalDiscount);
   
-  const taxRate = parseFloat(settings.gst_percent || "8.0") / 100;
-  const tax = taxableAmount * taxRate;
-  const grandTotal = taxableAmount + tax;
+  const gstPercent = getSettingNumber(settings, "gst_percent");
+  const settingsReady = hasSettingsLoaded(settings);
+  const taxRate = gstPercent !== null ? gstPercent / 100 : 0;
+  const tax = settingsReady ? taxableAmount * taxRate : 0;
+  const grandTotal = settingsReady ? taxableAmount + tax : 0;
 
   const triggerCheckout = () => {
     setCheckoutSummary({
@@ -210,11 +211,11 @@ export default function CartPage() {
             }}
             settings={settings}
             activeCoupons={activeCoupons}
-            offers={offers}
             syncedPhone={syncedPhone}
             menuItems={menuItems}
             onAddToCart={handleAddToCart}
             onUpdateCartItem={handleReplaceCartItem}
+            onRemoveCartItem={handleRemoveCartItem}
             userCoins={userCoins}
           />
         ) : cart.length === 0 ? (
@@ -293,16 +294,20 @@ export default function CartPage() {
                     <span>₹{subtotal.toFixed(2)}</span>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: "14px", color: "var(--accent-gold)" }}>
-                    <span>Tax ({settings.gst_percent || "8.0"}%):</span>
-                    <span>₹{tax.toFixed(2)}</span>
+                    <span>Tax{gstPercent !== null ? ` (${gstPercent}%)` : ""}:</span>
+                    <span>{settingsReady ? `₹${tax.toFixed(2)}` : "—"}</span>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: "18px", fontWeight: "700", borderTop: "1px solid rgba(255,255,255,0.1)", paddingTop: "15px", marginTop: "5px" }}>
                     <span>Total Amount:</span>
-                    <span style={{ color: "var(--accent-gold)" }}>₹{grandTotal.toFixed(2)}</span>
+                    <span style={{ color: "var(--accent-gold)" }}>{settingsReady ? `₹${grandTotal.toFixed(2)}` : "—"}</span>
                   </div>
+                  {!settingsReady && (
+                    <p style={{ fontSize: "12px", color: "rgba(0,0,0,0.45)", margin: 0 }}>Loading tax from kitchen settings…</p>
+                  )}
                   <button 
                     onClick={triggerCheckout}
                     className="btn-primary" 
+                    disabled={!settingsReady}
                     style={{ width: "100%", marginTop: "20px", display: "flex", alignItems: "center", justifyContent: "center", gap: "10px" }}
                   >
                     Proceed to Checkout <ArrowRight size={16} />

@@ -1,4 +1,10 @@
 import { supabase } from "./supabaseClient";
+import {
+  parseDescriptionParts,
+  buildDescriptionWithMeta,
+  parseSizePrices,
+  extractSizePricesRaw
+} from "./productSizes";
 
 /**
  * Fetch all menu categories, products, and their custom addons,
@@ -27,24 +33,28 @@ export async function getMenu() {
 
   // Format database records to match the frontend expectations
   return data.map((item) => {
-    let subCategory = "regular";
-    let cleanDescription = item.description || "";
-    if (cleanDescription.includes(" || sub_category:")) {
-      const parts = cleanDescription.split(" || sub_category:");
-      cleanDescription = parts[0];
-      subCategory = parts[1].trim();
-    } else if (item.name === "High Protein Oats Chocolate" || item.name === "All Mix Oats (Fruits & Nuts)") {
-      subCategory = "oats signature";
+    const { cleanDescription, subCategory, sizePricesRaw } = parseDescriptionParts(item.description || "");
+    let resolvedSubCategory = subCategory;
+    if (
+      resolvedSubCategory === "regular" &&
+      (item.name === "High Protein Oats Chocolate" || item.name === "All Mix Oats (Fruits & Nuts)")
+    ) {
+      resolvedSubCategory = "oats signature";
     }
+
+    const sizes = parseSizePrices(sizePricesRaw, item.price);
+
     return {
       id: item.id,
       name: item.name,
-      price: parseFloat(item.price),
+      price: sizes[0]?.price ?? parseFloat(item.price),
+      sizes,
+      sizePricesRaw,
       calories: item.calories,
       rating: parseFloat(item.rating || 4.8),
       category: item.categories?.name || "Sushi",
       description: cleanDescription,
-      subCategory,
+      subCategory: resolvedSubCategory,
       image: item.image,
       inStock: item.in_stock !== false,
       protein: item.protein,
@@ -206,29 +216,6 @@ export async function verifyAndApplyCoupon(code, phone, orderSubtotal = null) {
       valid: true,
       code: coupon.code,
       discount_percent: parseFloat(coupon.discount_percent)
-    };
-  }
-
-  // Fallback: Check offers table
-  const { data: offer } = await supabase
-    .from("offers")
-    .select("*")
-    .ilike("promo_code", cleanCode)
-    .maybeSingle();
-
-  if (offer) {
-    let discountPercent = 10;
-    const badgeMatch = offer.badge ? offer.badge.match(/(\d+)%/) : null;
-    const descMatch = offer.description ? offer.description.match(/(\d+)%/) : null;
-    if (badgeMatch) {
-      discountPercent = parseFloat(badgeMatch[1]);
-    } else if (descMatch) {
-      discountPercent = parseFloat(descMatch[1]);
-    }
-    return {
-      valid: true,
-      code: offer.promo_code.toUpperCase(),
-      discount_percent: discountPercent
     };
   }
 
@@ -420,8 +407,8 @@ export async function createOrder(orderData, items) {
     tax,
     grand_total,
     coins_earned: coins_earned || 0,
-    status: "Culinary Preparation",
-    status_class: "preparing"
+    status: "Pending",
+    status_class: "accepted"
   };
 
   const { error: orderError } = await supabase.from("orders").insert(orderPayload);
@@ -449,7 +436,7 @@ export async function createOrder(orderData, items) {
         .upsert({
           phone: cleanPhone,
           customer_name: customer_name,
-          delivery_address: existingUser?.delivery_address || "Sutton Place Hotel, Suite 1402",
+          delivery_address: existingUser?.delivery_address || null,
           updated_at: new Date().toISOString()
         });
     } else {
@@ -471,7 +458,7 @@ export async function createOrder(orderData, items) {
   const orderItemsData = items.map((item) => ({
     order_id: id,
     product_id: item.id || null,
-    name: item.name,
+    name: item.sizeLabel ? `${item.name} (${item.sizeLabel})` : item.name,
     price: item.price,
     quantity: item.quantity,
     selected_addons: item.selectedAddons || []
@@ -602,17 +589,32 @@ export async function getAdminLogs() {
  * Create a new product.
  */
 export async function createProduct(product) {
-  const { category_id, name, price, calories, rating, description, image, in_stock, subCategory, protein, carbohydrates, fats, ingredients } = product;
-  let finalDescription = description;
-  if (subCategory) {
-    finalDescription = `${description} || sub_category:${subCategory}`;
-  }
+  const {
+    category_id,
+    name,
+    price,
+    calories,
+    rating,
+    description,
+    image,
+    in_stock,
+    subCategory,
+    sizePricesRaw,
+    protein,
+    carbohydrates,
+    fats,
+    ingredients
+  } = product;
+
+  const sizes = parseSizePrices(sizePricesRaw, price);
+  const finalDescription = buildDescriptionWithMeta(description, subCategory, sizePricesRaw);
+
   const { data, error } = await supabase
     .from("products")
     .insert({
       category_id,
       name,
-      price,
+      price: sizes[0]?.price ?? parseFloat(price),
       calories,
       rating: rating || 4.8,
       description: finalDescription,
@@ -634,14 +636,42 @@ export async function createProduct(product) {
  * Update product details.
  */
 export async function updateProduct(id, product) {
-  const { category_id, name, price, calories, rating, description, image, in_stock, subCategory, protein, carbohydrates, fats, ingredients } = product;
-  let finalDescription = description;
-  if (subCategory) {
-    finalDescription = `${description} || sub_category:${subCategory}`;
-  }
+  const {
+    category_id,
+    name,
+    price,
+    calories,
+    rating,
+    description,
+    image,
+    in_stock,
+    subCategory,
+    sizePricesRaw,
+    protein,
+    carbohydrates,
+    fats,
+    ingredients
+  } = product;
+
+  const sizes = parseSizePrices(sizePricesRaw, price);
+  const finalDescription = buildDescriptionWithMeta(description, subCategory, sizePricesRaw);
+
   const { data, error } = await supabase
     .from("products")
-    .update({ category_id, name, price, calories, rating, description: finalDescription, image, in_stock, protein, carbohydrates, fats, ingredients })
+    .update({
+      category_id,
+      name,
+      price: sizes[0]?.price ?? parseFloat(price),
+      calories,
+      rating,
+      description: finalDescription,
+      image,
+      in_stock,
+      protein,
+      carbohydrates,
+      fats,
+      ingredients
+    })
     .eq("id", id)
     .select()
     .single();
@@ -744,50 +774,6 @@ export async function updateAddon(id, addon) {
 export async function deleteAddon(id) {
   const { error } = await supabase
     .from("product_addons")
-    .delete()
-    .eq("id", id);
-
-  if (error) throw error;
-  return { success: true };
-}
-
-/**
- * Create a new offer.
- */
-export async function createOffer(offer) {
-  const { title, badge, description, promo_code } = offer;
-  const { data, error } = await supabase
-    .from("offers")
-    .insert({ title, badge, description, promo_code })
-    .select()
-    .single();
-
-  if (error) throw error;
-  return data;
-}
-
-/**
- * Update an offer.
- */
-export async function updateOffer(id, offer) {
-  const { title, badge, description, promo_code } = offer;
-  const { data, error } = await supabase
-    .from("offers")
-    .update({ title, badge, description, promo_code })
-    .eq("id", id)
-    .select()
-    .single();
-
-  if (error) throw error;
-  return data;
-}
-
-/**
- * Delete an offer.
- */
-export async function deleteOffer(id) {
-  const { error } = await supabase
-    .from("offers")
     .delete()
     .eq("id", id);
 
