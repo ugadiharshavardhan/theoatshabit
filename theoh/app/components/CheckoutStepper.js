@@ -95,7 +95,6 @@ export default function CheckoutStepper({
   });
 
   const [paymentStatus, setPaymentStatus] = useState("idle"); // idle, processing, success
-  const [orderNumber, setOrderNumber] = useState("");
   const [showMockSimulator, setShowMockSimulator] = useState(false);
   const [mockOrderDetails, setMockOrderDetails] = useState(null);
 
@@ -110,8 +109,8 @@ export default function CheckoutStepper({
   const [detailItem, setDetailItem] = useState(null);
   const [detailCartIndex, setDetailCartIndex] = useState(null);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
-  const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [earnedCoins, setEarnedCoins] = useState(0);
+  const [confirmedSnapshot, setConfirmedSnapshot] = useState(null);
 
   const packingCharge = getSettingNumber(settings, "packing_charge");
   const gstPercent = getSettingNumber(settings, "gst_percent");
@@ -314,14 +313,10 @@ export default function CheckoutStepper({
   };
 
   useEffect(() => {
-    if (cartItems.length === 0 && step < 4 && onClose) {
+    if (cartItems.length === 0 && step < 4 && !confirmedSnapshot && onClose) {
       onClose();
     }
-  }, [cartItems.length, step, onClose]);
-
-  useEffect(() => {
-    setOrderNumber("OH-" + Math.floor(100000 + Math.random() * 900000));
-  }, []);
+  }, [cartItems.length, step, onClose, confirmedSnapshot]);
 
   const handleNextStep = () => {
     if (step === 1) {
@@ -339,9 +334,11 @@ export default function CheckoutStepper({
         showAlert("Please enter a valid 10-digit phone number (e.g. +91 98765 43210). Empty or incomplete formats will cause payment systems to fail.");
         return;
       }
-      if (addressData.diningMode === "delivery" && !addressData.location.trim()) {
-        showAlert("Please enter your residence address.");
-        return;
+      if (addressData.diningMode === "delivery") {
+        if (!hasMapLinkInAddress(addressData.location)) {
+          showAlert("Please pin your delivery location on the map. Text address entry is not allowed.");
+          return;
+        }
       }
       if (addressData.diningMode === "takeaway" && !addressData.tableNo.trim()) {
         showAlert("Please enter your Preferred Pickup Time.");
@@ -374,31 +371,68 @@ export default function CheckoutStepper({
   const coinsToEarn = useMemo(() => calculateCoinsEarned(liveSubtotal), [liveSubtotal]);
 
   const completeOrderSuccess = (orderId, grandTotal, coinsEarned) => {
-    setOrderNumber(orderId);
+    setConfirmedSnapshot({
+      items: cartItems.map((item) => ({ ...item, selectedAddons: item.selectedAddons ? [...item.selectedAddons] : [] })),
+      addressData: { ...addressData },
+      subtotal: liveSubtotal,
+      coinDiscount: localCoinDiscount,
+      promoDiscount: appliedPromoVal,
+      promoCode: localPromoCode,
+      tax: liveTax,
+      packingFee: activePackingFee,
+      deliveryFee: activeDeliveryFee,
+      grandTotal: grandTotal ?? currentGrandTotal,
+      coinsEarned,
+      gstPercent,
+      restaurantAddress: settings.restaurant_address || "Malkam Cheruvu Kitchen"
+    });
     setEarnedCoins(coinsEarned);
     setPaymentStatus("success");
     setStep(4);
-    setShowSuccessModal(true);
     addUserCoins(coinsEarned);
     onOrderSuccess(orderId, grandTotal, addressData.phone);
   };
 
-  const renderOrderSummaryModal = (mode) => {
-    const isConfirm = mode === "confirm";
-    const isOpen = isConfirm ? showConfirmModal : showSuccessModal;
-    if (!isOpen) return null;
+  const snapshot = confirmedSnapshot;
+  const displayItems = snapshot?.items ?? cartItems;
+  const displayAddress = snapshot?.addressData ?? addressData;
+  const displaySubtotal = snapshot?.subtotal ?? liveSubtotal;
+  const displayCoinDiscount = snapshot?.coinDiscount ?? localCoinDiscount;
+  const displayPromoDiscount = snapshot?.promoDiscount ?? appliedPromoVal;
+  const displayTax = snapshot?.tax ?? liveTax;
+  const displayPacking = snapshot?.packingFee ?? activePackingFee;
+  const displayDelivery = snapshot?.deliveryFee ?? activeDeliveryFee;
+  const displayGrandTotal = snapshot?.grandTotal ?? currentGrandTotal;
+  const displayCoinsEarned = snapshot?.coinsEarned ?? earnedCoins ?? coinsToEarn;
+
+  const getSnapshotDeliveryAddress = () => {
+    if (displayAddress.diningMode === "delivery") {
+      return (displayAddress.location || "").split(" || Map: ")[0] || "—";
+    }
+    return `Takeaway — Pickup: ${displayAddress.tableNo || "—"}`;
+  };
+
+  const getSnapshotSchedule = () =>
+    displayAddress.deliveryDate && displayAddress.deliveryTimeSlot
+      ? `${displayAddress.deliveryDate} | ${displayAddress.deliveryTimeSlot}`
+      : "—";
+
+  const handleLeaveCheckout = () => {
+    if (onClose) onClose();
+  };
+
+  const renderOrderSummaryModal = () => {
+    if (!showConfirmModal) return null;
 
     return (
       <div
         className="order-summary-modal-overlay"
-        onClick={() => (isConfirm ? setShowConfirmModal(false) : setShowSuccessModal(false))}
+        onClick={() => setShowConfirmModal(false)}
       >
         <div className="order-summary-modal" onClick={(e) => e.stopPropagation()}>
-          <h3>{isConfirm ? "Confirm Your Order" : "Order Confirmed!"}</h3>
+          <h3>Confirm Your Order</h3>
           <p className="order-summary-subtitle">
-            {isConfirm
-              ? "Please review your items, delivery details, and total before proceeding to payment."
-              : `Payment successful. Order reference: ${orderNumber}`}
+            Please review your items, delivery details, and total before proceeding to payment.
           </p>
 
           <div className="order-summary-section">
@@ -447,33 +481,25 @@ export default function CheckoutStepper({
               <div className="order-summary-price-row saving"><span>Coupon</span><span>-₹{appliedPromoVal.toFixed(2)}</span></div>
             )}
             <div className="order-summary-price-row"><span>Tax</span><span>₹{liveTax.toFixed(2)}</span></div>
-            <div className="order-summary-price-row"><span>Packing</span><span>₹{packingCharge.toFixed(2)}</span></div>
+            <div className="order-summary-price-row"><span>Packing</span><span>₹{activePackingFee.toFixed(2)}</span></div>
             <div className="order-summary-price-row"><span>Delivery</span><span>₹{activeDeliveryFee.toFixed(2)}</span></div>
             <div className="order-summary-price-row total"><span>Total</span><span>₹{currentGrandTotal.toFixed(2)}</span></div>
           </div>
 
           <div className="order-summary-actions">
-            {isConfirm ? (
-              <>
-                <button type="button" className="btn-secondary btn-compact" onClick={() => setShowConfirmModal(false)}>
-                  Go Back
-                </button>
-                <button
-                  type="button"
-                  className="btn-primary btn-compact"
-                  onClick={() => {
-                    setShowConfirmModal(false);
-                    setStep(3);
-                  }}
-                >
-                  Confirm & Pay
-                </button>
-              </>
-            ) : (
-              <button type="button" className="btn-primary btn-compact" onClick={() => setShowSuccessModal(false)}>
-                Done
-              </button>
-            )}
+            <button type="button" className="btn-secondary btn-compact" onClick={() => setShowConfirmModal(false)}>
+              Go Back
+            </button>
+            <button
+              type="button"
+              className="btn-primary btn-compact"
+              onClick={() => {
+                setShowConfirmModal(false);
+                setStep(3);
+              }}
+            >
+              Confirm & Pay
+            </button>
           </div>
         </div>
       </div>
@@ -559,7 +585,6 @@ export default function CheckoutStepper({
                 return;
               }
 
-              setOrderNumber(orderData.orderId);
               completeOrderSuccess(orderData.orderId, orderData.totals.grandTotal, orderData.totals.coinsEarned);
             } catch (err) {
               console.error("Verification failed:", err);
@@ -947,25 +972,20 @@ export default function CheckoutStepper({
                 <div className="input-group span-2">
                   <label>Residence Address</label>
                   <p className="address-field-hint">
-                    Please use your exact delivery location so we can calculate distance and reach you accurately.
+                    Location must be pinned on the map. Allow GPS access, then tap the map or drag the pin to your exact delivery spot.
                   </p>
-                  <button
-                    type="button"
-                    className="use-current-location-btn"
-                    onClick={() => setIsLocationVerifierOpen(true)}
-                  >
-                    <MapPin size={14} /> Use Current Location
-                  </button>
-                  
-                  {savedAddresses.length > 0 && (
+
+                  {savedAddresses.filter(hasMapLinkInAddress).length > 0 && (
                     <div style={{ marginBottom: "12px" }}>
                       <span style={{ fontSize: "11px", color: "rgba(15, 77, 47, 0.7)", display: "block", marginBottom: "4px", fontWeight: "600" }}>
-                        Saved Address Book:
+                        Previously pinned addresses:
                       </span>
                       <select
                         name="saved-address"
                         value={savedAddresses.includes(addressData.location) ? addressData.location : ""}
-                        onChange={(e) => setAddressData({...addressData, location: e.target.value})}
+                        onChange={(e) => {
+                          if (e.target.value) setAddressData({ ...addressData, location: e.target.value });
+                        }}
                         style={{
                           background: "#fff",
                           border: "1px solid var(--border-color)",
@@ -979,32 +999,50 @@ export default function CheckoutStepper({
                           marginBottom: "10px"
                         }}
                       >
-                        {savedAddresses.map((addr, i) => (
+                        <option value="">— Select a saved pin —</option>
+                        {savedAddresses.filter(hasMapLinkInAddress).map((addr, i) => (
                           <option key={i} value={addr}>{addr.split(" || Map: ")[0]}</option>
                         ))}
-                        <option value="">-- Or enter a custom address below --</option>
                       </select>
                     </div>
                   )}
 
-                  <input 
-                    type="text" 
-                    name="address"
-                    autoComplete="street-address"
-                    placeholder="Building, street, area, landmark"
-                    value={addressData.location} 
-                    onChange={(e) => setAddressData({...addressData, location: e.target.value})}
-                  />
-                  {addressData.location.trim() && (
-                    <p style={{ fontSize: "12px", color: "var(--primary-brand)", marginTop: "8px", marginBottom: 0 }}>
-                      {deliveryFeeLoading
-                        ? "Calculating bike delivery distance from kitchen..."
-                        : deliveryDistanceLabel
-                        ? `Delivery: ₹${deliveryFeeInfo.deliveryFee} (${deliveryDistanceLabel} — up to 3 km ₹100, +₹15/km beyond)`
-                        : !hasMapLinkInAddress(addressData.location)
-                        ? `Tap &quot;Use Current Location&quot; and confirm — delivery distance is calculated from your Google Maps link only.`
-                        : `Delivery fee: ₹${deliveryFeeInfo.deliveryFee}`}
-                    </p>
+                  {!hasMapLinkInAddress(addressData.location) ? (
+                    <button
+                      type="button"
+                      className="use-current-location-btn"
+                      onClick={() => setIsLocationVerifierOpen(true)}
+                    >
+                      <MapPin size={14} /> Pin Delivery Location on Map
+                    </button>
+                  ) : (
+                    <div className="confirmed-location-block">
+                      <p className="confirmed-location-text">{getDeliveryDisplayAddress()}</p>
+                      {getDeliveryRouteMapEmbedUrl(addressData.location) && (
+                        <div className="confirmed-location-map">
+                          <iframe
+                            title="Confirmed delivery pin"
+                            src={getDeliveryRouteMapEmbedUrl(addressData.location)}
+                            loading="lazy"
+                            referrerPolicy="no-referrer-when-downgrade"
+                          />
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        className="use-current-location-btn"
+                        onClick={() => setIsLocationVerifierOpen(true)}
+                      >
+                        <MapPin size={14} /> Change Pin on Map
+                      </button>
+                      <p style={{ fontSize: "12px", color: "var(--primary-brand)", marginTop: "8px", marginBottom: 0 }}>
+                        {deliveryFeeLoading
+                          ? "Calculating bike delivery distance from kitchen..."
+                          : deliveryDistanceLabel
+                          ? `Delivery: ₹${deliveryFeeInfo.deliveryFee} (${deliveryDistanceLabel} — up to 3 km ₹100, +₹15/km beyond)`
+                          : `Delivery fee: ₹${deliveryFeeInfo.deliveryFee}`}
+                      </p>
+                    </div>
                   )}
                 </div>
               ) : (
@@ -1098,7 +1136,7 @@ export default function CheckoutStepper({
             </div>
 
             <div className="stepper-actions">
-              <button className="btn-secondary" onClick={onClose}>Return to Menu</button>
+              <button className="btn-secondary" onClick={handleLeaveCheckout}>Return to Menu</button>
               <button className="btn-primary" onClick={handleNextStep}>Review Selections <ShoppingCart size={14} /></button>
             </div>
           </div>
@@ -1123,11 +1161,6 @@ export default function CheckoutStepper({
                       <ShieldCheck size={18} className="icon-gold" />
                       <span className="text-gold" style={{ fontSize: "0.85rem", fontWeight: "600", letterSpacing: "1px" }}>RAZORPAY SECURE GATEWAY</span>
                     </div>
-                  </div>
-
-                  <div style={{ width: "100%", maxWidth: "400px", margin: "0 auto 10px auto", display: "flex", justifyContent: "space-between", fontSize: "1.05rem" }}>
-                    <span style={{ color: "var(--text-muted)" }}>Order Reference:</span>
-                    <strong style={{ color: "#fff" }}>{orderNumber}</strong>
                   </div>
 
                   <div style={{ width: "100%", maxWidth: "400px", margin: "0 auto 25px auto", display: "flex", flexDirection: "column", gap: "8px", fontSize: "0.95rem", borderTop: "1px solid rgba(255,255,255,0.1)", paddingTop: "15px" }}>
@@ -1178,77 +1211,128 @@ export default function CheckoutStepper({
         )}
 
         {/* STEP 4: ENJOY — ORDER CONFIRMED */}
-        {step === 4 && (
+        {step === 4 && snapshot && (
           <div className="stepper-slide success-slide">
             <div className="success-lottie-check">
               <div className="checkmark-ring"></div>
               <Check size={28} className="checkmark-icon" />
             </div>
 
-            <h3 className="success-title">Enjoy — Order Confirmed</h3>
-            <p className="success-subtitle">Reference: <strong>{orderNumber}</strong></p>
+            <h3 className="success-title">Payment Successful</h3>
+            <p className="success-subtitle">Your order is confirmed. Here are your details.</p>
 
             <div className="enjoy-order-block">
-              <h4 className="enjoy-block-title">Your Selections</h4>
+              <h4 className="enjoy-block-title">Items Ordered</h4>
               <div className="enjoy-items-list">
-                {cartItems.map((item, idx) => (
+                {displayItems.map((item, idx) => (
                   <div key={idx} className="enjoy-item-row">
                     {item.image && (
                       <img src={item.image} alt={item.name} className="enjoy-item-thumb" />
                     )}
                     <div className="enjoy-item-info">
-                      <span className="enjoy-item-name">{item.quantity}x {item.name}</span>
+                      <span className="enjoy-item-name">
+                        {item.quantity}x {item.name}{item.sizeLabel ? ` (${item.sizeLabel})` : ""}
+                      </span>
                       {item.selectedAddons?.length > 0 && (
-                        <span className="enjoy-item-addons">+ {item.selectedAddons.map((a) => `${a.name} (₹${parseFloat(a.price).toFixed(0)})`).join(", ")}</span>
+                        <span className="enjoy-item-addons">
+                          + {item.selectedAddons.map((a) => `${a.name} (₹${parseFloat(a.price).toFixed(0)})`).join(", ")}
+                        </span>
                       )}
                     </div>
-                    <span className="enjoy-item-price">₹{((item.price + (item.addonsTotal || 0)) * item.quantity).toFixed(2)}</span>
+                    <span className="enjoy-item-price">
+                      ₹{((item.price + (item.addonsTotal || 0)) * item.quantity).toFixed(2)}
+                    </span>
                   </div>
                 ))}
               </div>
             </div>
 
             <div className="success-receipt-card">
+              <h4 className="enjoy-block-title" style={{ marginBottom: "12px" }}>Delivery & Guest</h4>
               <div className="receipt-row">
                 <span>Guest</span>
-                <span>{addressData.name}</span>
+                <span>{displayAddress.name}</span>
               </div>
               <div className="receipt-row">
-                <span>Deliver To</span>
-                <span>{getDeliveryDisplayAddress()}</span>
+                <span>Phone</span>
+                <span>{displayAddress.phone}</span>
+              </div>
+              <div className="receipt-row">
+                <span>{displayAddress.diningMode === "delivery" ? "Deliver To" : "Pickup"}</span>
+                <span>{getSnapshotDeliveryAddress()}</span>
               </div>
               <div className="receipt-row">
                 <span>Scheduled</span>
-                <span>{getScheduleDisplay()}</span>
+                <span>{getSnapshotSchedule()}</span>
+              </div>
+
+              <div className="receipt-divider" />
+
+              <h4 className="enjoy-block-title" style={{ marginBottom: "12px" }}>Payment Summary</h4>
+              <div className="receipt-row">
+                <span>Subtotal</span>
+                <span>₹{displaySubtotal.toFixed(2)}</span>
+              </div>
+              {displayCoinDiscount > 0 && (
+                <div className="receipt-row">
+                  <span>Coins Redeemed</span>
+                  <span>-₹{displayCoinDiscount.toFixed(2)}</span>
+                </div>
+              )}
+              {displayPromoDiscount > 0 && (
+                <div className="receipt-row">
+                  <span>Coupon{snapshot.promoCode ? ` (${snapshot.promoCode})` : ""}</span>
+                  <span>-₹{displayPromoDiscount.toFixed(2)}</span>
+                </div>
+              )}
+              <div className="receipt-row">
+                <span>Tax{snapshot.gstPercent != null ? ` (${snapshot.gstPercent}%)` : ""}</span>
+                <span>₹{displayTax.toFixed(2)}</span>
               </div>
               <div className="receipt-row">
-                <span>Total Paid</span>
-                <span>₹{currentGrandTotal.toFixed(2)}</span>
+                <span>Packing Fee</span>
+                <span>₹{displayPacking.toFixed(2)}</span>
               </div>
-              <div className="receipt-divider"></div>
+              {displayAddress.diningMode === "delivery" && (
+                <div className="receipt-row">
+                  <span>Delivery Fee</span>
+                  <span>₹{displayDelivery.toFixed(2)}</span>
+                </div>
+              )}
+              <div className="receipt-row receipt-row-total">
+                <span>Total Paid</span>
+                <span>₹{displayGrandTotal.toFixed(2)}</span>
+              </div>
+              <div className="receipt-row">
+                <span>Payment</span>
+                <span>Paid via Razorpay</span>
+              </div>
+              <div className="receipt-divider" />
               <div className="receipt-loyalty-earn">
                 <Award size={16} className="icon-gold" />
                 <div>
                   <p className="reward-title">Coins Earned</p>
-                  <p className="reward-desc">+{earnedCoins || coinsToEarn} Reserve coins credited to your account</p>
+                  <p className="reward-desc">+{displayCoinsEarned} Reserve coins credited to your account</p>
                 </div>
               </div>
             </div>
 
-            {addressData.diningMode === "delivery" && getDeliveryRouteMapEmbedUrl(addressData.location) && (
+            {displayAddress.diningMode === "delivery" && getDeliveryRouteMapEmbedUrl(displayAddress.location) && (
               <div className="enjoy-route-block">
                 <h4 className="enjoy-block-title">Delivery Route</h4>
-                <p className="enjoy-route-caption">From {settings.restaurant_address || "Malkam Cheruvu Kitchen"} to your location</p>
+                <p className="enjoy-route-caption">
+                  From {snapshot.restaurantAddress} to your location
+                </p>
                 <div className="enjoy-route-map">
                   <iframe
                     title="Delivery route map"
-                    src={getDeliveryRouteMapEmbedUrl(addressData.location)}
+                    src={getDeliveryRouteMapEmbedUrl(displayAddress.location)}
                     loading="lazy"
                     referrerPolicy="no-referrer-when-downgrade"
                   />
                 </div>
                 <a
-                  href={getDeliveryRouteMapLink(addressData.location)}
+                  href={getDeliveryRouteMapLink(displayAddress.location)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="enjoy-route-link"
@@ -1259,7 +1343,7 @@ export default function CheckoutStepper({
             )}
 
             <p className="kitchen-countdown">
-              {addressData.diningMode === "delivery" ? (
+              {displayAddress.diningMode === "delivery" ? (
                 <>Our culinary team has initiated plating. Projected arrival in <strong>35 minutes</strong>.</>
               ) : (
                 <>Your order is being prepared. Ready for pickup in <strong>20 minutes</strong>.</>
@@ -1267,13 +1351,13 @@ export default function CheckoutStepper({
             </p>
 
             <div className="enjoy-actions">
-              <button className="btn-primary btn-compact" onClick={onClose}>
+              <button className="btn-primary btn-compact" onClick={handleLeaveCheckout}>
                 Back to Menu
               </button>
               <button
                 className="btn-secondary btn-compact enjoy-secondary-btn"
                 onClick={() => {
-                  onClose();
+                  handleLeaveCheckout();
                   if (onViewDashboard) onViewDashboard();
                 }}
               >
@@ -1301,10 +1385,6 @@ export default function CheckoutStepper({
               </p>
 
               <div style={{ background: "rgba(0,0,0,0.2)", borderRadius: "6px", padding: "15px", marginBottom: "20px", textAlign: "left", fontSize: "0.9rem" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
-                  <span style={{ color: "var(--text-muted)" }}>Order Reference</span>
-                  <span style={{ color: "#fff", fontWeight: "bold" }}>{mockOrderDetails.orderId}</span>
-                </div>
                 <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
                   <span style={{ color: "var(--text-muted)" }}>Grand Total</span>
                   <span className="text-gold" style={{ fontWeight: "bold" }}>₹{mockOrderDetails.totals.grandTotal.toFixed(2)}</span>
@@ -1338,8 +1418,7 @@ export default function CheckoutStepper({
           </div>
         )}
 
-      {renderOrderSummaryModal("confirm")}
-      {renderOrderSummaryModal("success")}
+      {renderOrderSummaryModal()}
 
       {detailItem && (
         <ProductDetailsModal

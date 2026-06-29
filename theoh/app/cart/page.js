@@ -140,20 +140,21 @@ export default function CartPage() {
   };
 
   const handleOrderConfirmed = (orderId, grandTotal) => {
-    const finalOrderId = orderId || "OH-" + Math.floor(100000 + Math.random() * 900000);
     const newOrder = {
-      id: finalOrderId,
+      id: orderId || `order-${Date.now()}`,
       date: new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }),
       items: cart.map(c => `${c.name} x${c.quantity}`).join(", "),
       total: grandTotal,
-      status: "Culinary Preparation",
-      statusClass: "preparing"
+      status: "Pending",
+      statusClass: "accepted"
     };
 
     const updatedHistory = [newOrder, ...orderHistory];
     setOrderHistory(updatedHistory);
     localStorage.setItem("theoh_history", JSON.stringify(updatedHistory));
+  };
 
+  const handleCheckoutClose = () => {
     setCart([]);
     setCoinDiscountApplied(false);
     setPromoDiscount(0);
@@ -203,7 +204,7 @@ export default function CartPage() {
             orderSummary={checkoutSummary}
             cartItems={cart}
             onOrderSuccess={handleOrderConfirmed}
-            onClose={() => setCheckoutSummary(null)}
+            onClose={handleCheckoutClose}
             addUserCoins={(coins) => {
               const updatedCoins = userCoins + coins;
               setUserCoins(updatedCoins);

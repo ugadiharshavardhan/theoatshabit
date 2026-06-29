@@ -21,6 +21,7 @@ export default function AdminPage() {
   const [adminUpcomingItems, setAdminUpcomingItems] = useState([]);
   const [adminContacts, setAdminContacts] = useState([]);
   const [isAdminAuthed, setIsAdminAuthed] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
 
   // Audio synthesizer function for new order alerts
   const triggerOrderChime = (order) => {
@@ -70,22 +71,31 @@ export default function AdminPage() {
     }
   };
 
-  const fetchAdminData = async () => {
+  const fetchAdminData = async ({ playChime = true } = {}) => {
     try {
-      const res = await fetch("/api/admin");
+      setIsSyncing(true);
+      const res = await fetch(`/api/admin?_=${Date.now()}`, {
+        cache: "no-store",
+        headers: { "Cache-Control": "no-cache, no-store" }
+      });
       if (res.status === 401) {
         setIsAdminAuthed(false);
-        return;
+        return false;
       }
       const data = await parseJsonResponse(res);
       if (data.success) {
         setAdminStats(data.stats);
-        
-        // Polling sound check: trigger chime only when new order count increases
+
         setActiveOrders((prevOrders) => {
-          if (prevOrders && prevOrders.length > 0 && data.orders && data.orders.length > prevOrders.length) {
-            const prevIds = prevOrders.map(o => o.id);
-            const newOrders = data.orders.filter(o => !prevIds.includes(o.id));
+          if (
+            playChime &&
+            prevOrders &&
+            prevOrders.length > 0 &&
+            data.orders &&
+            data.orders.length > prevOrders.length
+          ) {
+            const prevIds = prevOrders.map((o) => o.id);
+            const newOrders = data.orders.filter((o) => !prevIds.includes(o.id));
             if (newOrders.length > 0) {
               triggerOrderChime(newOrders[0]);
             }
@@ -100,22 +110,27 @@ export default function AdminPage() {
         setAdminCoupons(data.coupons);
         setAdminCustomers(data.customers);
         setAdminPayments(data.payments);
-        setAdminSettings(data.settings);
+        setAdminSettings({ ...data.settings });
         setAdminUpdates(data.updates || []);
         setAdminEvents(data.events || []);
         setAdminUpcomingItems(data.upcomingItems || []);
         setAdminContacts(data.contacts || []);
+        return true;
       }
+      return false;
     } catch (err) {
       console.error("Failed to fetch admin dashboard indexes:", err);
+      return false;
+    } finally {
+      setIsSyncing(false);
     }
   };
 
   // Poll kitchen queues and overview stats periodically (only when authenticated)
   useEffect(() => {
     if (!isAdminAuthed) return;
-    fetchAdminData();
-    const interval = setInterval(fetchAdminData, 5000);
+    fetchAdminData({ playChime: false });
+    const interval = setInterval(() => fetchAdminData({ playChime: true }), 5000);
     return () => clearInterval(interval);
   }, [isAdminAuthed]);
 
@@ -159,7 +174,8 @@ export default function AdminPage() {
         upcomingItems={adminUpcomingItems}
         contacts={adminContacts}
         onUpdateOrderStatus={handleUpdateOrderStatus}
-        onRefreshData={fetchAdminData}
+        onRefreshData={() => fetchAdminData({ playChime: false })}
+        isSyncing={isSyncing}
         onAuthChange={setIsAdminAuthed}
       />
     </div>

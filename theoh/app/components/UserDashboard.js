@@ -5,6 +5,7 @@ import { Award, Package, MapPin, Coins, Phone, Mail } from "lucide-react";
 import LocationVerifierModal from "./LocationVerifierModal";
 import { normalizeProfileAddress } from "../lib/profileAddress";
 import TermsOfServiceBlock from "./TermsOfServiceBlock";
+import { hasMapLinkInAddress } from "../lib/delivery";
 
 function getDisplayAddress(addr) {
   return normalizeProfileAddress(addr);
@@ -112,8 +113,8 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
       return;
     }
 
-    if (!editAddress.trim()) {
-      setErrorMsg("Please enter your delivery address.");
+    if (!editAddress.trim() || !hasMapLinkInAddress(editAddress)) {
+      setErrorMsg("Please pin your delivery location on the map.");
       return;
     }
 
@@ -297,34 +298,34 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
                 onChange={(e) => setEditName(e.target.value)}
                 style={{ background: "rgba(0, 0, 0, 0.05)", border: "1px solid rgba(0, 0, 0, 0.15)", color: "#111", padding: "8px", borderRadius: "4px", fontSize: "13px" }}
               />
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span style={{ fontSize: "11px", color: "#111", fontWeight: "600" }}>Delivery Address</span>
-                <button 
-                  type="button" 
+              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                <span style={{ fontSize: "11px", color: "#111", fontWeight: "600" }}>Delivery Address (map pin required)</span>
+                <p style={{ fontSize: "11px", color: "#666", margin: 0, lineHeight: 1.5 }}>
+                  Pin your exact location on the map — text address entry is not allowed.
+                </p>
+                <button
+                  type="button"
+                  className="use-current-location-btn"
                   onClick={() => setIsLocationVerifierOpen(true)}
-                  style={{ background: "none", border: "none", color: "var(--primary-brand)", fontSize: "11px", cursor: "pointer", textDecoration: "underline", padding: 0 }}
                 >
-                  Use Current Location
+                  <MapPin size={14} /> Pin Location on Map
                 </button>
+                {editAddress && hasMapLinkInAddress(editAddress) && (
+                  <>
+                    <p style={{ fontSize: "12px", color: "#444", margin: "4px 0 0" }}>{formatAddressForDisplay(editAddress)}</p>
+                    <div style={{ width: "100%", height: "120px", borderRadius: "8px", overflow: "hidden", border: "1px solid rgba(0,0,0,0.08)" }}>
+                      <iframe
+                        title="Edit Profile Address Map"
+                        width="100%"
+                        height="100%"
+                        frameBorder="0"
+                        src={getEmbedUrl(editAddress)}
+                        style={{ border: 0 }}
+                      />
+                    </div>
+                  </>
+                )}
               </div>
-              <textarea 
-                placeholder="Delivery Address" 
-                value={editAddress} 
-                onChange={(e) => setEditAddress(e.target.value)}
-                style={{ background: "rgba(0, 0, 0, 0.05)", border: "1px solid rgba(0, 0, 0, 0.15)", color: "#111", padding: "8px", borderRadius: "4px", fontSize: "13px", height: "60px", resize: "none" }}
-              />
-              {editAddress && (
-                <div style={{ width: "100%", height: "120px", borderRadius: "8px", overflow: "hidden", marginTop: "5px", border: "1px solid rgba(0,0,0,0.08)" }}>
-                  <iframe
-                    title="Edit Profile Address Map"
-                    width="100%"
-                    height="100%"
-                    frameBorder="0"
-                    src={getEmbedUrl(editAddress)}
-                    style={{ border: 0 }}
-                  ></iframe>
-                </div>
-              )}
               <div className="dashboard-profile-actions">
                 <button 
                   onClick={handleSaveProfile}
@@ -394,7 +395,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
           
           <div className="orders-table-wrapper">
             <div className="orders-table-header">
-              <span>Order ID</span>
+              <span>Placed</span>
               <span>Date</span>
               <span>Selections</span>
               <span>Total Bill</span>
@@ -409,7 +410,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
               ) : (
                 displayHistory.map((order, idx) => (
                   <div key={idx} className="order-row">
-                    <span className="order-id">{order.id}</span>
+                    <span className="order-id">Confirmed</span>
                     <span className="order-date">{order.date}</span>
                     <span className="order-items" title={order.items}>{order.items}</span>
                     <span className="order-total">₹{order.total.toFixed(2)}</span>

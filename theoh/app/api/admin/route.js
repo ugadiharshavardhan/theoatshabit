@@ -36,6 +36,8 @@ import {
   getEventRegistrations
 } from "@/app/lib/dbService";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   try {
     if (!(await isAdminAuthenticated())) {

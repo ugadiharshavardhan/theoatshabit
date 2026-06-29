@@ -141,6 +141,7 @@ export default function AdminDashboard({
   contacts = [],
   onUpdateOrderStatus,
   onRefreshData,
+  isSyncing = false,
   onAuthChange
 }) {
   // Email OTP Authentication State
@@ -217,6 +218,12 @@ export default function AdminDashboard({
   const updateSettingsField = (key, value) => {
     settingsDirtyRef.current = true;
     setSettingsState((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleSyncLiveData = async () => {
+    if (isSyncing || !onRefreshData) return;
+    settingsDirtyRef.current = false;
+    await onRefreshData();
   };
 
   // Load Auth Status — tab session only (clears when tab is closed)
@@ -1398,8 +1405,14 @@ export default function AdminDashboard({
             </div>
           </div>
           <div className="header-actions">
-            <button className="refresh-sync-btn" onClick={() => onRefreshData && onRefreshData()} title="Refresh database indices">
-              <RefreshCw size={16} /> Sync Live Data
+            <button
+              type="button"
+              className={`refresh-sync-btn${isSyncing ? " syncing" : ""}`}
+              onClick={handleSyncLiveData}
+              disabled={isSyncing}
+              title="Refresh database indices"
+            >
+              <RefreshCw size={16} className="refresh-sync-icon" /> {isSyncing ? "Syncing…" : "Sync Live Data"}
             </button>
           </div>
         </header>
@@ -3447,6 +3460,18 @@ export default function AdminDashboard({
           font-size: 11px;
           font-weight: 600;
           cursor: pointer;
+          transition: opacity 0.2s ease;
+        }
+        .refresh-sync-btn:disabled {
+          opacity: 0.75;
+          cursor: wait;
+        }
+        .refresh-sync-btn.syncing .refresh-sync-icon {
+          animation: refresh-spin 0.85s linear infinite;
+        }
+        @keyframes refresh-spin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
         }
         .analytics-overview-row {
           display: grid;

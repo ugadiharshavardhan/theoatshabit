@@ -8,6 +8,7 @@ import {
 } from "@/app/lib/delivery";
 import { supabase } from "@/app/lib/supabaseClient";
 import { getSettingNumber } from "@/app/lib/settings";
+import { calculateCoinsEarned } from "@/app/lib/coins";
 
 export async function POST(request) {
   try {

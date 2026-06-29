@@ -423,22 +423,19 @@ export default function Home() {
 
   // Stepper success operations
   const handleOrderConfirmed = (orderId, grandTotal, phone = "") => {
-    const finalOrderId = orderId || "OH-" + Math.floor(100000 + Math.random() * 900000);
-    const finalTotal = grandTotal !== undefined ? grandTotal : checkoutSummary.grandTotal;
+    const finalTotal = grandTotal !== undefined ? grandTotal : checkoutSummary?.grandTotal;
 
     const newOrder = {
-      id: finalOrderId,
+      id: orderId || `order-${Date.now()}`,
       date: new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }),
       items: cart.map(c => `${c.name} x${c.quantity}`).join(", "),
       total: finalTotal,
-      status: "Culinary Preparation",
-      statusClass: "preparing"
+      status: "Pending",
+      statusClass: "accepted"
     };
 
-    // Sync state locally
     setOrderHistory(prev => [newOrder, ...prev]);
 
-    // Sync with database if phone is provided
     if (phone) {
       const active = phone.trim();
       setSyncedPhone(active);
@@ -452,8 +449,10 @@ export default function Home() {
         })
         .catch(err => console.error("Failsafe: error fetching profile after order:", err));
     }
+  };
 
-    // Clear cart drawer status
+  const handleCheckoutClose = () => {
+    setCheckoutSummary(null);
     setCart([]);
     setCoinDiscountApplied(false);
   };
@@ -581,7 +580,7 @@ export default function Home() {
             orderSummary={checkoutSummary}
             cartItems={cart}
             onOrderSuccess={handleOrderConfirmed}
-            onClose={() => setCheckoutSummary(null)}
+            onClose={handleCheckoutClose}
             addUserCoins={(coins) => setUserCoins(prev => prev + coins)}
             onViewDashboard={() => setActiveDashboard("user")}
             settings={settings}
@@ -600,7 +599,7 @@ export default function Home() {
           {/* SECTION 1: HERO SECTION */}
           <section id="home" className="hero-section" ref={heroRef}>
             <video autoPlay loop muted playsInline className="hero-video-bg">
-              <source src="https://res.cloudinary.com/dcttatiuj/video/upload/v1782570543/the_oh_hmh2vk.mp4" type="video/mp4" />
+              <source src="https://res.cloudinary.com/dcttatiuj/video/upload/v1782756501/WhatsApp_Video_2026-06-29_at_10.07.41_PM_nudkbz.mp4" type="video/mp4" />
             </video>
             
             <img 
