@@ -45,8 +45,8 @@ const cinzel = Cinzel({
 });
 
 export const metadata = {
-  title: "THE OH! | Premium Modern Japanese Dining",
-  description: "Starbucks Reserve × Fine Dining × Modern Japanese UI. A premium cloud kitchen experience."
+  title: "THE OH! | Premium Oats Kitchen",
+  description: "Healthy, delicious meals powered by oats. Order fresh bowls, breads, cookies, and more."
 };
 
 export default function RootLayout({ children }) {

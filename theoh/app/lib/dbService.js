@@ -1,4 +1,6 @@
 import { supabase } from "./supabaseClient";
+import { resolveProductImage } from "./productImages";
+import { getPhoneLast10 } from "./phone";
 import {
   parseDescriptionParts,
   buildDescriptionWithMeta,
@@ -52,10 +54,10 @@ export async function getMenu() {
       sizePricesRaw,
       calories: item.calories,
       rating: parseFloat(item.rating || 4.8),
-      category: item.categories?.name || "Sushi",
+      category: item.categories?.name || "Oats",
       description: cleanDescription,
       subCategory: resolvedSubCategory,
-      image: item.image,
+      image: resolveProductImage(item.image, item.categories?.name, item.name),
       inStock: item.in_stock !== false,
       protein: item.protein,
       carbohydrates: item.carbohydrates,
@@ -88,13 +90,22 @@ export async function getUpcomingItems() {
     
     if (error) {
       console.warn("Table upcoming_items not found or error fetching. Using fallback data.", error.message);
-      return fallbackItems;
+      return fallbackItems.map((item) => ({
+        ...item,
+        image: resolveProductImage(item.image, "Oats", item.name)
+      }));
     }
     
-    return data && data.length > 0 ? data : fallbackItems;
+    return (data && data.length > 0 ? data : fallbackItems).map((item) => ({
+      ...item,
+      image: resolveProductImage(item.image, "Oats", item.name)
+    }));
   } catch (err) {
     console.warn("Exception fetching upcoming_items. Using fallback.", err);
-    return fallbackItems;
+    return fallbackItems.map((item) => ({
+      ...item,
+      image: resolveProductImage(item.image, "Oats", item.name)
+    }));
   }
 }
 
@@ -388,15 +399,18 @@ export async function createOrder(orderData, items) {
       : scheduleLine;
   }
 
+  const normalizedCustomerPhone = getPhoneLast10(customer_phone) || String(customer_phone || "").trim();
+  const normalizedReceiverPhone = getPhoneLast10(receiver_phone) || String(receiver_phone || "").trim();
+
   const orderPayload = {
     id,
     razorpay_order_id,
     razorpay_payment_id,
     razorpay_signature,
     customer_name,
-    customer_phone: customer_phone.trim(),
+    customer_phone: normalizedCustomerPhone,
     receiver_name,
-    receiver_phone: receiver_phone.trim(),
+    receiver_phone: normalizedReceiverPhone,
     delivery_address,
     landmark,
     pincode,
@@ -420,7 +434,7 @@ export async function createOrder(orderData, items) {
 
   // Upsert user profile details separately into the user_details table
   try {
-    const cleanPhone = customer_phone.trim();
+    const cleanPhone = normalizedCustomerPhone;
     const isTakeaway = delivery_address && (delivery_address.startsWith("Takeaway") || delivery_address.includes("Pickup:"));
 
     if (isTakeaway) {
@@ -482,7 +496,7 @@ export async function createOrder(orderData, items) {
   // Update wallet and retrieve counts
   let newOrderCount = 0;
   try {
-    const walletResult = await processWalletTransaction(customer_phone, coins_earned, coinsRedeemed);
+    const walletResult = await processWalletTransaction(normalizedCustomerPhone, coins_earned, coinsRedeemed);
     newOrderCount = walletResult.order_count;
   } catch (err) {
     console.error("Failsafe warning: wallet modification failed, proceeding with order logging.", err);
@@ -491,7 +505,7 @@ export async function createOrder(orderData, items) {
   // Check for 6th order reward coupon
   let generatedCoupon = null;
   if (newOrderCount > 0) {
-    generatedCoupon = await checkAndGenerate6thOrderCoupon(customer_phone, newOrderCount);
+    generatedCoupon = await checkAndGenerate6thOrderCoupon(normalizedCustomerPhone, newOrderCount);
   }
 
   // Write notification alert logs for active Admin view
@@ -510,7 +524,7 @@ export async function createOrder(orderData, items) {
 
   if (coupon_code && parseFloat(promo_discount || 0) > 0) {
     try {
-      await recordCouponRedemption(customer_phone, coupon_code, id);
+      await recordCouponRedemption(normalizedCustomerPhone, coupon_code, id);
     } catch (err) {
       console.error("Failsafe warning: failed to record coupon redemption:", err);
     }

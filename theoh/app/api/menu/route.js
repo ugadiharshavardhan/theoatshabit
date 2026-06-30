@@ -76,7 +76,7 @@ export async function POST(request) {
         calories,
         rating: rating || 4.8,
         description,
-        image: image || "/hero_sushi_bowl.png",
+        image: image || "/why_us_premium_oats.png",
         in_stock: true
       })
       .select()

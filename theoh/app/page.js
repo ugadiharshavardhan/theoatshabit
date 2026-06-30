@@ -12,18 +12,20 @@ import UserDashboard from "./components/UserDashboard";
 import PhoneAccessModal from "./components/PhoneAccessModal";
 import { isValidPhone, getStoredPhone } from "./lib/phone";
 import { DEFAULT_SIZE_LABEL } from "./lib/productSizes";
+import { resolveProductImage, BRAND_LOGO, HERO_FALLBACK_IMAGE } from "./lib/productImages";
+import SafeImage from "./components/SafeImage";
 
 const INITIAL_MENU = [
-  { id: 1, name: "All Mix Oats (Fruits & Nuts)", price: 180.00, calories: 350, rating: 4.8, category: "Oats", subCategory: "oats signature", description: "Premium oats packed with a healthy mix of dry nuts and delicious fresh seasonal fruits.", image: "/all_mix_oats.png", inStock: true },
-  { id: 2, name: "Fruit Oats", price: 150.00, calories: 290, rating: 4.7, category: "Oats", subCategory: "regular", description: "Soaked oats topped with fresh apples, bananas, grapes, and berries.", image: "/fruit_oats.png", inStock: true },
-  { id: 3, name: "High Protein Oats Chocolate", price: 210.00, calories: 420, rating: 4.9, category: "Oats", subCategory: "oats signature", description: "Chocolate infused rolled oats boosted with premium whey protein, dark chocolate chips, and banana.", image: "/chocolate_oats.png", inStock: true },
-  { id: 4, name: "Muesli", price: 130.00, calories: 310, rating: 4.6, category: "Oats", subCategory: "regular", description: "Toasted muesli mix served with chilled almond milk, dry raisins, and pumpkin seeds.", image: "/muesli.png", inStock: true },
-  { id: 5, name: "Plain Oats (Soaked/Boiled)", price: 90.00, calories: 220, rating: 4.5, category: "Oats", subCategory: "regular", description: "Simple, wholesome plain oats boiled to perfection or soaked overnight.", image: "/plain_oats.png", inStock: true },
-  { id: 6, name: "Brown Bread", price: 80.00, calories: 150, rating: 4.6, category: "Breads", description: "Freshly baked artisanal brown bread loaf, sliced and toasted.", image: "/brown_bread.png", inStock: true },
-  { id: 7, name: "Multi Grain Bread", price: 100.00, calories: 180, rating: 4.7, category: "Breads", description: "Artisan bread packed with wholesome seeds, oats, and grains.", image: "/multi_grain_bread.png", inStock: true },
-  { id: 8, name: "Whole Wheat Bread", price: 90.00, calories: 160, rating: 4.6, category: "Breads", description: "Artisan baked 100% whole wheat sliced bread loaf.", image: "/whole_wheat_bread.png", inStock: true },
-  { id: 12, name: "Classic Chocolate Chip Cookie", price: 90.00, calories: 250, rating: 4.8, category: "Cookies", description: "Freshly baked artisan cookie loaded with premium dark and milk chocolate chips.", image: "/chocolate_chip_cookie.png", inStock: true },
-  { id: 13, name: "Oatmeal Raisin Cookie", price: 80.00, calories: 220, rating: 4.8, category: "Cookies", description: "Chewy organic rolled oats cookie with raisins and a hint of sweet cinnamon.", image: "/oatmeal_raisin_cookie.png", inStock: true }
+  { id: 1, name: "All Mix Oats (Fruits & Nuts)", price: 180.00, calories: 350, rating: 4.8, category: "Oats", subCategory: "oats signature", description: "Premium oats packed with a healthy mix of dry nuts and delicious fresh seasonal fruits.", image: resolveProductImage("/all_mix_oats.png", "Oats", "All Mix Oats (Fruits & Nuts)"), inStock: true },
+  { id: 2, name: "Fruit Oats", price: 150.00, calories: 290, rating: 4.7, category: "Oats", subCategory: "regular", description: "Soaked oats topped with fresh apples, bananas, grapes, and berries.", image: resolveProductImage("/fruit_oats.png", "Oats", "Fruit Oats"), inStock: true },
+  { id: 3, name: "High Protein Oats Chocolate", price: 210.00, calories: 420, rating: 4.9, category: "Oats", subCategory: "oats signature", description: "Chocolate infused rolled oats boosted with premium whey protein, dark chocolate chips, and banana.", image: resolveProductImage("/chocolate_oats.png", "Oats", "High Protein Oats Chocolate"), inStock: true },
+  { id: 4, name: "Muesli", price: 130.00, calories: 310, rating: 4.6, category: "Oats", subCategory: "regular", description: "Toasted muesli mix served with chilled almond milk, dry raisins, and pumpkin seeds.", image: resolveProductImage("/muesli.png", "Oats", "Muesli"), inStock: true },
+  { id: 5, name: "Plain Oats (Soaked/Boiled)", price: 90.00, calories: 220, rating: 4.5, category: "Oats", subCategory: "regular", description: "Simple, wholesome plain oats boiled to perfection or soaked overnight.", image: resolveProductImage("/plain_oats.png", "Oats", "Plain Oats (Soaked/Boiled)"), inStock: true },
+  { id: 6, name: "Brown Bread", price: 80.00, calories: 150, rating: 4.6, category: "Breads", description: "Freshly baked artisanal brown bread loaf, sliced and toasted.", image: resolveProductImage("/brown_bread.png", "Breads", "Brown Bread"), inStock: true },
+  { id: 7, name: "Multi Grain Bread", price: 100.00, calories: 180, rating: 4.7, category: "Breads", description: "Artisan bread packed with wholesome seeds, oats, and grains.", image: resolveProductImage("/multi_grain_bread.png", "Breads", "Multi Grain Bread"), inStock: true },
+  { id: 8, name: "Whole Wheat Bread", price: 90.00, calories: 160, rating: 4.6, category: "Breads", description: "Artisan baked 100% whole wheat sliced bread loaf.", image: resolveProductImage("/whole_wheat_bread.png", "Breads", "Whole Wheat Bread"), inStock: true },
+  { id: 12, name: "Classic Chocolate Chip Cookie", price: 90.00, calories: 250, rating: 4.8, category: "Cookies", description: "Freshly baked artisan cookie loaded with premium dark and milk chocolate chips.", image: resolveProductImage("/chocolate_chip_cookie.png", "Cookies", "Classic Chocolate Chip Cookie"), inStock: true },
+  { id: 13, name: "Oatmeal Raisin Cookie", price: 80.00, calories: 220, rating: 4.8, category: "Cookies", description: "Chewy organic rolled oats cookie with raisins and a hint of sweet cinnamon.", image: resolveProductImage("/oatmeal_raisin_cookie.png", "Cookies", "Oatmeal Raisin Cookie"), inStock: true }
 ];
 
 export default function Home() {
@@ -172,6 +174,7 @@ export default function Home() {
 
   // Quick View details modal
   const [selectedItem, setSelectedItem] = useState(null);
+  const [selectedSizeLabel, setSelectedSizeLabel] = useState(null);
   const [cartEditIndex, setCartEditIndex] = useState(null);
 
   // Mouse Glow Followers coordinate states
@@ -193,6 +196,7 @@ export default function Home() {
   const [typedText, setTypedText] = useState("");
   const [showTelugu, setShowTelugu] = useState(false);
   const [typingComplete, setTypingComplete] = useState(false);
+  const [enableMouseEffects, setEnableMouseEffects] = useState(false);
 
   useLayoutEffect(() => {
     const navEntry = performance.getEntriesByType("navigation")[0];
@@ -267,8 +271,16 @@ export default function Home() {
       setMousePos({ x: e.clientX, y: e.clientY });
     };
 
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const isCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
+    const isMobileViewport = window.innerWidth <= 768;
+    const shouldEnableMouseEffects = !prefersReducedMotion && !isCoarsePointer && !isMobileViewport;
+    setEnableMouseEffects(shouldEnableMouseEffects);
+
     window.addEventListener("scroll", handleScroll);
-    window.addEventListener("mousemove", handleMouseMove);
+    if (shouldEnableMouseEffects) {
+      window.addEventListener("mousemove", handleMouseMove);
+    }
 
     return () => {
       window.removeEventListener("scroll", handleScroll);
@@ -278,6 +290,8 @@ export default function Home() {
 
   // Soft lagging follower interpolation
   useEffect(() => {
+    if (!enableMouseEffects) return;
+
     let frameId;
     const updateFollower = () => {
       setFollowerPos((prev) => {
@@ -292,7 +306,7 @@ export default function Home() {
     };
     frameId = requestAnimationFrame(updateFollower);
     return () => cancelAnimationFrame(frameId);
-  }, [mousePos]);
+  }, [mousePos, enableMouseEffects]);
 
   // Cart operations
   const normalizeAddonKey = (addons = []) =>
@@ -452,28 +466,18 @@ export default function Home() {
 
   // Stepper success operations
   const handleOrderConfirmed = (orderId, grandTotal, phone = "") => {
-    const finalTotal = grandTotal !== undefined ? grandTotal : checkoutSummary?.grandTotal;
-
-    const newOrder = {
-      id: orderId || `order-${Date.now()}`,
-      date: new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }),
-      items: cart.map(c => `${c.name} x${c.quantity}`).join(", "),
-      total: finalTotal,
-      status: "Pending",
-      statusClass: "accepted"
-    };
-
-    setOrderHistory(prev => [newOrder, ...prev]);
-
     if (phone) {
       const active = phone.trim();
       setSyncedPhone(active);
+      if (typeof window !== "undefined") {
+        localStorage.setItem("theoh_phone", active);
+      }
       fetch(`/api/user?phone=${encodeURIComponent(active)}`)
         .then(res => res.json())
         .then(data => {
           if (data.success) {
             setUserCoins(data.wallet.balance);
-            setOrderHistory(data.orders);
+            setOrderHistory(data.orders || []);
           }
         })
         .catch(err => console.error("Failsafe: error fetching profile after order:", err));
@@ -519,6 +523,29 @@ export default function Home() {
     }
     return selectedCategory === "All" || item.category === selectedCategory;
   });
+
+  const displayMenuItems =
+    selectedCategory === "Oats"
+      ? filteredMenuItems.filter((item) => {
+          const sub = item.subCategory || "regular";
+          return sub === selectedOatsSub;
+        })
+      : filteredMenuItems;
+
+  const getCatalogEmptyMessage = () => {
+    if (selectedCategory === "Favorites") {
+      return "There are no favorite items yet. Tap the heart on any dish to save it here.";
+    }
+    if (selectedCategory === "Oats") {
+      return selectedOatsSub === "regular"
+        ? "There are no regular oats items at the moment."
+        : "There are no oats signature items at the moment.";
+    }
+    if (selectedCategory === "All") {
+      return "There are no items available at the moment.";
+    }
+    return `There are no ${selectedCategory.toLowerCase()} items at the moment.`;
+  };
 
   const handleContactSubmit = async (e) => {
     e.preventDefault();
@@ -568,7 +595,7 @@ export default function Home() {
           <div className="splash-center-loader">
             <div className="splash-loader-orbit">
               <div className="splash-loader-ring" />
-              <img src="/theoh-admin-logo.png" alt="THE OH!" className="splash-center-logo" />
+              <SafeImage src={BRAND_LOGO} alt="THE OH!" className="splash-center-logo" hideOnError />
             </div>
             <h1 className="splash-brand-title">
               {typedText.split("").map((char, idx) => (
@@ -583,15 +610,18 @@ export default function Home() {
         </div>
       )}
 
-      {/* Custom Mouse Follower & Glow (Only for non-touch viewports) */}
-      <div 
-        className="mouse-follower" 
-        style={{ left: `${followerPos.x}px`, top: `${followerPos.y}px` }}
-      ></div>
-      <div 
-        className="mouse-glow" 
-        style={{ left: `${mousePos.x}px`, top: `${mousePos.y}px` }}
-      ></div>
+      {enableMouseEffects && (
+        <>
+          <div
+            className="mouse-follower"
+            style={{ left: `${followerPos.x}px`, top: `${followerPos.y}px` }}
+          ></div>
+          <div
+            className="mouse-glow"
+            style={{ left: `${mousePos.x}px`, top: `${mousePos.y}px` }}
+          ></div>
+        </>
+      )}
 
       {/* Global Navbar */}
       <Navbar 
@@ -650,25 +680,20 @@ export default function Home() {
         <main>
           {/* SECTION 1: HERO SECTION */}
           <section id="home" className="hero-section" ref={heroRef}>
-            <video autoPlay loop muted playsInline className="hero-video-bg">
+            <div
+              className="hero-media-fallback"
+              style={{ backgroundImage: `url(${HERO_FALLBACK_IMAGE})` }}
+              aria-hidden="true"
+            />
+            <video autoPlay loop muted playsInline className="hero-video-bg" poster={HERO_FALLBACK_IMAGE}>
               <source src="https://res.cloudinary.com/dcttatiuj/video/upload/v1782756501/WhatsApp_Video_2026-06-29_at_10.07.41_PM_nudkbz.mp4" type="video/mp4" />
             </video>
-            
-            <img 
-              src="/theoh-admin-logo.png" 
-              alt="THE OH! Logo" 
-              style={{
-                position: "absolute",
-                bottom: "30px",
-                right: "7%",
-                width: "80px",
-                height: "80px",
-                borderRadius: "50%",
-                objectFit: "cover",
-                zIndex: 10,
-                boxShadow: "0 8px 24px rgba(0,0,0,0.4)",
-                border: "2px solid var(--accent-gold)"
-              }} 
+
+            <SafeImage
+              src={BRAND_LOGO}
+              alt="THE OH! Logo"
+              className="hero-brand-logo"
+              hideOnError
             />
             
             <div className="hero-grid">
@@ -692,7 +717,7 @@ export default function Home() {
                       }
                     }}
                   >
-                    Order Selection <ArrowRight size={16} />
+                    Order Selection <ArrowRight size={14} />
                   </button>
                   <button 
                     className="btn-secondary"
@@ -743,53 +768,35 @@ export default function Home() {
                   className={`oats-sub-tab-btn ${selectedOatsSub === "regular" ? "active" : ""}`}
                   onClick={() => setSelectedOatsSub("regular")}
                 >
-                  <Leaf size={16} className="sub-icon" />
+                  <Leaf size={14} className="sub-icon" />
                   Regular Oats
                 </button>
                 <button
                   className={`oats-sub-tab-btn signature ${selectedOatsSub === "oats signature" ? "active" : ""}`}
                   onClick={() => setSelectedOatsSub("oats signature")}
                 >
-                  <Sparkles size={16} className="sub-icon" />
+                  <Sparkles size={14} className="sub-icon" />
                   Oats Signature
                 </button>
               </div>
             )}
 
             {/* Catalog Grid */}
-            {selectedCategory === "Oats" ? (
-              <div className="catalog-products-grid animate-fade-in">
-                {filteredMenuItems
-                  .filter((item) => {
-                    const sub = item.subCategory || "regular";
-                    return sub === selectedOatsSub;
-                  })
-                  .map((item) => (
-                    <MenuCard
-                      key={item.id}
-                      item={item}
-                      onQuickView={(item) => {
-                        setCartEditIndex(null);
-                        setSelectedItem(item);
-                      }}
-                      onAddToCart={handleAddToCart}
-                      isFavorite={favorites.includes(item.id)}
-                      onToggleFavorite={handleToggleFavorite}
-                      cartLines={cart.filter((i) => Number(i.id) === Number(item.id))}
-                      onIncrement={handleIncrementQty}
-                      onDecrement={handleDecrementQty}
-                    />
-                  ))}
-              </div>
-            ) : (
-              <div className="catalog-products-grid">
-                {filteredMenuItems.map((item) => (
+            <div className={`catalog-products-grid ${selectedCategory === "Oats" ? "animate-fade-in" : ""}`}>
+              {displayMenuItems.length === 0 ? (
+                <div className="catalog-empty-state">
+                  <p className="catalog-empty-title">No items found</p>
+                  <p className="catalog-empty-desc">{getCatalogEmptyMessage()}</p>
+                </div>
+              ) : (
+                displayMenuItems.map((item) => (
                   <MenuCard
                     key={item.id}
                     item={item}
-                    onQuickView={(item) => {
+                    onQuickView={(item, options = {}) => {
                       setCartEditIndex(null);
                       setSelectedItem(item);
+                      setSelectedSizeLabel(options.sizeLabel || null);
                     }}
                     onAddToCart={handleAddToCart}
                     isFavorite={favorites.includes(item.id)}
@@ -798,9 +805,9 @@ export default function Home() {
                     onIncrement={handleIncrementQty}
                     onDecrement={handleDecrementQty}
                   />
-                ))}
-              </div>
-            )}
+                ))
+              )}
+            </div>
           </section>
 
           {/* UPCOMING ITEMS MARQUEE */}
@@ -815,7 +822,13 @@ export default function Home() {
                   {/* Loop items multiple times for seamless infinite scroll */}
                   {[...upcomingItems, ...upcomingItems, ...upcomingItems, ...upcomingItems, ...upcomingItems].map((item, idx) => (
                     <div key={idx} className="upcoming-item-card">
-                      <img src={item.image} alt={item.name} className="upcoming-item-img" />
+                      <SafeImage
+                        src={item.image}
+                        category="Oats"
+                        name={item.name}
+                        alt={item.name}
+                        className="upcoming-item-img"
+                      />
                       <div className="upcoming-item-content">
                         <h4 className="upcoming-item-title">{item.name}</h4>
                         <p className="upcoming-item-desc">{item.description}</p>
@@ -831,7 +844,13 @@ export default function Home() {
           <section id="about" className="about-section section-padding">
             <div className="about-grid">
               <div className="about-left">
-                <img src="/about_oats.png" alt="THE OH! Oats Preparation" className="about-main-img" />
+                <SafeImage
+                  src="/about_oats.png"
+                  alt="THE OH! Oats Preparation"
+                  category="Oats"
+                  name="About Oats"
+                  className="about-main-img"
+                />
                 <div className="about-img-tag glass-effect">
                   <Award size={18} className="icon-gold" /> Premium Organic Ingredients
                 </div>
@@ -985,9 +1004,11 @@ export default function Home() {
       {selectedItem && (
         <ProductDetailsModal
           item={selectedItem}
+          initialSizeLabel={selectedSizeLabel}
           cartLine={cartEditIndex != null ? cart[cartEditIndex] : null}
           onClose={() => {
             setSelectedItem(null);
+            setSelectedSizeLabel(null);
             setCartEditIndex(null);
           }}
           onAddToCart={handleAddToCart}

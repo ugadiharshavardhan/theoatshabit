@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Award, Package, MapPin, Coins, Phone, Mail } from "lucide-react";
 import LocationVerifierModal from "./LocationVerifierModal";
+import OrderDetailsModal from "./OrderDetailsModal";
 import { normalizeProfileAddress } from "../lib/profileAddress";
 import { hasMapLinkInAddress } from "../lib/delivery";
+import { isActiveOrderStatus, isPreviousOrderStatus } from "../lib/orderStatus";
 
 function getDisplayAddress(addr) {
   return normalizeProfileAddress(addr);
@@ -16,11 +18,14 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
   const [isLocationVerifierOpen, setIsLocationVerifierOpen] = useState(false);
+  const [selectedOrder, setSelectedOrder] = useState(null);
   const [deskSettings, setDeskSettings] = useState({
     restaurant_name: "THE OH!",
     restaurant_phone: "+1 (800) 902-1402",
     restaurant_email: "concierge@theohreserve.com",
     restaurant_address: "Malkam Cheruvu Heritage Rocks, Hyderabad",
+    packing_charge: "10.00",
+    gst_percent: "8",
     open_time: "10:00",
     close_time: "23:00"
   });
@@ -36,33 +41,50 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
       .catch((err) => console.error("Failed to load desk settings:", err));
   }, []);
 
+  const onFetchProfileRef = useRef(onFetchProfile);
+  onFetchProfileRef.current = onFetchProfile;
+
+  const syncProfile = useCallback(async (phone) => {
+    const active = (phone || "").trim();
+    if (!active) return null;
+    try {
+      const res = await fetch(`/api/user?phone=${encodeURIComponent(active)}`);
+      const data = await res.json();
+      if (data.success) {
+        setSyncedProfile({
+          customerName: data.wallet.customerName,
+          deliveryAddress: data.wallet.deliveryAddress,
+          phone: data.wallet.phone
+        });
+        if (onFetchProfileRef.current) {
+          onFetchProfileRef.current(data.wallet.balance, data.orders || [], active);
+        }
+        return data;
+      }
+    } catch (err) {
+      console.error("Profile sync error:", err);
+    }
+    return null;
+  }, []);
+
+  const hasActiveOrders = (Array.isArray(orderHistory) ? orderHistory : []).some((order) =>
+    isActiveOrderStatus(order.status)
+  );
+
   useEffect(() => {
-    // Check localStorage first as a fallback if activePhone is not yet passed from parent
     const storedPhone = activePhone || (typeof window !== "undefined" ? localStorage.getItem("theoh_phone") : null);
     const active = storedPhone || "";
     setPhoneInput(active);
+    if (!active) return;
 
-    const autoSync = async () => {
-      if (!active) return;
-      try {
-        const res = await fetch(`/api/user?phone=${encodeURIComponent(active)}`);
-        const data = await res.json();
-        if (data.success) {
-          setSyncedProfile({
-            customerName: data.wallet.customerName,
-            deliveryAddress: data.wallet.deliveryAddress,
-            phone: data.wallet.phone
-          });
-          if (onFetchProfile) {
-            onFetchProfile(data.wallet.balance, data.orders || [], active);
-          }
-        }
-      } catch (err) {
-        console.error("Auto sync profile error:", err);
-      }
-    };
-    autoSync();
-  }, [activePhone]);
+    syncProfile(active);
+
+    // Poll only while there are in-progress orders (e.g. admin marks delivered)
+    if (!hasActiveOrders) return undefined;
+
+    const interval = setInterval(() => syncProfile(active), 60000);
+    return () => clearInterval(interval);
+  }, [activePhone, hasActiveOrders, syncProfile]);
 
   // Edit profile state variables
   const [isEditing, setIsEditing] = useState(false);
@@ -74,20 +96,11 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
     setErrorMsg("");
     setSuccessMsg("");
     try {
-      const res = await fetch(`/api/user?phone=${encodeURIComponent(phoneInput)}`);
-      const data = await res.json();
-      if (data.success) {
-        if (onFetchProfile) {
-          onFetchProfile(data.wallet.balance, data.orders || [], phoneInput);
-        }
-        setSyncedProfile({
-          customerName: data.wallet.customerName,
-          deliveryAddress: data.wallet.deliveryAddress,
-          phone: data.wallet.phone
-        });
+      const data = await syncProfile(phoneInput);
+      if (data?.success) {
         setSuccessMsg(`Lounge profile synced! Active balance: ${data.wallet.balance} coins.`);
       } else {
-        setErrorMsg(data.error || "Profile not found.");
+        setErrorMsg(data?.error || "Profile not found.");
       }
     } catch (err) {
       console.error(err);
@@ -200,7 +213,70 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
   };
 
   const displayHistory = Array.isArray(orderHistory) ? orderHistory : [];
+  const activeOrders = displayHistory.filter((order) => isActiveOrderStatus(order.status));
+  const previousOrders = displayHistory.filter((order) => isPreviousOrderStatus(order.status));
   const hasAccessedSuite = Boolean(syncedProfile || (phoneInput.trim() && phoneInput.replace(/[^0-9]/g, "").length >= 10));
+
+  const orderHasFullBreakdown = (order) =>
+    Array.isArray(order?.itemsList) &&
+    order.itemsList.length > 0 &&
+    order.itemsList.some((item) => parseFloat(item.price || 0) > 0) &&
+    parseFloat(order.subtotal || 0) > 0;
+
+  const openOrderDetails = async (order) => {
+    if (!orderHasFullBreakdown(order) && phoneInput.trim()) {
+      const data = await syncProfile(phoneInput);
+      const refreshed = data?.orders?.find((entry) => entry.id === order.id);
+      setSelectedOrder(refreshed || order);
+      return;
+    }
+    setSelectedOrder(order);
+  };
+
+  const renderOrderRow = (order, idx) => (
+    <div key={order.id || idx} className="order-row">
+      <span className="order-id">{order.id ? `#${String(order.id).slice(-8).toUpperCase()}` : "Confirmed"}</span>
+      <span className="order-date">{order.date}</span>
+      <span className="order-items" title={order.items}>{order.items}</span>
+      <span className="order-total">₹{Number(order.total || order.grandTotal || 0).toFixed(2)}</span>
+      <span className={`order-status ${order.statusClass || "processing"}`}>
+        <span className="status-dot"></span> {order.status}
+      </span>
+      <button
+        type="button"
+        className="order-details-btn"
+        onClick={() => openOrderDetails(order)}
+      >
+        View Details
+      </button>
+    </div>
+  );
+
+  const renderOrdersSection = (title, orders, emptyTitle, emptyDesc) => (
+    <div className="orders-section-block">
+      <h5 className="orders-section-title">{title}</h5>
+      {orders.length > 0 && (
+        <div className="orders-table-header">
+          <span>Order</span>
+          <span>Date</span>
+          <span>Selections</span>
+          <span>Total Bill</span>
+          <span>Status</span>
+          <span>Details</span>
+        </div>
+      )}
+      <div className="orders-list">
+        {orders.length === 0 ? (
+          <div className="orders-empty-state orders-empty-state-compact">
+            <p className="orders-empty-title">{emptyTitle}</p>
+            <p className="orders-empty-desc">{emptyDesc}</p>
+          </div>
+        ) : (
+          orders.map(renderOrderRow)
+        )}
+      </div>
+    </div>
+  );
 
   return (
     <div className="dashboard-wrapper">
@@ -394,41 +470,38 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
           </div>
           
           <div className="orders-table-wrapper">
-            {displayHistory.length > 0 && (
-            <div className="orders-table-header">
-              <span>Placed</span>
-              <span>Date</span>
-              <span>Selections</span>
-              <span>Total Bill</span>
-              <span>Status</span>
-            </div>
+            {!hasAccessedSuite ? (
+              <div className="orders-empty-state">
+                <Package size={28} strokeWidth={1.5} className="orders-empty-icon" />
+                <p className="orders-empty-title">No orders</p>
+                <p className="orders-empty-desc">
+                  Enter your mobile number and tap Access Suite to load your order history.
+                </p>
+              </div>
+            ) : displayHistory.length === 0 ? (
+              <div className="orders-empty-state">
+                <Package size={28} strokeWidth={1.5} className="orders-empty-icon" />
+                <p className="orders-empty-title">No orders</p>
+                <p className="orders-empty-desc">
+                  You have not placed any orders yet. Your order history will appear here after your first checkout.
+                </p>
+              </div>
+            ) : (
+              <>
+                {renderOrdersSection(
+                  "Current Orders",
+                  activeOrders,
+                  "No active orders",
+                  "New orders appear here until the kitchen marks them as delivered."
+                )}
+                {renderOrdersSection(
+                  "Previous Orders",
+                  previousOrders,
+                  "No previous orders",
+                  "Completed orders move here after admin marks them as delivered."
+                )}
+              </>
             )}
-            
-            <div className="orders-list">
-              {displayHistory.length === 0 ? (
-                <div className="orders-empty-state">
-                  <Package size={28} strokeWidth={1.5} className="orders-empty-icon" />
-                  <p className="orders-empty-title">No orders</p>
-                  <p className="orders-empty-desc">
-                    {hasAccessedSuite
-                      ? "You have not placed any orders yet. Your order history will appear here after your first checkout."
-                      : "Enter your mobile number and tap Access Suite to load your order history."}
-                  </p>
-                </div>
-              ) : (
-                displayHistory.map((order, idx) => (
-                  <div key={idx} className="order-row">
-                    <span className="order-id">Confirmed</span>
-                    <span className="order-date">{order.date}</span>
-                    <span className="order-items" title={order.items}>{order.items}</span>
-                    <span className="order-total">₹{order.total.toFixed(2)}</span>
-                    <span className={`order-status ${order.statusClass || "processing"}`}>
-                      <span className="status-dot"></span> {order.status}
-                    </span>
-                  </div>
-                ))
-              )}
-            </div>
           </div>
         </div>
       </div>
@@ -438,6 +511,14 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
         onClose={() => setIsLocationVerifierOpen(false)} 
         onConfirm={setEditAddress} 
       />
+
+      {selectedOrder && (
+        <OrderDetailsModal
+          order={selectedOrder}
+          settings={deskSettings}
+          onClose={() => setSelectedOrder(null)}
+        />
+      )}
     </div>
   );
 }

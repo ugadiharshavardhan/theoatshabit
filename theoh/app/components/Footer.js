@@ -51,7 +51,7 @@ export default function Footer({ onDashboardToggle, setActiveSection }) {
             <span className="logo-telugu-text footer-telugu-text">!!ఓట్స్ హాబిట్!!</span>
           </div>
           <p className="brand-desc">
-            An avant-garde kitchen merging the refined craftsmanship of modern Tokyo gastronomy with Starbucks Reserve luxury coffee cultures and curated fine dining concepts.
+            A premium oats kitchen serving wholesome, delicious meals made with fresh ingredients and honest nutrition.
           </p>
           <div className="social-links">
             <a href="https://www.instagram.com/theoh.hyd" className="social-icon" aria-label="Instagram">
@@ -109,16 +109,7 @@ export default function Footer({ onDashboardToggle, setActiveSection }) {
 
       <div className="footer-bottom">
         <div className="copyright">
-          © {new Date().getFullYear()} THE OH!. Crafted for Epicureans. All rights reserved.
-        </div>
-        
-        {/* Payment Partner Badges */}
-        <div className="payment-partners">
-          <span className="payment-badge" title="Visa">Visa</span>
-          <span className="payment-badge" title="Mastercard">MC</span>
-          <span className="payment-badge" title="American Express">AMEX</span>
-          <span className="payment-badge" title="Apple Pay">Apple Pay</span>
-          <span className="payment-badge" title="Razorpay Secure">Razorpay</span>
+          © {new Date().getFullYear()} THE OH!. All rights reserved.
         </div>
       </div>
     </footer>

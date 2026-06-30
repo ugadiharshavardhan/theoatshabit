@@ -1,8 +1,25 @@
 import { NextResponse } from "next/server";
 import { formatOrderItemSummary } from "@/app/lib/cartDisplay";
+import { buildOrderEnjoyDetails, parseScheduleFromInstructions } from "@/app/lib/orderEnjoyDetails";
+import { resolveProductImage } from "@/app/lib/productImages";
+import { getPhoneLast10 } from "@/app/lib/phone";
 import { supabase } from "@/app/lib/supabaseClient";
 import { getWalletDetails, getUsedCouponCodes } from "@/app/lib/dbService";
 import { normalizeProfileAddress } from "@/app/lib/profileAddress";
+
+function parseOrderAddons(raw) {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
 
 export async function GET(request) {
   try {
@@ -17,10 +34,14 @@ export async function GET(request) {
     }
 
     const cleanPhone = phone.trim();
+    const phoneLast10 = getPhoneLast10(cleanPhone);
 
-    // 1. Fetch wallet details
-    const wallet = await getWalletDetails(cleanPhone);
-    const usedCouponCodes = await getUsedCouponCodes(cleanPhone);
+    // 1. Fetch wallet details (try normalized phone first)
+    let wallet = await getWalletDetails(phoneLast10);
+    if (!wallet.balance && !wallet.order_count) {
+      wallet = await getWalletDetails(cleanPhone);
+    }
+    const usedCouponCodes = await getUsedCouponCodes(phoneLast10);
 
     // Retrieve profile details to show guest name & address
     let customerName = "User";
@@ -28,11 +49,27 @@ export async function GET(request) {
     let favorites = [1, 3];
 
     // Try fetching from user_details table
-    const { data: userProfile, error: profileError } = await supabase
+    let userProfile = null;
+    let profileError = null;
+
+    const primaryProfile = await supabase
       .from("user_details")
       .select("customer_name, delivery_address, favorites")
-      .eq("phone", cleanPhone)
+      .eq("phone", phoneLast10)
       .maybeSingle();
+    userProfile = primaryProfile.data;
+    profileError = primaryProfile.error;
+
+    if (!userProfile) {
+      const altProfile = await supabase
+        .from("user_details")
+        .select("customer_name, delivery_address, favorites")
+        .eq("phone", cleanPhone)
+        .maybeSingle();
+      if (altProfile.data) {
+        userProfile = altProfile.data;
+      }
+    }
 
     if (userProfile && !profileError) {
       customerName = userProfile.customer_name || "User";
@@ -40,11 +77,22 @@ export async function GET(request) {
       favorites = userProfile.favorites || [1, 3];
     } else {
       // Fallback to PROFILE order row (saved profile only — not checkout orders)
-      const { data: profileOrder } = await supabase
+      let profileOrder = null;
+      const primaryProfileOrder = await supabase
         .from("orders")
         .select("customer_name, delivery_address, special_instructions")
-        .eq("id", `PROFILE-${cleanPhone}`)
+        .eq("id", `PROFILE-${phoneLast10}`)
         .maybeSingle();
+      profileOrder = primaryProfileOrder.data;
+
+      if (!profileOrder) {
+        const altProfileOrder = await supabase
+          .from("orders")
+          .select("customer_name, delivery_address, special_instructions")
+          .eq("id", `PROFILE-${cleanPhone}`)
+          .maybeSingle();
+        profileOrder = altProfileOrder.data;
+      }
 
       if (profileOrder) {
         customerName = profileOrder.customer_name || "User";
@@ -59,34 +107,58 @@ export async function GET(request) {
       }
     }
 
-    // 2. Fetch past orders with nested items, excluding PROFILE- orders
-    const { data: orders, error: ordersError } = await supabase
+    // 2. Fetch orders with nested items, excluding PROFILE- rows
+    const { data: ordersRaw, error: ordersError } = await supabase
       .from("orders")
       .select(`
         id,
         created_at,
         grand_total,
+        subtotal,
+        coin_discount,
+        promo_discount,
+        tax,
+        coins_earned,
         status,
         status_class,
         delivery_address,
+        customer_name,
+        customer_phone,
+        receiver_name,
+        receiver_phone,
+        special_instructions,
         order_items (
           name,
-          quantity
+          quantity,
+          price,
+          selected_addons
         )
       `)
-      .eq("customer_phone", cleanPhone)
+      .like("customer_phone", `%${phoneLast10}`)
       .not("id", "ilike", "PROFILE-%")
       .order("created_at", { ascending: false });
 
     if (ordersError) throw ordersError;
+
+    const orders = (ordersRaw || []).filter(
+      (order) => getPhoneLast10(order.customer_phone) === phoneLast10
+    );
+
+    const { data: settingsData } = await supabase.from("settings").select("*");
+    const settings = {};
+    if (settingsData) {
+      settingsData.forEach((entry) => {
+        settings[entry.key] = entry.value;
+      });
+    }
 
     // 3. Format past orders list to match client UI expectation
     const formattedOrders = orders.map((order) => {
       const itemsString = order.order_items
         ? order.order_items.map((item) => formatOrderItemSummary(item)).join(", ")
         : "No items listed";
-        
-      return {
+
+      const baseOrder = {
         id: order.id,
         date: new Date(order.created_at).toLocaleDateString("en-US", {
           month: "long",
@@ -94,10 +166,32 @@ export async function GET(request) {
           year: "numeric"
         }),
         items: itemsString,
-        total: parseFloat(order.grand_total),
+        total: parseFloat(order.grand_total || 0),
+        grandTotal: parseFloat(order.grand_total || 0),
+        subtotal: parseFloat(order.subtotal || 0),
+        coinDiscount: parseFloat(order.coin_discount || 0),
+        promoDiscount: parseFloat(order.promo_discount || 0),
+        tax: parseFloat(order.tax || 0),
+        coinsEarned: order.coins_earned || 0,
+        deliveryAddress: order.delivery_address || "",
+        customerName: order.customer_name || "",
+        customerPhone: order.customer_phone || "",
+        receiverName: order.receiver_name || "",
+        receiverPhone: order.receiver_phone || "",
+        deliveryDateTime: parseScheduleFromInstructions(order.special_instructions),
+        specialInstructions: order.special_instructions || "",
         status: order.status,
-        statusClass: order.status_class
+        statusClass: order.status_class,
+        itemsList: (order.order_items || []).map((item) => ({
+          name: item.name,
+          quantity: item.quantity,
+          price: parseFloat(item.price || 0),
+          selected_addons: parseOrderAddons(item.selected_addons),
+          image: resolveProductImage(null, "Oats", item.name)
+        }))
       };
+
+      return buildOrderEnjoyDetails(baseOrder, settings);
     });
 
     // Saved addresses for checkout — profile address only (not past order addresses)
@@ -109,7 +203,7 @@ export async function GET(request) {
     return NextResponse.json({
       success: true,
       wallet: {
-        phone: cleanPhone,
+        phone: phoneLast10,
         balance: wallet.balance,
         orderCount: wallet.order_count,
         customerName,

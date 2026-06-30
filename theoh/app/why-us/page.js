@@ -100,7 +100,7 @@ export default function WhyUsPage() {
                   <div className="why-us-feature-body">
                     <h4>A Proud Culinary Legacy</h4>
                     <p>
-                      We marry the refined simplicity of Tokyo's wellness philosophy with Starbucks Reserve gourmet coffee aesthetics. We take immense pride in crafting food that honors your body.
+                      We take immense pride in crafting wholesome oats meals with fresh ingredients, honest nutrition, and flavors that honor your body.
                     </p>
                   </div>
                 </div>

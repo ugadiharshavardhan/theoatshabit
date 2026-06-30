@@ -3,6 +3,8 @@
 import { useState, useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { ShoppingBag, User, Settings, Menu, X, Award, Coins } from "lucide-react";
+import SafeImage from "./SafeImage";
+import { BRAND_LOGO } from "../lib/productImages";
 
 export default function Navbar({ 
   onCartToggle, 
@@ -81,7 +83,7 @@ export default function Navbar({
       <div className="navbar-container">
         {/* Brand Logo */}
         <div className="navbar-logo" onClick={() => handleLinkClick("home")}>
-          <img src="/theoh-admin-logo.png" alt="THE OH!" className="navbar-logo-img" />
+          <SafeImage src={BRAND_LOGO} alt="THE OH!" className="navbar-logo-img" hideOnError />
           <div className="navbar-logo-text">
             <span className="logo-main-text">THE OH!</span>
             <span className="logo-telugu-text" style={{ color: "#ffffff" }}>!!ఓట్స్ హాబిట్!!</span>

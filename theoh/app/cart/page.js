@@ -148,19 +148,22 @@ export default function CartPage() {
     setSelectedItem(full);
   };
 
-  const handleOrderConfirmed = (orderId, grandTotal) => {
-    const newOrder = {
-      id: orderId || `order-${Date.now()}`,
-      date: new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }),
-      items: cart.map(c => `${c.name} x${c.quantity}`).join(", "),
-      total: grandTotal,
-      status: "Pending",
-      statusClass: "accepted"
-    };
+  const handleOrderConfirmed = (orderId, grandTotal, phone = "") => {
+    const active = (phone || syncedPhone || getStoredPhone() || "").trim();
+    if (!active) return;
 
-    const updatedHistory = [newOrder, ...orderHistory];
-    setOrderHistory(updatedHistory);
-    localStorage.setItem("theoh_history", JSON.stringify(updatedHistory));
+    setSyncedPhone(active);
+    localStorage.setItem("theoh_phone", active);
+    fetch(`/api/user?phone=${encodeURIComponent(active)}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success) {
+          setUserCoins(data.wallet.balance);
+          setOrderHistory(data.orders || []);
+          localStorage.setItem("theoh_history", JSON.stringify(data.orders || []));
+        }
+      })
+      .catch((err) => console.error("Error fetching profile after order:", err));
   };
 
   const handleCheckoutClose = () => {

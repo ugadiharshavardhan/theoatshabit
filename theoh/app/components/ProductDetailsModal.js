@@ -2,13 +2,24 @@
 
 import { useState, useEffect } from "react";
 import { DEFAULT_SIZE_LABEL } from "../lib/productSizes";
+import { resolveProductImage } from "../lib/productImages";
+import SafeImage from "./SafeImage";
 import { X, Star, Flame, Check, Plus, Minus } from "lucide-react";
 
-export default function ProductDetailsModal({ item, onClose, onAddToCart, cartLine = null, onUpdateCartLine = null }) {
+export default function ProductDetailsModal({
+  item,
+  onClose,
+  onAddToCart,
+  cartLine = null,
+  onUpdateCartLine = null,
+  initialSizeLabel = null
+}) {
   const [activeTab, setActiveTab] = useState("nutrition");
   const [quantity, setQuantity] = useState(1);
   const [selectedAddons, setSelectedAddons] = useState([]);
-  const [mainImage, setMainImage] = useState(item.image);
+  const [mainImage, setMainImage] = useState(
+    resolveProductImage(item.image, item.category, item.name)
+  );
   const sizes = Array.isArray(item.sizes) && item.sizes.length > 0
     ? item.sizes
     : [{ label: DEFAULT_SIZE_LABEL, price: parseFloat(item.price) || 0 }];
@@ -21,16 +32,17 @@ export default function ProductDetailsModal({ item, onClose, onAddToCart, cartLi
   useEffect(() => {
     setQuantity(cartLine?.quantity ?? 1);
     setSelectedAddons(cartLine?.selectedAddons ? [...cartLine.selectedAddons] : []);
-    setMainImage(item.image);
+    setMainImage(resolveProductImage(item.image, item.category, item.name));
     setActiveTab("ingredients");
     const sizeOptions = Array.isArray(item.sizes) && item.sizes.length > 0
       ? item.sizes
       : [{ label: DEFAULT_SIZE_LABEL, price: parseFloat(item.price) || 0 }];
-    const matchedSize = cartLine?.sizeLabel
-      ? sizeOptions.find((s) => s.label === cartLine.sizeLabel) || sizeOptions[0]
+    const preferredLabel = cartLine?.sizeLabel || initialSizeLabel;
+    const matchedSize = preferredLabel
+      ? sizeOptions.find((s) => s.label === preferredLabel) || sizeOptions[0]
       : sizeOptions[0];
     setSelectedSize(matchedSize);
-  }, [item, cartLine]);
+  }, [item, cartLine, initialSizeLabel]);
 
   const handleToggleAddon = (addon) => {
     if (selectedAddons.find(a => a.name === addon.name)) {
@@ -60,18 +72,14 @@ export default function ProductDetailsModal({ item, onClose, onAddToCart, cartLi
     if (isEditing) {
       onUpdateCartLine(payload);
     } else {
-      onAddToCart(payload);
+      onAddToCart(item, payload);
     }
     onClose();
   };
 
-  // Mock secondary gallery images
   const galleryImages = [
-    item.image,
-    "/hero_sushi_bowl.png",
-    "/wagyu_beef.png",
-    "/matcha_lava.png"
-  ].filter(Boolean);
+    resolveProductImage(item.image, item.category, item.name)
+  ];
 
   return (
     <div className="modal-overlay product-details-overlay" onClick={onClose}>
@@ -89,7 +97,13 @@ export default function ProductDetailsModal({ item, onClose, onAddToCart, cartLi
           {/* Gallery Section */}
           <div className="modal-gallery">
             <div className="main-image-wrapper">
-              <img src={mainImage} alt={item.name} className={`modal-main-image ${!inStock ? "card-image-dimmed" : ""}`} />
+              <SafeImage
+                src={mainImage}
+                category={item.category}
+                name={item.name}
+                alt={item.name}
+                className={`modal-main-image ${!inStock ? "card-image-dimmed" : ""}`}
+              />
               {!inStock && (
                 <div className="out-of-stock-overlay modal-out-of-stock">
                   <span className="out-of-stock-badge">Out of Stock</span>
@@ -97,15 +111,22 @@ export default function ProductDetailsModal({ item, onClose, onAddToCart, cartLi
               )}
             </div>
             <div className="gallery-thumbnails">
-              {galleryImages.map((img, idx) => (
-                <button
-                  key={idx}
-                  className={`thumbnail-btn ${mainImage === img ? "active" : ""}`}
-                  onClick={() => setMainImage(img)}
-                >
-                  <img src={img} alt="thumbnail" className="thumbnail-img" />
-                </button>
-              ))}
+              {galleryImages.length > 1 &&
+                galleryImages.map((img, idx) => (
+                  <button
+                    key={idx}
+                    className={`thumbnail-btn ${mainImage === img ? "active" : ""}`}
+                    onClick={() => setMainImage(img)}
+                  >
+                    <SafeImage
+                      src={img}
+                      category={item.category}
+                      name={item.name}
+                      alt="thumbnail"
+                      className="thumbnail-img"
+                    />
+                  </button>
+                ))}
             </div>
           </div>
 
@@ -157,7 +178,7 @@ export default function ProductDetailsModal({ item, onClose, onAddToCart, cartLi
             {/* Customization Addons */}
             {item.category !== "Butter" && addonsList.length > 0 && (
               <div className="details-section customization-section">
-                <h4 className="section-title">Elevate Your Dish</h4>
+                <h4 className="section-title">Fill Your Bowl With</h4>
                 <div className="addons-grid">
                   {addonsList.map((addon) => {
                     const isChecked = selectedAddons.some(a => a.name === addon.name);
