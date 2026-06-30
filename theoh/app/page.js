@@ -719,7 +719,7 @@ export default function Home() {
           {/* SECTION 3: MENU FILTER & PRODUCTS CATALOG */}
           <section id="menu" className="menu-section section-padding">
             <div className="section-header catalog-section-header" style={{ textAlign: "left", alignItems: "flex-start", marginBottom: "30px" }}>
-              <h2 className="section-title catalog-title">Order Items</h2>
+              <h2 className="catalog-title">Order Items</h2>
             </div>
 
             {/* Category selection tabs */}

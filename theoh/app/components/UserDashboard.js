@@ -4,7 +4,6 @@ import { useState, useEffect } from "react";
 import { Award, Package, MapPin, Coins, Phone, Mail } from "lucide-react";
 import LocationVerifierModal from "./LocationVerifierModal";
 import { normalizeProfileAddress } from "../lib/profileAddress";
-import TermsOfServiceBlock from "./TermsOfServiceBlock";
 import { hasMapLinkInAddress } from "../lib/delivery";
 
 function getDisplayAddress(addr) {
@@ -432,10 +431,6 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
             </div>
           </div>
         </div>
-      </div>
-
-      <div className="dashboard-card terms-card span-2 glass-effect" style={{ marginTop: "24px" }}>
-        <TermsOfServiceBlock compact />
       </div>
 
       <LocationVerifierModal 
