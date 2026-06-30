@@ -110,9 +110,9 @@ export default function Navbar({
             <span className="coin-count" style={{ color: "#C9A227", fontWeight: "700" }}>{userCoins}</span>
           </div>
 
-          {/* User Dashboard Trigger */}
+          {/* User Dashboard Trigger — desktop only (mobile: hamburger menu) */}
           <button 
-            className={`action-btn ${activeDashboard === "user" ? "active" : ""}`}
+            className={`action-btn navbar-profile-btn ${activeDashboard === "user" ? "active" : ""}`}
             onClick={() => {
               if (typeof window !== "undefined") {
                 window.location.href = "/profile";

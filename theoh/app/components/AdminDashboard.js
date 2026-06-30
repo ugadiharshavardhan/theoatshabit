@@ -234,14 +234,14 @@ export default function AdminDashboard({
     const checkSession = async () => {
       try {
         if (typeof window !== "undefined" && !sessionStorage.getItem(ADMIN_TAB_SESSION_KEY)) {
-          await fetch("/api/admin/auth", {
+          await fetch("/api/admin-auth", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ action: "logout" })
           });
           return;
         }
-        const res = await fetch("/api/admin/auth");
+        const res = await fetch("/api/admin-auth");
         const data = await parseJsonResponse(res);
         if (data.success && data.authenticated) {
           setIsAuthenticated(true);
@@ -288,7 +288,7 @@ export default function AdminDashboard({
     setAuthLoading(true);
 
     try {
-      const res = await fetch("/api/admin/auth", {
+      const res = await fetch("/api/admin-auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "send-otp", email: trimmed })
@@ -316,7 +316,7 @@ export default function AdminDashboard({
     setAuthLoading(true);
 
     try {
-      const res = await fetch("/api/admin/auth", {
+      const res = await fetch("/api/admin-auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -344,7 +344,7 @@ export default function AdminDashboard({
 
   const handleLogout = async () => {
     try {
-      await fetch("/api/admin/auth", {
+      await fetch("/api/admin-auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "logout" })

@@ -683,30 +683,39 @@ button {
   }
 
   .catalog-products-grid {
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: 36px;
-    max-width: 1520px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 32px;
+    max-width: 1680px;
   }
 
   .menu-card-wrapper .card-title {
-    font-size: 1.35rem;
+    font-size: 1.45rem;
   }
 
   .menu-card-wrapper .card-description {
-    font-size: 0.92rem;
+    font-size: 0.98rem;
     -webkit-line-clamp: 3;
   }
 
   .menu-card-wrapper .card-price {
-    font-size: 1.15rem;
+    font-size: 1.28rem;
   }
 
   .menu-card-wrapper .card-image-container {
-    padding-top: 78%;
+    padding-top: 82%;
   }
 
   .menu-card-wrapper .card-content {
-    padding: 22px !important;
+    padding: 26px !important;
+  }
+
+  .menu-card-wrapper .card-add-btn {
+    padding: 10px 16px !important;
+    font-size: 0.82rem !important;
+  }
+
+  .menu-card-wrapper .card-meta {
+    font-size: 0.78rem !important;
   }
 }
 
@@ -1742,20 +1751,8 @@ button {
 
 @media (max-width: 768px) {
   .splash-sticker {
-    width: 68px;
-    height: 68px;
-    border-width: 3px;
+    display: none !important;
   }
-
-  .splash-sticker-ml,
-  .splash-sticker-mr {
-    display: none;
-  }
-
-  .splash-sticker-tl { top: 4%; left: 3%; }
-  .splash-sticker-tr { top: 4%; right: 3%; }
-  .splash-sticker-bl { bottom: 4%; left: 3%; }
-  .splash-sticker-br { bottom: 4%; right: 3%; }
 
   .splash-brand-title {
     font-size: 2rem;

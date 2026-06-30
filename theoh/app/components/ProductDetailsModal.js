@@ -74,14 +74,17 @@ export default function ProductDetailsModal({ item, onClose, onAddToCart, cartLi
   ].filter(Boolean);
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-container glass-effect" onClick={(e) => e.stopPropagation()}>
-        
-        {/* Close Button */}
-        <button className="modal-close-btn" onClick={onClose}>
-          <X size={20} />
-        </button>
+    <div className="modal-overlay product-details-overlay" onClick={onClose}>
+      <button
+        className="modal-close-btn product-details-close"
+        onClick={(e) => { e.stopPropagation(); onClose(); }}
+        type="button"
+        aria-label="Close"
+      >
+        <X size={20} strokeWidth={2.5} />
+      </button>
 
+      <div className="modal-container glass-effect" onClick={(e) => e.stopPropagation()}>
         <div className="modal-grid">
           {/* Gallery Section */}
           <div className="modal-gallery">

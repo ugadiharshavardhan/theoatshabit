@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { formatOrderItemSummary } from "../lib/cartDisplay";
+import { formatOrderItemSummary } from "@/app/lib/cartDisplay";
 import { supabase } from "@/app/lib/supabaseClient";
 import { getWalletDetails, getUsedCouponCodes } from "@/app/lib/dbService";
 import { normalizeProfileAddress } from "@/app/lib/profileAddress";
