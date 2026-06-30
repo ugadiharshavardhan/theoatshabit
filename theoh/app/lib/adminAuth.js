@@ -1,7 +1,13 @@
 import crypto from "crypto";
 import { cookies } from "next/headers";
 
-export const ADMIN_EMAIL = "ugadiharshavardhan@gmail.com";
+export const ADMIN_EMAILS = [
+  "theoh2026hyd@gmail.com",
+  "ugadiharshavardhan@gmail.com"
+];
+
+/** Primary admin inbox (legacy export) */
+export const ADMIN_EMAIL = ADMIN_EMAILS[0];
 const OTP_TTL_MS = 10 * 60 * 1000;
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const SESSION_COOKIE = "theoh_admin_session";
@@ -15,7 +21,7 @@ function normalizeEmail(email) {
 }
 
 function isAuthorizedEmail(email) {
-  return normalizeEmail(email) === ADMIN_EMAIL;
+  return ADMIN_EMAILS.includes(normalizeEmail(email));
 }
 
 function getOtpStore() {

@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import AdminDashboard from "../components/AdminDashboard";
 import { parseJsonResponse } from "../lib/fetchJson";
+import { ADMIN_SECTION_KEYS } from "../lib/adminSyncSections";
 
 export default function AdminPage() {
   const [menuItems, setMenuItems] = useState([]);
@@ -23,18 +24,17 @@ export default function AdminPage() {
   const [isAdminAuthed, setIsAdminAuthed] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
 
-  // Audio synthesizer function for new order alerts
   const triggerOrderChime = (order) => {
     try {
       const AudioContext = window.AudioContext || window.webkitAudioContext;
       if (!AudioContext) return;
       const ctx = new AudioContext();
       const now = ctx.currentTime;
-      
+
       const osc1 = ctx.createOscillator();
       const gain1 = ctx.createGain();
       osc1.type = "sine";
-      osc1.frequency.setValueAtTime(783.99, now); // G5 note
+      osc1.frequency.setValueAtTime(783.99, now);
       gain1.gain.setValueAtTime(0, now);
       gain1.gain.linearRampToValueAtTime(0.15, now + 0.05);
       gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
@@ -42,11 +42,11 @@ export default function AdminPage() {
       gain1.connect(ctx.destination);
       osc1.start(now);
       osc1.stop(now + 0.4);
-      
+
       const osc2 = ctx.createOscillator();
       const gain2 = ctx.createGain();
       osc2.type = "sine";
-      osc2.frequency.setValueAtTime(1046.50, now + 0.12); // C6 note
+      osc2.frequency.setValueAtTime(1046.50, now + 0.12);
       gain2.gain.setValueAtTime(0, now + 0.12);
       gain2.gain.linearRampToValueAtTime(0.15, now + 0.17);
       gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
@@ -55,7 +55,6 @@ export default function AdminPage() {
       osc2.start(now + 0.12);
       osc2.stop(now + 0.6);
 
-      // Desktop visual notifications trigger
       if (typeof window !== "undefined" && "Notification" in window) {
         if (Notification.permission === "default") {
           Notification.requestPermission();
@@ -71,50 +70,67 @@ export default function AdminPage() {
     }
   };
 
-  const fetchAdminData = async ({ playChime = true } = {}) => {
+  const applyAdminPayload = (data, { playChime = false, section = null } = {}) => {
+    const keys = section && ADMIN_SECTION_KEYS[section]
+      ? ADMIN_SECTION_KEYS[section]
+      : Object.keys(data).filter((k) => k !== "success" && k !== "section");
+
+    if (keys.includes("stats") && data.stats !== undefined) {
+      setAdminStats(data.stats);
+    }
+
+    if (keys.includes("orders") && data.orders !== undefined) {
+      setActiveOrders((prevOrders) => {
+        if (
+          playChime &&
+          prevOrders &&
+          prevOrders.length > 0 &&
+          data.orders &&
+          data.orders.length > prevOrders.length
+        ) {
+          const prevIds = prevOrders.map((o) => o.id);
+          const newOrders = data.orders.filter((o) => !prevIds.includes(o.id));
+          if (newOrders.length > 0) {
+            triggerOrderChime(newOrders[0]);
+          }
+        }
+        return data.orders;
+      });
+    }
+
+    if (keys.includes("logs") && data.logs !== undefined) setAdminLogs(data.logs);
+    if (keys.includes("categories") && data.categories !== undefined) setAdminCategories(data.categories);
+    if (keys.includes("products") && data.products !== undefined) setAdminProducts(data.products);
+    if (keys.includes("addons") && data.addons !== undefined) setAdminAddons(data.addons);
+    if (keys.includes("coupons") && data.coupons !== undefined) setAdminCoupons(data.coupons);
+    if (keys.includes("customers") && data.customers !== undefined) setAdminCustomers(data.customers);
+    if (keys.includes("payments") && data.payments !== undefined) setAdminPayments(data.payments);
+    if (keys.includes("settings") && data.settings !== undefined) setAdminSettings({ ...data.settings });
+    if (keys.includes("updates") && data.updates !== undefined) setAdminUpdates(data.updates || []);
+    if (keys.includes("events") && data.events !== undefined) setAdminEvents(data.events || []);
+    if (keys.includes("upcomingItems") && data.upcomingItems !== undefined) {
+      setAdminUpcomingItems(data.upcomingItems || []);
+    }
+    if (keys.includes("contacts") && data.contacts !== undefined) setAdminContacts(data.contacts || []);
+  };
+
+  const fetchAdminData = async ({ section = "dashboard", playChime = false } = {}) => {
     try {
       setIsSyncing(true);
-      const res = await fetch(`/api/admin?_=${Date.now()}`, {
-        cache: "no-store",
-        headers: { "Cache-Control": "no-cache, no-store" }
-      });
+      const res = await fetch(
+        `/api/admin?section=${encodeURIComponent(section)}&_=${Date.now()}`,
+        {
+          cache: "no-store",
+          headers: { "Cache-Control": "no-cache, no-store" }
+        }
+      );
       if (res.status === 401) {
         setIsAdminAuthed(false);
         return false;
       }
       const data = await parseJsonResponse(res);
       if (data.success) {
-        setAdminStats(data.stats);
-
-        setActiveOrders((prevOrders) => {
-          if (
-            playChime &&
-            prevOrders &&
-            prevOrders.length > 0 &&
-            data.orders &&
-            data.orders.length > prevOrders.length
-          ) {
-            const prevIds = prevOrders.map((o) => o.id);
-            const newOrders = data.orders.filter((o) => !prevIds.includes(o.id));
-            if (newOrders.length > 0) {
-              triggerOrderChime(newOrders[0]);
-            }
-          }
-          return data.orders;
-        });
-
-        setAdminLogs(data.logs);
-        setAdminCategories(data.categories);
-        setAdminProducts(data.products);
-        setAdminAddons(data.addons);
-        setAdminCoupons(data.coupons);
-        setAdminCustomers(data.customers);
-        setAdminPayments(data.payments);
-        setAdminSettings({ ...data.settings });
-        setAdminUpdates(data.updates || []);
-        setAdminEvents(data.events || []);
-        setAdminUpcomingItems(data.upcomingItems || []);
-        setAdminContacts(data.contacts || []);
+        applyAdminPayload(data, { playChime, section: data.section || section });
         return true;
       }
       return false;
@@ -126,12 +142,10 @@ export default function AdminPage() {
     }
   };
 
-  // Poll kitchen queues and overview stats periodically (only when authenticated)
+  // Load all admin data once after login — sync button refreshes active tab only
   useEffect(() => {
     if (!isAdminAuthed) return;
-    fetchAdminData({ playChime: false });
-    const interval = setInterval(() => fetchAdminData({ playChime: true }), 5000);
-    return () => clearInterval(interval);
+    fetchAdminData({ section: "all", playChime: false });
   }, [isAdminAuthed]);
 
   const handleUpdateOrderStatus = async (orderId, newStatus, statusClass) => {
@@ -148,7 +162,7 @@ export default function AdminPage() {
       });
       const data = await res.json();
       if (data.success) {
-        fetchAdminData();
+        fetchAdminData({ section: "orders", playChime: false });
       }
     } catch (err) {
       console.error("Failed to update status on admin dashboard:", err);
@@ -157,8 +171,8 @@ export default function AdminPage() {
 
   return (
     <div style={{ background: "#0A0B09", minHeight: "100vh", padding: "0" }}>
-      <AdminDashboard 
-        menuItems={menuItems} 
+      <AdminDashboard
+        menuItems={menuItems}
         activeOrders={activeOrders}
         stats={adminStats}
         logs={adminLogs}
@@ -174,7 +188,7 @@ export default function AdminPage() {
         upcomingItems={adminUpcomingItems}
         contacts={adminContacts}
         onUpdateOrderStatus={handleUpdateOrderStatus}
-        onRefreshData={() => fetchAdminData({ playChime: false })}
+        onRefreshData={(section) => fetchAdminData({ section: section || "dashboard", playChime: false })}
         isSyncing={isSyncing}
         onAuthChange={setIsAdminAuthed}
       />

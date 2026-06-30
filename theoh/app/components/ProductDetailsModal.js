@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { DEFAULT_SIZE_LABEL } from "../lib/productSizes";
 import { X, Star, Flame, Check, Plus, Minus } from "lucide-react";
 
 export default function ProductDetailsModal({ item, onClose, onAddToCart, cartLine = null, onUpdateCartLine = null }) {
@@ -10,7 +11,7 @@ export default function ProductDetailsModal({ item, onClose, onAddToCart, cartLi
   const [mainImage, setMainImage] = useState(item.image);
   const sizes = Array.isArray(item.sizes) && item.sizes.length > 0
     ? item.sizes
-    : [{ label: "Regular", price: parseFloat(item.price) || 0 }];
+    : [{ label: DEFAULT_SIZE_LABEL, price: parseFloat(item.price) || 0 }];
   const [selectedSize, setSelectedSize] = useState(sizes[0]);
 
   const isEditing = cartLine != null && typeof onUpdateCartLine === "function";
@@ -24,7 +25,7 @@ export default function ProductDetailsModal({ item, onClose, onAddToCart, cartLi
     setActiveTab("ingredients");
     const sizeOptions = Array.isArray(item.sizes) && item.sizes.length > 0
       ? item.sizes
-      : [{ label: "Regular", price: parseFloat(item.price) || 0 }];
+      : [{ label: DEFAULT_SIZE_LABEL, price: parseFloat(item.price) || 0 }];
     const matchedSize = cartLine?.sizeLabel
       ? sizeOptions.find((s) => s.label === cartLine.sizeLabel) || sizeOptions[0]
       : sizeOptions[0];

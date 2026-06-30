@@ -236,6 +236,10 @@ export default function CartPage() {
               localStorage.setItem("theoh_coins", updatedCoins.toString());
             }}
             settings={settings}
+            onNavigateAfterSuccess={(target) => {
+              handleCheckoutClose();
+              window.location.href = target === "history" ? "/profile" : "/?section=menu";
+            }}
             activeCoupons={activeCoupons}
             syncedPhone={syncedPhone}
             menuItems={menuItems}

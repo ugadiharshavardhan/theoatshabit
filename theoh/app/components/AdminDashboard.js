@@ -224,7 +224,7 @@ export default function AdminDashboard({
   const handleSyncLiveData = async () => {
     if (isSyncing || !onRefreshData) return;
     settingsDirtyRef.current = false;
-    await onRefreshData();
+    await onRefreshData(activeTab);
   };
 
   // Load Auth Status — tab session only (clears when tab is closed)
@@ -330,7 +330,6 @@ export default function AdminDashboard({
         setIsAuthenticated(true);
         setAuthError("");
         if (onAuthChange) onAuthChange(true);
-        if (onRefreshData) onRefreshData();
       } else {
         setAuthError(data.error || "Invalid OTP.");
       }
@@ -371,7 +370,7 @@ export default function AdminDashboard({
       });
       const data = await res.json();
       if (data.success) {
-        if (onRefreshData) onRefreshData();
+        if (onRefreshData) onRefreshData(activeTab);
         return { success: true, data: data.data };
       } else {
         alert("Operation Error: " + data.error);
@@ -695,7 +694,7 @@ export default function AdminDashboard({
       upcomingItem: {
         name: upcomingItemForm.name,
         description: upcomingItemForm.description,
-        image: upcomingItemForm.image || "/theoh.jpg"
+        image: upcomingItemForm.image || "/theoh-admin-logo.png"
       }
     };
     const res = await executeAction(payload);
@@ -1724,7 +1723,7 @@ export default function AdminDashboard({
                         <input type="text" value={productForm.name} onChange={(e)=>setProductForm({...productForm, name: e.target.value})} required />
                       </div>
                       <div className="input-group">
-                        <label>Size Prices — Regular, Medium, Large (₹)</label>
+                        <label>Size Prices — Small, Medium, Large (₹)</label>
                         <input
                           type="text"
                           inputMode="decimal"
@@ -1740,7 +1739,7 @@ export default function AdminDashboard({
                           required
                         />
                         <small style={{ display: "block", marginTop: "6px", color: "rgba(255,255,255,0.45)", fontSize: "11px" }}>
-                          Enter three comma-separated prices for Regular, Medium, and Large.
+                          Enter three comma-separated prices for Small, Medium, and Large.
                         </small>
                       </div>
                     </div>
@@ -2335,7 +2334,7 @@ export default function AdminDashboard({
                                     address: editingCustomerFields.address
                                   });
                                   setEditingCustomerFields(null);
-                                  if (onRefreshData) onRefreshData();
+                                  if (onRefreshData) onRefreshData(activeTab);
                                 } else {
                                   alert("Failed to save: " + resData.error);
                                 }

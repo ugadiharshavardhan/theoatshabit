@@ -7,6 +7,7 @@ import {
 } from "@/app/lib/productSizes";
 import { normalizeProfileAddress } from "@/app/lib/profileAddress";
 import { isAdminAuthenticated } from "@/app/lib/adminAuth";
+import { getSectionFetchNeeds, pickSectionPayload } from "@/app/lib/adminSyncSections";
 import {
   updateOrderStatus,
   getAdminLogs,
@@ -38,30 +39,36 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request) {
   try {
     if (!(await isAdminAuthenticated())) {
       return NextResponse.json({ success: false, error: "Unauthorized." }, { status: 401 });
     }
 
-    // 1. Fetch tables parallelly to compile dashboard stats and CRUD indexes
-    // Fetch user_details safely — table may not exist in all environments
+    const section = new URL(request.url).searchParams.get("section") || "all";
+    const need = getSectionFetchNeeds(section);
+
+    // Fetch user_details when building customer records
     let userDetailsMap = {};
-    try {
-      const { data: udRows, error: udError } = await supabase
-        .from("user_details")
-        .select("phone, customer_name, delivery_address");
-      if (!udError && udRows) {
-        udRows.forEach(u => {
-          userDetailsMap[u.phone] = {
-            name: u.customer_name,
-            address: normalizeProfileAddress(u.delivery_address)
-          };
-        });
+    if (need.userDetails) {
+      try {
+        const { data: udRows, error: udError } = await supabase
+          .from("user_details")
+          .select("phone, customer_name, delivery_address");
+        if (!udError && udRows) {
+          udRows.forEach((u) => {
+            userDetailsMap[u.phone] = {
+              name: u.customer_name,
+              address: normalizeProfileAddress(u.delivery_address)
+            };
+          });
+        }
+      } catch (_) {
+        // user_details table not available — fall back to PROFILE- rows
       }
-    } catch (_) {
-      // user_details table not available — fall back to PROFILE- rows
     }
+
+    const empty = { data: [], error: null };
 
     const [
       ordersRes,
@@ -75,16 +82,36 @@ export async function GET() {
       updatesRes,
       eventsRes
     ] = await Promise.all([
-      supabase.from("orders").select("*, order_items(*)").order("created_at", { ascending: false }),
-      supabase.from("categories").select("*").order("id", { ascending: true }),
-      supabase.from("products").select("*, categories(name)").order("id", { ascending: true }),
-      supabase.from("product_addons").select("*").order("id", { ascending: true }),
-      supabase.from("coupons").select("*").order("created_at", { ascending: false }),
-      supabase.from("coin_wallet").select("*"),
-      supabase.from("settings").select("*"),
-      supabase.from("admin_order_logs").select("*").order("created_at", { ascending: false }).limit(30),
-      supabase.from("business_updates").select("*").order("created_at", { ascending: false }),
-      supabase.from("events").select("*").order("event_date", { ascending: true })
+      need.orders
+        ? supabase.from("orders").select("*, order_items(*)").order("created_at", { ascending: false })
+        : Promise.resolve(empty),
+      need.categories
+        ? supabase.from("categories").select("*").order("id", { ascending: true })
+        : Promise.resolve(empty),
+      need.products
+        ? supabase.from("products").select("*, categories(name)").order("id", { ascending: true })
+        : Promise.resolve(empty),
+      need.addons
+        ? supabase.from("product_addons").select("*").order("id", { ascending: true })
+        : Promise.resolve(empty),
+      need.coupons
+        ? supabase.from("coupons").select("*").order("created_at", { ascending: false })
+        : Promise.resolve(empty),
+      need.wallets
+        ? supabase.from("coin_wallet").select("*")
+        : Promise.resolve(empty),
+      need.settings
+        ? supabase.from("settings").select("*")
+        : Promise.resolve(empty),
+      need.logs
+        ? supabase.from("admin_order_logs").select("*").order("created_at", { ascending: false }).limit(30)
+        : Promise.resolve(empty),
+      need.updates
+        ? supabase.from("business_updates").select("*").order("created_at", { ascending: false })
+        : Promise.resolve(empty),
+      need.events
+        ? supabase.from("events").select("*").order("event_date", { ascending: true })
+        : Promise.resolve(empty)
     ]);
 
     if (ordersRes.error) throw ordersRes.error;
@@ -306,42 +333,56 @@ export async function GET() {
     });
 
     let updates = [];
-    if (updatesRes && !updatesRes.error) {
-      updates = updatesRes.data || [];
-    } else {
-      console.warn("Failsafe: business_updates table not available:", updatesRes?.error?.message);
+    if (need.updates) {
+      if (updatesRes && !updatesRes.error) {
+        updates = updatesRes.data || [];
+      } else {
+        console.warn("Failsafe: business_updates table not available:", updatesRes?.error?.message);
+      }
     }
 
     let events = [];
-    if (eventsRes && !eventsRes.error) {
-      events = eventsRes.data || [];
-    } else {
-      console.warn("Failsafe: events table not available:", eventsRes?.error?.message);
+    if (need.events) {
+      if (eventsRes && !eventsRes.error) {
+        events = eventsRes.data || [];
+      } else {
+        console.warn("Failsafe: events table not available:", eventsRes?.error?.message);
+      }
     }
 
     // Safely fetch upcoming_items with fallback
     let upcomingItems = [];
-    try {
-      const { data: upcomingData, error: upcomingError } = await supabase.from('upcoming_items').select('*').order('created_at', { ascending: false });
-      if (!upcomingError && upcomingData) {
-        upcomingItems = upcomingData;
+    if (need.upcoming) {
+      try {
+        const { data: upcomingData, error: upcomingError } = await supabase
+          .from("upcoming_items")
+          .select("*")
+          .order("created_at", { ascending: false });
+        if (!upcomingError && upcomingData) {
+          upcomingItems = upcomingData;
+        }
+      } catch (e) {
+        console.warn("Upcoming items failsafe", e);
       }
-    } catch (e) {
-      console.warn("Upcoming items failsafe", e);
     }
 
     // Safely fetch contact submissions with fallback
     let contacts = [];
-    try {
-      const { data: contactsData, error: contactsError } = await supabase.from('contact_submissions').select('*').order('created_at', { ascending: false });
-      if (!contactsError && contactsData) {
-        contacts = contactsData;
+    if (need.contacts) {
+      try {
+        const { data: contactsData, error: contactsError } = await supabase
+          .from("contact_submissions")
+          .select("*")
+          .order("created_at", { ascending: false });
+        if (!contactsError && contactsData) {
+          contacts = contactsData;
+        }
+      } catch (e) {
+        console.warn("Contact submissions failsafe", e);
       }
-    } catch (e) {
-      console.warn("Contact submissions failsafe", e);
     }
 
-    return NextResponse.json({
+    const fullPayload = {
       success: true,
       stats,
       orders: formattedOrders,
@@ -357,7 +398,9 @@ export async function GET() {
       events,
       upcomingItems,
       contacts
-    });
+    };
+
+    return NextResponse.json(pickSectionPayload(section, fullPayload));
 
   } catch (error) {
     console.error("Error retrieving admin details:", error);

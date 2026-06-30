@@ -51,7 +51,7 @@ export async function POST(request) {
       storeOtp(normalized, code);
 
       try {
-        await sendAdminOtpEmail(ADMIN_EMAIL, code);
+        await sendAdminOtpEmail(normalized, code);
       } catch (mailError) {
         console.error("Failed to send admin OTP email:", mailError);
         return NextResponse.json(

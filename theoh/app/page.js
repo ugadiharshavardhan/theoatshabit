@@ -11,6 +11,7 @@ import CheckoutStepper from "./components/CheckoutStepper";
 import UserDashboard from "./components/UserDashboard";
 import PhoneAccessModal from "./components/PhoneAccessModal";
 import { isValidPhone, getStoredPhone } from "./lib/phone";
+import { DEFAULT_SIZE_LABEL } from "./lib/productSizes";
 
 const INITIAL_MENU = [
   { id: 1, name: "All Mix Oats (Fruits & Nuts)", price: 180.00, calories: 350, rating: 4.8, category: "Oats", subCategory: "oats signature", description: "Premium oats packed with a healthy mix of dry nuts and delicious fresh seasonal fruits.", image: "/all_mix_oats.png", inStock: true },
@@ -298,7 +299,7 @@ export default function Home() {
       ? item.selectedAddons
       : [];
     const quantity = overrides.quantity ?? item.quantity ?? 1;
-    const sizeLabel = overrides.sizeLabel ?? item.sizeLabel ?? "Regular";
+    const sizeLabel = overrides.sizeLabel ?? item.sizeLabel ?? DEFAULT_SIZE_LABEL;
     const unitPrice = overrides.price ?? item.price;
     return {
       ...item,
@@ -313,7 +314,7 @@ export default function Home() {
   };
 
   const cartLineKey = (line) =>
-    `${Number(line.id)}|${line.sizeLabel || "Regular"}|${normalizeAddonKey(line.selectedAddons)}`;
+    `${Number(line.id)}|${line.sizeLabel || DEFAULT_SIZE_LABEL}|${normalizeAddonKey(line.selectedAddons)}`;
 
   const handleAddToCart = (item, details = null) => {
     const source = details || item;
@@ -323,7 +324,7 @@ export default function Home() {
       selectedAddons: source.selectedAddons,
       quantity: source.quantity || 1,
       price: source.price ?? item.price,
-      sizeLabel: source.sizeLabel || item.sizeLabel || "Regular"
+      sizeLabel: source.sizeLabel || item.sizeLabel || DEFAULT_SIZE_LABEL
     });
 
     setCart((prevCart) => {
@@ -369,7 +370,7 @@ export default function Home() {
     });
   };
 
-  const handleIncrementQty = (item, sizeLabel = "Regular", price = null) => {
+  const handleIncrementQty = (item, sizeLabel = DEFAULT_SIZE_LABEL, price = null) => {
     if (item.inStock === false || item.in_stock === false) return;
     setCart((prevCart) => {
       const line = buildCartLine(item, {
@@ -391,7 +392,7 @@ export default function Home() {
     });
   };
 
-  const handleDecrementQty = (item, sizeLabel = "Regular", price = null) => {
+  const handleDecrementQty = (item, sizeLabel = DEFAULT_SIZE_LABEL, price = null) => {
     setCart((prevCart) => {
       const line = buildCartLine(item, {
         sizeLabel,
@@ -623,6 +624,10 @@ export default function Home() {
             onClose={handleCheckoutClose}
             addUserCoins={(coins) => setUserCoins(prev => prev + coins)}
             onViewDashboard={() => setActiveDashboard("user")}
+            onNavigateAfterSuccess={(target) => {
+              handleCheckoutClose();
+              window.location.href = target === "history" ? "/profile" : "/?section=menu";
+            }}
             settings={settings}
             syncedPhone={syncedPhone}
             activeCoupons={activeCoupons}
@@ -643,7 +648,7 @@ export default function Home() {
             </video>
             
             <img 
-              src="/theoh.jpg" 
+              src="/theoh-admin-logo.png" 
               alt="The OH Logo" 
               style={{
                 position: "absolute",

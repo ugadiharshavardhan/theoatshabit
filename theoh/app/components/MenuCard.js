@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import { DEFAULT_SIZE_LABEL } from "../lib/productSizes";
 import { Star, Flame, Eye, Heart, Plus, ChevronDown } from "lucide-react";
 
 function isItemInStock(item) {
@@ -20,7 +21,7 @@ export default function MenuCard({
   const inStock = isItemInStock(item);
   const sizes = Array.isArray(item.sizes) && item.sizes.length > 0
     ? item.sizes
-    : [{ label: "Regular", price: parseFloat(item.price) || 0 }];
+    : [{ label: DEFAULT_SIZE_LABEL, price: parseFloat(item.price) || 0 }];
   const hasMultipleSizes = sizes.length > 1;
   const minPrice = Math.min(...sizes.map((s) => Number(s.price) || 0));
 
@@ -30,7 +31,7 @@ export default function MenuCard({
   const totalCartQty = cartLines.reduce((sum, line) => sum + (line.quantity || 0), 0);
 
   const getQtyForSize = (label) => {
-    const line = cartLines.find((l) => (l.sizeLabel || "Regular") === label);
+    const line = cartLines.find((l) => (l.sizeLabel || DEFAULT_SIZE_LABEL) === label);
     return line?.quantity || 0;
   };
 

@@ -1,4 +1,6 @@
-export const SIZE_LABELS = ["Regular", "Medium", "Large"];
+export const SIZE_LABELS = ["Small", "Medium", "Large"];
+
+export const DEFAULT_SIZE_LABEL = "Small";
 
 export function stripSizePricesFromDescription(description = "") {
   if (!description) return "";

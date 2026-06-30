@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from "react";
 import { Check, CreditCard, Landmark, Truck, ShieldCheck, ShoppingCart, Award, ExternalLink, Trash2, MapPin } from "lucide-react";
 import LocationVerifierModal from "./LocationVerifierModal";
 import ProductDetailsModal from "./ProductDetailsModal";
+import TermsOfServiceBlock from "./TermsOfServiceBlock";
 import { hasMapLinkInAddress, getDeliveryRouteMapEmbedUrl, getDeliveryRouteMapLink } from "../lib/delivery";
 import { calculateCoinsEarned } from "../lib/coins";
 import { getSettingNumber, hasSettingsLoaded } from "../lib/settings";
@@ -15,6 +16,7 @@ export default function CheckoutStepper({
   onClose,
   addUserCoins,
   onViewDashboard,
+  onNavigateAfterSuccess,
   settings = {},
   syncedPhone = "",
   activeCoupons = [],
@@ -109,6 +111,8 @@ export default function CheckoutStepper({
   const [detailItem, setDetailItem] = useState(null);
   const [detailCartIndex, setDetailCartIndex] = useState(null);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [showTermsModal, setShowTermsModal] = useState(false);
   const [earnedCoins, setEarnedCoins] = useState(0);
   const [confirmedSnapshot, setConfirmedSnapshot] = useState(null);
 
@@ -426,6 +430,41 @@ export default function CheckoutStepper({
     if (onClose) onClose();
   };
 
+  const handleSuccessNavigate = (target) => {
+    if (onNavigateAfterSuccess) {
+      onNavigateAfterSuccess(target);
+      return;
+    }
+    handleLeaveCheckout();
+    if (target === "history" && onViewDashboard) {
+      onViewDashboard();
+    }
+  };
+
+  useEffect(() => {
+    if (showConfirmModal) {
+      setTermsAccepted(false);
+    }
+  }, [showConfirmModal]);
+
+  const renderTermsModal = () => {
+    if (!showTermsModal) return null;
+
+    return (
+      <div className="terms-checkout-modal-overlay" onClick={() => setShowTermsModal(false)}>
+        <div className="terms-checkout-modal" onClick={(e) => e.stopPropagation()}>
+          <div className="terms-checkout-modal-header">
+            <h3>Terms &amp; Conditions</h3>
+            <button type="button" className="terms-checkout-modal-close" onClick={() => setShowTermsModal(false)}>
+              Close
+            </button>
+          </div>
+          <TermsOfServiceBlock variant="light" compact hideTitle />
+        </div>
+      </div>
+    );
+  };
+
   const renderOrderSummaryModal = () => {
     if (!showConfirmModal) return null;
 
@@ -491,6 +530,26 @@ export default function CheckoutStepper({
             <div className="order-summary-price-row total"><span>Total</span><span>₹{currentGrandTotal.toFixed(2)}</span></div>
           </div>
 
+          <div className="order-summary-terms">
+            <label className="order-summary-terms-label">
+              <input
+                type="checkbox"
+                checked={termsAccepted}
+                onChange={(e) => setTermsAccepted(e.target.checked)}
+              />
+              <span>
+                I accept the{" "}
+                <button
+                  type="button"
+                  className="order-summary-terms-link"
+                  onClick={() => setShowTermsModal(true)}
+                >
+                  Terms and Conditions
+                </button>
+              </span>
+            </label>
+          </div>
+
           <div className="order-summary-actions">
             <button type="button" className="btn-secondary btn-compact" onClick={() => setShowConfirmModal(false)}>
               Go Back
@@ -498,7 +557,9 @@ export default function CheckoutStepper({
             <button
               type="button"
               className="btn-primary btn-compact"
+              disabled={!termsAccepted}
               onClick={() => {
+                if (!termsAccepted) return;
                 setShowConfirmModal(false);
                 setStep(3);
               }}
@@ -1202,10 +1263,10 @@ export default function CheckoutStepper({
                     Your dining request will be confirmed instantly upon authorization. You can choose to pay via Cards, UPI, Netbanking, or Wallet.
                   </p>
 
-                  <div className="stepper-actions" style={{ width: "100%", maxWidth: "400px" }}>
-                    <button className="btn-secondary" style={{ flex: 1 }} onClick={handlePrevStep}>Back</button>
-                    <button className="btn-primary" style={{ flex: 2, justifyContent: "center" }} onClick={handlePayment} disabled={!settingsReady}>
-                      Pay with Razorpay <CreditCard size={16} />
+                  <div className="stepper-actions stepper-actions-payment">
+                    <button type="button" className="btn-secondary btn-compact" onClick={handlePrevStep}>Back</button>
+                    <button type="button" className="btn-primary btn-compact" onClick={handlePayment} disabled={!settingsReady}>
+                      Pay with Razorpay <CreditCard size={14} />
                     </button>
                   </div>
                 </div>
@@ -1355,15 +1416,13 @@ export default function CheckoutStepper({
             </p>
 
             <div className="enjoy-actions">
-              <button className="btn-primary btn-compact" onClick={handleLeaveCheckout}>
+              <button type="button" className="btn-primary btn-compact enjoy-nav-btn" onClick={() => handleSuccessNavigate("menu")}>
                 Back to Menu
               </button>
               <button
-                className="btn-secondary btn-compact enjoy-secondary-btn"
-                onClick={() => {
-                  handleLeaveCheckout();
-                  if (onViewDashboard) onViewDashboard();
-                }}
+                type="button"
+                className="btn-secondary btn-compact enjoy-nav-btn enjoy-secondary-btn"
+                onClick={() => handleSuccessNavigate("history")}
               >
                 View Order History
               </button>
@@ -1423,6 +1482,7 @@ export default function CheckoutStepper({
         )}
 
       {renderOrderSummaryModal()}
+      {renderTermsModal()}
 
       {detailItem && (
         <ProductDetailsModal

@@ -46,10 +46,7 @@ const cinzel = Cinzel({
 
 export const metadata = {
   title: "The OH | Premium Modern Japanese Dining",
-  description: "Starbucks Reserve × Fine Dining × Modern Japanese UI. A premium cloud kitchen experience.",
-  icons: {
-    icon: "/theoh.jpg"
-  }
+  description: "Starbucks Reserve × Fine Dining × Modern Japanese UI. A premium cloud kitchen experience."
 };
 
 export default function RootLayout({ children }) {
@@ -58,9 +55,6 @@ export default function RootLayout({ children }) {
       lang="en"
       className={`${playfair.variable} ${cormorant.variable} ${inter.variable} ${poppins.variable} ${peddana.variable} ${cinzel.variable}`}
     >
-      <head>
-        <link rel="icon" href="/theoh.jpg" sizes="any" />
-      </head>
       <body>{children}</body>
     </html>
   );
