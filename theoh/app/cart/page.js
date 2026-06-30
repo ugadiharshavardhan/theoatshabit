@@ -9,6 +9,8 @@ import PhoneAccessModal from "../components/PhoneAccessModal";
 import { ShoppingBag, ArrowRight, ExternalLink } from "lucide-react";
 import { getSettingNumber, hasSettingsLoaded } from "../lib/settings";
 import { isValidPhone, getStoredPhone } from "../lib/phone";
+import { getItemBaseName } from "../lib/cartDisplay";
+import ItemSizeBadge from "../components/ItemSizeBadge";
 
 export default function CartPage() {
   const [cart, setCart] = useState([]);
@@ -59,7 +61,10 @@ export default function CartPage() {
   }, [cart]);
 
   const handleUpdateQty = (index, newQty) => {
-    if (newQty <= 0) return;
+    if (newQty <= 0) {
+      setCart((prevCart) => prevCart.filter((_, idx) => idx !== index));
+      return;
+    }
     setCart((prevCart) => {
       const updated = [...prevCart];
       updated[index] = {
@@ -273,7 +278,10 @@ export default function CartPage() {
                     <div style={{ display: "flex", gap: "15px", alignItems: "center" }}>
                       <img src={item.image} alt={item.name} style={{ width: "80px", height: "80px", objectFit: "cover", borderRadius: "6px" }} />
                       <div>
-                        <h4 style={{ margin: 0, fontSize: "16px", color: "var(--primary-brand)" }}>{item.name}</h4>
+                        <h4 style={{ margin: 0, fontSize: "16px", color: "var(--primary-brand)", display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                          {getItemBaseName(item)}
+                          <ItemSizeBadge item={item} />
+                        </h4>
                         {item.selectedAddons && item.selectedAddons.length > 0 ? (
                           <div style={{ display: "flex", flexWrap: "wrap", gap: "4px", marginTop: "6px" }}>
                             {item.selectedAddons.map((a) => (

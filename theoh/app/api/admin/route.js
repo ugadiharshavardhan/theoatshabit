@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { formatOrderItemSummary } from "@/app/lib/cartDisplay";
 import { supabase } from "@/app/lib/supabaseClient";
 import {
   parseDescriptionParts,
@@ -299,7 +300,7 @@ export async function GET(request) {
     // 5. Format kitchen orders queue list (include items array as well)
     const formattedOrders = orders.map((order) => {
       const itemsString = order.order_items
-        ? order.order_items.map((item) => `${item.name} x${item.quantity}`).join(", ")
+        ? order.order_items.map((item) => formatOrderItemSummary(item)).join(", ")
         : "No items";
 
       return {

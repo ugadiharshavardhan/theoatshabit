@@ -40,7 +40,7 @@ export default function TermsPage() {
         </a>
         <h1 className="terms-page-title">Terms of Service</h1>
         <p className="terms-page-intro">
-          Please read these terms carefully before placing an order with The OH Reserve.
+          Please read these terms carefully before placing an order with THE OH!.
         </p>
         <div className="terms-page-card">
           <TermsOfServiceBlock variant="light" />

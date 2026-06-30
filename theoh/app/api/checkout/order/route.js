@@ -84,6 +84,7 @@ export async function POST(request) {
         name: dbItem.name,
         price: itemPrice,
         quantity: item.quantity,
+        sizeLabel: item.sizeLabel || null,
         selectedAddons: validatedAddons,
         addonsTotal
       });

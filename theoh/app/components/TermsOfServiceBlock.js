@@ -9,7 +9,7 @@ export default function TermsOfServiceBlock({ compact = false, variant = "dark",
     >
       {!hideTitle && <h4 className="terms-block-title">Terms of Service</h4>}
       <p className="terms-block-intro">
-        By placing an order with The OH, you agree to the following terms. Please read them before checkout.
+        By placing an order with THE OH!, you agree to the following terms. Please read them before checkout.
       </p>
       <div className="terms-sections-list">
         {TERMS_SECTIONS.map((section) => (

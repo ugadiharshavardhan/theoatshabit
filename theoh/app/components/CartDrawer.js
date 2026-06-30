@@ -1,6 +1,8 @@
 "use client";
 
 import { X, Trash2, ArrowRight, Award, Plus, Minus, ExternalLink } from "lucide-react";
+import { getItemBaseName } from "../lib/cartDisplay";
+import ItemSizeBadge from "./ItemSizeBadge";
 
 export default function CartDrawer({ 
   isOpen, 
@@ -84,8 +86,8 @@ export default function CartDrawer({
                     <img src={item.image} alt={item.name} className="cart-item-img" />
                     <div className="cart-item-details">
                       <h4 className="cart-item-name">
-                        {item.name}
-                        {item.sizeLabel ? <span className="cart-item-size"> · {item.sizeLabel}</span> : null}
+                        {getItemBaseName(item)}
+                        <ItemSizeBadge item={item} className="cart-item-size-badge" />
                       </h4>
                       {item.selectedAddons && item.selectedAddons.length > 0 ? (
                         <div className="cart-item-addons">
@@ -120,7 +122,6 @@ export default function CartDrawer({
                         <div className="quantity-stepper">
                           <button 
                             onClick={() => onUpdateQty(idx, item.quantity - 1)}
-                            disabled={item.quantity <= 1}
                             className="qty-btn"
                           >
                             <Minus size={12} />

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { formatOrderItemSummary } from "../lib/cartDisplay";
 import { supabase } from "@/app/lib/supabaseClient";
 import { getWalletDetails, getUsedCouponCodes } from "@/app/lib/dbService";
 import { normalizeProfileAddress } from "@/app/lib/profileAddress";
@@ -82,7 +83,7 @@ export async function GET(request) {
     // 3. Format past orders list to match client UI expectation
     const formattedOrders = orders.map((order) => {
       const itemsString = order.order_items
-        ? order.order_items.map((item) => `${item.name} x${item.quantity}`).join(", ")
+        ? order.order_items.map((item) => formatOrderItemSummary(item)).join(", ")
         : "No items listed";
         
       return {

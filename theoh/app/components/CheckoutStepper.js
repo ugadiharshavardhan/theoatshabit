@@ -627,7 +627,7 @@ export default function CheckoutStepper({
           key: orderData.keyId,
           amount: orderData.amount,
           currency: orderData.currency,
-          name: "The OH Reserve",
+          name: "THE OH!",
           description: "Premium Oats Dining Selection",
           order_id: orderData.orderId,
           handler: async function (response) {
@@ -1004,8 +1004,8 @@ export default function CheckoutStepper({
             
             <div style={{ marginBottom: "20px", fontSize: "0.85rem", color: "var(--accent-gold)", textAlign: "center", fontStyle: "italic" }}>
               {addressData.diningMode === "delivery" 
-                ? `Dispatching from: ${settings.restaurant_address || "The OH Reserve Kitchen"}`
-                : `Permanent Pickup Location: ${settings.restaurant_address || "The OH Reserve Kitchen"}`}
+                ? `Dispatching from: ${settings.restaurant_address || "THE OH! Kitchen"}`
+                : `Permanent Pickup Location: ${settings.restaurant_address || "THE OH! Kitchen"}`}
             </div>
 
             <div className="input-form-grid">

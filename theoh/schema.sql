@@ -184,7 +184,7 @@ INSERT INTO settings (key, value) VALUES
 ('coins_earned_ratio', '1.0'),
 ('order_reward_count_trigger', '6'),
 ('reward_coupon_discount', '15.00'),
-('restaurant_name', 'The OH Reserve'),
+('restaurant_name', 'THE OH!'),
 ('restaurant_phone', '+91 9876543210'),
 ('restaurant_email', 'concierge@theohreserve.com'),
 ('restaurant_address', 'Malkam Cheruvu Heritage Rocks, Hyderabad'),

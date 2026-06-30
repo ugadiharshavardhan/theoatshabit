@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { ArrowRight, Award, Mail, Phone, MapPin, Leaf, Flame, Sparkles } from "lucide-react";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
@@ -187,43 +187,52 @@ export default function Home() {
   const [contactSubmitted, setContactSubmitted] = useState(false);
   const [contactError, setContactError] = useState("");
 
-  // Splash screen state
-  const [showSplash, setShowSplash] = useState(true);
+  // Splash — only on first visit or hard reload, not on in-app section navigation
+  const [showSplash, setShowSplash] = useState(false);
   const [splashFade, setSplashFade] = useState(false);
   const [typedText, setTypedText] = useState("");
   const [showTelugu, setShowTelugu] = useState(false);
   const [typingComplete, setTypingComplete] = useState(false);
 
-  useEffect(() => {
-    const fullText = "THE OH !";
+  useLayoutEffect(() => {
+    const navEntry = performance.getEntriesByType("navigation")[0];
+    const isReload = navEntry?.type === "reload";
+    const alreadySeen = sessionStorage.getItem("theoh_splash_seen");
+    const shouldShowSplash = isReload || !alreadySeen;
+
+    if (!shouldShowSplash) return;
+
+    setShowSplash(true);
+    setTypedText("");
+    setShowTelugu(false);
+    setTypingComplete(false);
+
+    const fullText = "THE OH!";
     let index = 0;
-    
-    // Typewriter timing starts at 500ms
+    let typeInterval = null;
+
     const typingTimer = setTimeout(() => {
-      const interval = setInterval(() => {
-        setTypedText(fullText.slice(0, index + 1));
-        index++;
+      typeInterval = setInterval(() => {
+        index += 1;
+        setTypedText(fullText.slice(0, index));
         if (index >= fullText.length) {
-          clearInterval(interval);
+          clearInterval(typeInterval);
           setTypingComplete(true);
-          setTimeout(() => {
-            setShowTelugu(true);
-          }, 350);
+          setTimeout(() => setShowTelugu(true), 350);
         }
       }, 130);
-      return () => clearInterval(interval);
-    }, 500);
+    }, 400);
 
-    const fadeTimer = setTimeout(() => {
-      setSplashFade(true);
-    }, 3400);
+    const fadeTimer = setTimeout(() => setSplashFade(true), 3800);
 
     const unmountTimer = setTimeout(() => {
+      sessionStorage.setItem("theoh_splash_seen", "1");
       setShowSplash(false);
-    }, 4000);
+    }, 4400);
 
     return () => {
       clearTimeout(typingTimer);
+      if (typeInterval) clearInterval(typeInterval);
       clearTimeout(fadeTimer);
       clearTimeout(unmountTimer);
     };
@@ -359,7 +368,10 @@ export default function Home() {
   };
 
   const handleUpdateQty = (index, newQty) => {
-    if (newQty <= 0) return;
+    if (newQty <= 0) {
+      setCart((prevCart) => prevCart.filter((_, idx) => idx !== index));
+      return;
+    }
     setCart((prevCart) => {
       const updated = [...prevCart];
       updated[index] = {
@@ -370,13 +382,13 @@ export default function Home() {
     });
   };
 
-  const handleIncrementQty = (item, sizeLabel = DEFAULT_SIZE_LABEL, price = null) => {
+  const handleIncrementQty = (item, sizeLabel = DEFAULT_SIZE_LABEL, price = null, selectedAddons = []) => {
     if (item.inStock === false || item.in_stock === false) return;
     setCart((prevCart) => {
       const line = buildCartLine(item, {
         sizeLabel,
         price: price ?? item.price,
-        selectedAddons: [],
+        selectedAddons: selectedAddons ?? [],
         quantity: 1
       });
       const idx = prevCart.findIndex((i) => cartLineKey(i) === cartLineKey(line));
@@ -392,12 +404,12 @@ export default function Home() {
     });
   };
 
-  const handleDecrementQty = (item, sizeLabel = DEFAULT_SIZE_LABEL, price = null) => {
+  const handleDecrementQty = (item, sizeLabel = DEFAULT_SIZE_LABEL, price = null, selectedAddons = []) => {
     setCart((prevCart) => {
       const line = buildCartLine(item, {
         sizeLabel,
         price: price ?? item.price,
-        selectedAddons: [],
+        selectedAddons: selectedAddons ?? [],
         quantity: 1
       });
       const idx = prevCart.findIndex((i) => cartLineKey(i) === cartLineKey(line));
@@ -546,32 +558,27 @@ export default function Home() {
       {/* Splash Screen Loader */}
       {showSplash && (
         <div className={`splash-screen-overlay ${splashFade ? "fade-out" : ""}`}>
-          <div className="splash-coaster-logo">
-            <svg className="splash-circle-svg" viewBox="0 0 200 200">
-              <circle 
-                className="splash-circle-path" 
-                cx="100" 
-                cy="100" 
-                r="95" 
-                fill="none" 
-                stroke="#ffffff" 
-                strokeWidth="2.5" 
-              />
-            </svg>
-            <div className="splash-circle-content">
-              <h1 className="splash-logo-title">
-                {typedText.split("").map((char, idx) => (
-                  <span 
-                    key={idx} 
-                    className="splash-letter"
-                  >
-                    {char === " " ? "\u00A0" : char}
-                  </span>
-                ))}
-                {!typingComplete && <span className="typewriter-cursor"></span>}
-              </h1>
-              <h2 className={`splash-logo-telugu ${showTelugu ? "active" : ""}`} style={{ color: "#ffffff" }}>!!ఓట్స్ హాబిట్!!</h2>
+          <img src="/raw_premium_oats.png" alt="" className="splash-sticker splash-sticker-tl" aria-hidden="true" />
+          <img src="/raw_dried_berries.png" alt="" className="splash-sticker splash-sticker-tr" aria-hidden="true" />
+          <img src="/chocolate_chip_cookie.png" alt="" className="splash-sticker splash-sticker-bl" aria-hidden="true" />
+          <img src="/raw_mixed_nuts.png" alt="" className="splash-sticker splash-sticker-br" aria-hidden="true" />
+          <img src="/raw_organic_honey.png" alt="" className="splash-sticker splash-sticker-ml" aria-hidden="true" />
+          <img src="/oatmeal_raisin_cookie.png" alt="" className="splash-sticker splash-sticker-mr" aria-hidden="true" />
+
+          <div className="splash-center-loader">
+            <div className="splash-loader-orbit">
+              <div className="splash-loader-ring" />
+              <img src="/theoh-admin-logo.png" alt="THE OH!" className="splash-center-logo" />
             </div>
+            <h1 className="splash-brand-title">
+              {typedText.split("").map((char, idx) => (
+                <span key={idx} className="splash-letter">
+                  {char === " " ? "\u00A0" : char}
+                </span>
+              ))}
+              {!typingComplete && <span className="typewriter-cursor splash-typewriter-cursor" />}
+            </h1>
+            <p className={`splash-brand-telugu ${showTelugu ? "active" : ""}`}>!!ఓట్స్ హాబిట్!!</p>
           </div>
         </div>
       )}
@@ -649,7 +656,7 @@ export default function Home() {
             
             <img 
               src="/theoh-admin-logo.png" 
-              alt="The OH Logo" 
+              alt="THE OH! Logo" 
               style={{
                 position: "absolute",
                 bottom: "30px",
@@ -712,8 +719,7 @@ export default function Home() {
           {/* SECTION 3: MENU FILTER & PRODUCTS CATALOG */}
           <section id="menu" className="menu-section section-padding">
             <div className="section-header catalog-section-header" style={{ textAlign: "left", alignItems: "flex-start", marginBottom: "30px" }}>
-              <span className="section-subtitle catalog-subtitle" style={{ color: "var(--primary-brand, #2e7d32)", fontWeight: "700" }}>THE RESERVES CATALOG</span>
-              <h2 className="section-title catalog-title" style={{ color: "#0f3020", marginTop: "5px", fontFamily: "var(--font-title)" }}>Seasonal Culinary Plating</h2>
+              <h2 className="section-title catalog-title">Order Items</h2>
             </div>
 
             {/* Category selection tabs */}
@@ -825,7 +831,7 @@ export default function Home() {
           <section id="about" className="about-section section-padding">
             <div className="about-grid">
               <div className="about-left">
-                <img src="/about_oats.png" alt="The OH Oats Preparation" className="about-main-img" />
+                <img src="/about_oats.png" alt="THE OH! Oats Preparation" className="about-main-img" />
                 <div className="about-img-tag glass-effect">
                   <Award size={18} className="icon-gold" /> Premium Organic Ingredients
                 </div>
@@ -836,7 +842,7 @@ export default function Home() {
                 <h2 className="about-title">Healthy, delicious meals powered by oats.</h2>
                 <div className="about-divider"></div>
                 <p className="about-desc">
-                  At The OH, we believe that healthy eating should never compromise on taste. We've crafted a menu entirely powered by oats to fuel your day.
+                  At <strong>THE OH!</strong>, we believe that healthy eating should never compromise on taste. We've crafted a menu entirely powered by oats to fuel your day.
                 </p>
                 <p className="about-desc">
                   Our creations unite the wholesome goodness of premium oats with fresh fruits, vegetables, and natural sweeteners. Every dish is carefully prepared to ensure maximum nutrition and incredible flavor.

@@ -47,8 +47,8 @@ export default function Footer({ onDashboardToggle, setActiveSection }) {
         {/* Brand Description Column */}
         <div className="footer-column brand-column">
           <div className="footer-logo" onClick={() => handleLinkClick("home")}>
-            <span className="logo-main-text">THE OH !</span>
-            <span className="logo-telugu-text">!!ఓట్స్ హాబిట్!!</span>
+            <span className="logo-main-text">THE OH!</span>
+            <span className="logo-telugu-text footer-telugu-text">!!ఓట్స్ హాబిట్!!</span>
           </div>
           <p className="brand-desc">
             An avant-garde kitchen merging the refined craftsmanship of modern Tokyo gastronomy with Starbucks Reserve luxury coffee cultures and curated fine dining concepts.
@@ -63,7 +63,7 @@ export default function Footer({ onDashboardToggle, setActiveSection }) {
 
         {/* Quick Links Column */}
         <div className="footer-column">
-          <h4 className="footer-heading">Gastronomy</h4>
+          <h4 className="footer-heading">Quick Links</h4>
           <ul className="footer-links">
             <li><button onClick={() => handleLinkClick("menu")} className="footer-btn">Seasonal Menu</button></li>
             <li><button onClick={() => { if (typeof window !== "undefined") window.location.href = "/why-us"; }} className="footer-btn">Why Us</button></li>
@@ -109,7 +109,7 @@ export default function Footer({ onDashboardToggle, setActiveSection }) {
 
       <div className="footer-bottom">
         <div className="copyright">
-          © {new Date().getFullYear()} The OH Reserve. Crafted for Epicureans. All rights reserved.
+          © {new Date().getFullYear()} THE OH!. Crafted for Epicureans. All rights reserved.
         </div>
         
         {/* Payment Partner Badges */}

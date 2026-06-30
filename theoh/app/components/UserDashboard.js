@@ -18,7 +18,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
   const [successMsg, setSuccessMsg] = useState("");
   const [isLocationVerifierOpen, setIsLocationVerifierOpen] = useState(false);
   const [deskSettings, setDeskSettings] = useState({
-    restaurant_name: "The OH Reserve",
+    restaurant_name: "THE OH!",
     restaurant_phone: "+1 (800) 902-1402",
     restaurant_email: "concierge@theohreserve.com",
     restaurant_address: "Malkam Cheruvu Heritage Rocks, Hyderabad",
@@ -255,7 +255,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
           </div>
           <div className="address-content" style={{ marginTop: "10px" }}>
             <p style={{ fontWeight: 600, fontSize: "14px", color: "#111", margin: "0 0 12px" }}>
-              {deskSettings.restaurant_name || "The OH Reserve"}
+              {deskSettings.restaurant_name || "THE OH!"}
             </p>
             <div style={{ display: "flex", flexDirection: "column", gap: "10px", fontSize: "13px", color: "#444" }}>
               <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>

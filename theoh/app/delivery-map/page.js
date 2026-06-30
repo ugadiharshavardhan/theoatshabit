@@ -113,7 +113,7 @@ export default function DeliveryMapPage() {
             allowFullScreen
             loading="lazy"
             referrerPolicy="strict-origin-when-cross-origin"
-            title="The OH Kitchen Location - Malkam Cheruvu Heritage Rocks"
+            title="THE OH! Kitchen Location - Malkam Cheruvu Heritage Rocks"
           />
         </div>
 

@@ -5,6 +5,8 @@ import Image from "next/image";
 import { parseJsonResponse } from "../lib/fetchJson";
 import { normalizeSizePricesInput, extractSizePricesRaw, sanitizeSizePricesInput } from "../lib/productSizes";
 import { toLocalDateKey } from "../lib/dates";
+import { getItemBaseName } from "../lib/cartDisplay";
+import ItemSizeBadge from "./ItemSizeBadge";
 import { 
   IndianRupee, Inbox, Users, Plus, Check, ChevronRight, Trash2, 
   Settings, Award, Sparkles, LogOut, Lock, Search, Filter, 
@@ -205,7 +207,7 @@ export default function AdminDashboard({
     return localToday.toISOString().split("T")[0];
   });
   const [settingsState, setSettingsState] = useState({
-    restaurant_name: "The OH Reserve",
+    restaurant_name: "THE OH!",
     restaurant_phone: "+1 (800) 902-1402",
     restaurant_email: "concierge@theohreserve.com",
     restaurant_address: "Shibuya / NY",
@@ -731,7 +733,7 @@ export default function AdminDashboard({
             <div className="login-logo-ring">
               <Image
                 src="/theoh-admin-logo.png"
-                alt="The OH logo"
+                alt="THE OH! logo"
                 width={260}
                 height={260}
                 className="login-logo-img"
@@ -1322,7 +1324,7 @@ export default function AdminDashboard({
       <aside className={`console-sidebar glass-dark-effect ${isSidebarOpen ? "open" : ""}`}>
         <div className="sidebar-brand" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div>
-            <span className="brand-logo-txt">THE OH !</span>
+            <span className="brand-logo-txt">THE OH!</span>
             <span className="brand-subtitle-txt">!!ఓట్స్ హాబిట్!!</span>
           </div>
           <button className="sidebar-close-btn-mobile" onClick={() => setIsSidebarOpen(false)} aria-label="Close Sidebar" style={{ background: "transparent", border: "none", color: "#fff", cursor: "pointer", display: "none" }}>
@@ -2870,7 +2872,11 @@ export default function AdminDashboard({
                   {selectedOrder.itemsList?.map((item, idx) => (
                     <div key={idx} className="drawer-item-row">
                       <div className="item-left">
-                        <strong>{item.quantity}x</strong> {item.name}
+                        <div className="admin-order-item-title">
+                          <strong>{item.quantity}x</strong>
+                          <span>{getItemBaseName(item)}</span>
+                          <ItemSizeBadge item={item} className="admin-item-size-badge" />
+                        </div>
                         {item.selected_addons && item.selected_addons.length > 0 && (
                           <p className="addons-sub">+ {item.selected_addons.map(a=>a.name).join(", ")}</p>
                         )}
