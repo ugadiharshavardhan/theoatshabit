@@ -83,9 +83,9 @@ export default function Navbar({
       <div className="navbar-container">
         {/* Brand Logo */}
         <div className="navbar-logo" onClick={() => handleLinkClick("home")}>
-          <SafeImage src={BRAND_LOGO} alt="THE OH!" className="navbar-logo-img" hideOnError />
+          <SafeImage src={BRAND_LOGO} alt="THE OH !" className="navbar-logo-img" hideOnError />
           <div className="navbar-logo-text">
-            <span className="logo-main-text">THE OH!</span>
+            <span className="logo-main-text">THE OH !</span>
             <span className="logo-telugu-text" style={{ color: "#ffffff" }}>!!ఓట్స్ హాబిట్!!</span>
           </div>
         </div>

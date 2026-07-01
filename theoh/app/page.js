@@ -12,6 +12,7 @@ import UserDashboard from "./components/UserDashboard";
 import PhoneAccessModal from "./components/PhoneAccessModal";
 import { isValidPhone, getStoredPhone } from "./lib/phone";
 import { DEFAULT_SIZE_LABEL } from "./lib/productSizes";
+import { getCaloriesForSize } from "./lib/productCalories";
 import { resolveProductImage, BRAND_LOGO, HERO_FALLBACK_IMAGE } from "./lib/productImages";
 import SafeImage from "./components/SafeImage";
 
@@ -97,7 +98,7 @@ export default function Home() {
       const params = new URLSearchParams(window.location.search);
       const section = params.get("section");
       if (section) {
-        setTimeout(() => {
+        const scrollToSection = (attempt = 0) => {
           const element = document.getElementById(section);
           if (element) {
             window.scrollTo({
@@ -105,8 +106,13 @@ export default function Home() {
               behavior: "smooth"
             });
             setActiveSection(section);
+            return;
           }
-        }, 300);
+          if (attempt < 15) {
+            setTimeout(() => scrollToSection(attempt + 1), 100);
+          }
+        };
+        setTimeout(() => scrollToSection(), 150);
       }
     }
 
@@ -211,7 +217,7 @@ export default function Home() {
     setShowTelugu(false);
     setTypingComplete(false);
 
-    const fullText = "THE OH!";
+    const fullText = "THE OH !";
     let index = 0;
     let typeInterval = null;
 
@@ -330,6 +336,7 @@ export default function Home() {
       id: Number(item.id),
       price: parseFloat(unitPrice),
       sizeLabel,
+      calories: overrides.calories ?? getCaloriesForSize(item.calories, sizeLabel),
       selectedAddons,
       addonsTotal: computeAddonsTotal(selectedAddons),
       quantity
@@ -595,7 +602,7 @@ export default function Home() {
           <div className="splash-center-loader">
             <div className="splash-loader-orbit">
               <div className="splash-loader-ring" />
-              <SafeImage src={BRAND_LOGO} alt="THE OH!" className="splash-center-logo" hideOnError />
+              <SafeImage src={BRAND_LOGO} alt="THE OH !" className="splash-center-logo" hideOnError />
             </div>
             <h1 className="splash-brand-title">
               {typedText.split("").map((char, idx) => (
@@ -691,7 +698,7 @@ export default function Home() {
 
             <SafeImage
               src={BRAND_LOGO}
-              alt="THE OH! Logo"
+              alt="THE OH ! Logo"
               className="hero-brand-logo"
               hideOnError
             />
@@ -740,6 +747,35 @@ export default function Home() {
 
             </div>
           </section>
+
+          {/* UPCOMING ITEMS MARQUEE */}
+          {upcomingItems && upcomingItems.length > 0 && (
+            <section className="upcoming-marquee-section" style={{ marginTop: '0', paddingBottom: '30px' }}>
+              <div style={{ textAlign: 'center', marginBottom: '25px' }}>
+                <h3 style={{ color: '#fff', fontFamily: 'var(--font-title)', fontSize: '2.2rem', letterSpacing: '0.05em' }}>Upcoming Items</h3>
+                <div style={{ width: '60px', height: '3px', background: 'var(--accent-gold)', margin: '10px auto 0' }}></div>
+              </div>
+              <div className="marquee-container">
+                <div className="marquee-track">
+                  {[...upcomingItems, ...upcomingItems, ...upcomingItems, ...upcomingItems, ...upcomingItems].map((item, idx) => (
+                    <div key={idx} className="upcoming-item-card">
+                      <SafeImage
+                        src={item.image}
+                        category="Oats"
+                        name={item.name}
+                        alt={item.name}
+                        className="upcoming-item-img"
+                      />
+                      <div className="upcoming-item-content">
+                        <h4 className="upcoming-item-title">{item.name}</h4>
+                        <p className="upcoming-item-desc">{item.description}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </section>
+          )}
 
           {/* SECTION 3: MENU FILTER & PRODUCTS CATALOG */}
           <section id="menu" className="menu-section section-padding">
@@ -810,43 +846,13 @@ export default function Home() {
             </div>
           </section>
 
-          {/* UPCOMING ITEMS MARQUEE */}
-          {upcomingItems && upcomingItems.length > 0 && (
-            <section className="upcoming-marquee-section" style={{ marginTop: '30px', paddingBottom: '30px' }}>
-              <div style={{ textAlign: 'center', marginBottom: '25px' }}>
-                <h3 style={{ color: '#fff', fontFamily: 'var(--font-title)', fontSize: '2.2rem', letterSpacing: '0.05em' }}>Upcoming Items</h3>
-                <div style={{ width: '60px', height: '3px', background: 'var(--accent-gold)', margin: '10px auto 0' }}></div>
-              </div>
-              <div className="marquee-container">
-                <div className="marquee-track">
-                  {/* Loop items multiple times for seamless infinite scroll */}
-                  {[...upcomingItems, ...upcomingItems, ...upcomingItems, ...upcomingItems, ...upcomingItems].map((item, idx) => (
-                    <div key={idx} className="upcoming-item-card">
-                      <SafeImage
-                        src={item.image}
-                        category="Oats"
-                        name={item.name}
-                        alt={item.name}
-                        className="upcoming-item-img"
-                      />
-                      <div className="upcoming-item-content">
-                        <h4 className="upcoming-item-title">{item.name}</h4>
-                        <p className="upcoming-item-desc">{item.description}</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </section>
-          )}
-
           {/* SECTION 4: ABOUT THE CRAFT */}
           <section id="about" className="about-section section-padding">
             <div className="about-grid">
               <div className="about-left">
                 <SafeImage
                   src="/about_oats.png"
-                  alt="THE OH! Oats Preparation"
+                  alt="THE OH ! Oats Preparation"
                   category="Oats"
                   name="About Oats"
                   className="about-main-img"
@@ -861,7 +867,7 @@ export default function Home() {
                 <h2 className="about-title">Healthy, delicious meals powered by oats.</h2>
                 <div className="about-divider"></div>
                 <p className="about-desc">
-                  At <strong>THE OH!</strong>, we believe that healthy eating should never compromise on taste. We've crafted a menu entirely powered by oats to fuel your day.
+                  At <strong>THE OH !</strong>, we believe that healthy eating should never compromise on taste. We've crafted a menu entirely powered by oats to fuel your day.
                 </p>
                 <p className="about-desc">
                   Our creations unite the wholesome goodness of premium oats with fresh fruits, vegetables, and natural sweeteners. Every dish is carefully prepared to ensure maximum nutrition and incredible flavor.
@@ -973,6 +979,7 @@ export default function Home() {
         onExploreMenu={() => {
           setCartOpen(false);
           setActiveDashboard(null);
+          setActiveSection("menu");
           setTimeout(() => {
             const menuSection = document.getElementById("menu");
             if (menuSection) {

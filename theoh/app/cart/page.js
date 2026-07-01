@@ -9,6 +9,8 @@ import PhoneAccessModal from "../components/PhoneAccessModal";
 import { ShoppingBag, ArrowRight, ExternalLink } from "lucide-react";
 import { getSettingNumber, hasSettingsLoaded } from "../lib/settings";
 import { isValidPhone, getStoredPhone } from "../lib/phone";
+import { DEFAULT_SIZE_LABEL } from "../lib/productSizes";
+import { getCaloriesForSize, getCartLineCalories } from "../lib/productCalories";
 import { getItemBaseName } from "../lib/cartDisplay";
 import ItemSizeBadge from "../components/ItemSizeBadge";
 
@@ -92,28 +94,35 @@ export default function CartPage() {
       ? item.selectedAddons
       : [];
     const quantity = overrides.quantity ?? item.quantity ?? 1;
+    const sizeLabel = overrides.sizeLabel ?? item.sizeLabel ?? DEFAULT_SIZE_LABEL;
+    const unitPrice = overrides.price ?? item.price;
     return {
       ...item,
       ...overrides,
       id: Number(item.id),
+      price: parseFloat(unitPrice),
+      sizeLabel,
+      calories: overrides.calories ?? getCaloriesForSize(item.calories, sizeLabel),
       selectedAddons,
       addonsTotal: computeAddonsTotal(selectedAddons),
       quantity
     };
   };
 
-  const handleAddToCart = (item) => {
+  const cartLineKey = (line) =>
+    `${Number(line.id)}|${line.sizeLabel || DEFAULT_SIZE_LABEL}|${normalizeAddonKey(line.selectedAddons)}`;
+
+  const handleAddToCart = (item, details = null) => {
+    const source = details || item;
     const newItem = buildCartLine(item, {
-      selectedAddons: item.selectedAddons,
-      quantity: item.quantity || 1
+      selectedAddons: source.selectedAddons,
+      quantity: source.quantity || 1,
+      price: source.price ?? item.price,
+      sizeLabel: source.sizeLabel || item.sizeLabel || DEFAULT_SIZE_LABEL
     });
 
     setCart((prevCart) => {
-      const matchIdx = prevCart.findIndex(
-        (i) =>
-          Number(i.id) === newItem.id &&
-          normalizeAddonKey(i.selectedAddons) === normalizeAddonKey(newItem.selectedAddons)
-      );
+      const matchIdx = prevCart.findIndex((i) => cartLineKey(i) === cartLineKey(newItem));
 
       if (matchIdx > -1) {
         const updated = [...prevCart];
@@ -121,7 +130,9 @@ export default function CartPage() {
           ...updated[matchIdx],
           quantity: updated[matchIdx].quantity + newItem.quantity,
           selectedAddons: newItem.selectedAddons,
-          addonsTotal: newItem.addonsTotal
+          addonsTotal: newItem.addonsTotal,
+          price: newItem.price,
+          sizeLabel: newItem.sizeLabel
         };
         return updated;
       }
@@ -263,7 +274,7 @@ export default function CartPage() {
             </div>
             <h3 className="empty-title">Your cart is empty</h3>
             <p className="empty-desc">Begin adding luxury selections from our seasonal menu card.</p>
-            <button className="btn-primary" onClick={() => window.location.href = "/"} style={{ marginTop: "20px" }}>
+            <button className="btn-primary" onClick={() => { window.location.href = "/?section=menu"; }} style={{ marginTop: "20px" }}>
               Explore Menu
             </button>
           </div>
@@ -276,6 +287,9 @@ export default function CartPage() {
               <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
                 {cart.map((item, idx) => {
                   const unitCost = item.price + (item.addonsTotal || 0);
+                  const lineCalories = getCartLineCalories(item);
+                  const totalLineCalories =
+                    lineCalories != null ? lineCalories * item.quantity : null;
                   return (
                   <div key={idx} className="checkout-summary-row" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "rgba(0,0,0,0.02)", padding: "20px", borderRadius: "8px", border: "1px solid rgba(0,0,0,0.08)" }}>
                     <div style={{ display: "flex", gap: "15px", alignItems: "center" }}>
@@ -301,6 +315,13 @@ export default function CartPage() {
                           {(item.addonsTotal || 0) > 0 && ` · Add-ons ₹${item.addonsTotal.toFixed(2)}`}
                           {` · ₹${unitCost.toFixed(2)} each`}
                         </p>
+                        {lineCalories != null && (
+                          <p style={{ margin: "4px 0 0 0", fontSize: "12px", color: "var(--primary-brand)", fontWeight: 600 }}>
+                            {lineCalories} kcal per bowl
+                            {(item.selectedAddons?.length || 0) > 0 && " (incl. add-ons)"}
+                            {item.quantity > 1 && ` · ${totalLineCalories} kcal total`}
+                          </p>
+                        )}
                         <button
                           type="button"
                           className="cart-view-item-btn"

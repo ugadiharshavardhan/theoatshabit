@@ -5,7 +5,7 @@ export const TERMS_SECTIONS = [
   },
   {
     title: "Payments & Pricing",
-    body: "Prices, service tax (GST), and packing fees are set by THE OH! and displayed before payment. Completed payments through Razorpay are final unless an order is cancelled by us due to operational issues."
+    body: "Prices, service tax (GST), and packing fees are set by THE OH ! and displayed before payment. Completed payments through Razorpay are final unless an order is cancelled by us due to operational issues."
   },
   {
     title: "Reserve Coins",

@@ -1,9 +1,10 @@
-export const BRAND_LOGO = "/theoh-admin-logo.png";
+export const BRAND_LOGO = "/theoh!.jpg";
 export const DEFAULT_PRODUCT_IMAGE = "/why_us_premium_oats.png";
 export const HERO_FALLBACK_IMAGE = "/why_us_premium_oats.png";
 
 const KNOWN_PUBLIC_IMAGES = new Set([
   BRAND_LOGO,
+  "/theoh-admin-logo.png",
   DEFAULT_PRODUCT_IMAGE,
   HERO_FALLBACK_IMAGE,
   "/oatmeal_raisin_cookie.png",
@@ -72,6 +73,10 @@ function pickFallback(category = "", name = "") {
 export function resolveProductImage(image, category = "", name = "") {
   if (!image) {
     return pickFallback(category, name);
+  }
+
+  if (/^https?:\/\//i.test(image)) {
+    return image;
   }
 
   const normalized = image.startsWith("/") ? image : `/${image}`;

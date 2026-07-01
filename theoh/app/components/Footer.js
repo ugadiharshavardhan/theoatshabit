@@ -47,7 +47,7 @@ export default function Footer({ onDashboardToggle, setActiveSection }) {
         {/* Brand Description Column */}
         <div className="footer-column brand-column">
           <div className="footer-logo" onClick={() => handleLinkClick("home")}>
-            <span className="logo-main-text">THE OH!</span>
+            <span className="logo-main-text">THE OH !</span>
             <span className="logo-telugu-text footer-telugu-text">!!ఓట్స్ హాబిట్!!</span>
           </div>
           <p className="brand-desc">
@@ -109,7 +109,7 @@ export default function Footer({ onDashboardToggle, setActiveSection }) {
 
       <div className="footer-bottom">
         <div className="copyright">
-          © {new Date().getFullYear()} THE OH!. All rights reserved.
+          © {new Date().getFullYear()} THE OH !. All rights reserved.
         </div>
       </div>
     </footer>

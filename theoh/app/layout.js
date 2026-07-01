@@ -45,7 +45,7 @@ const cinzel = Cinzel({
 });
 
 export const metadata = {
-  title: "THE OH! | Premium Oats Kitchen",
+  title: "THE OH ! | Premium Oats Kitchen",
   description: "Healthy, delicious meals powered by oats. Order fresh bowls, breads, cookies, and more."
 };
 

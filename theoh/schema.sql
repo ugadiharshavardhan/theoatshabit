@@ -1,4 +1,4 @@
--- The OH Cloud Kitchen PostgreSQL Supabase Schema
+-- THE OH ! Cloud Kitchen PostgreSQL Supabase Schema
 -- Run this script in the Supabase SQL Editor to initialize the database tables and seed data.
 
 -- 1. CATEGORIES TABLE
@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS product_addons (
     category_id INTEGER REFERENCES categories(id) ON DELETE CASCADE,
     name VARCHAR(255) NOT NULL,
     price DECIMAL(10, 2) NOT NULL,
+    calories DECIMAL(10, 2),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
@@ -184,7 +185,7 @@ INSERT INTO settings (key, value) VALUES
 ('coins_earned_ratio', '1.0'),
 ('order_reward_count_trigger', '6'),
 ('reward_coupon_discount', '15.00'),
-('restaurant_name', 'THE OH!'),
+('restaurant_name', 'THE OH !'),
 ('restaurant_phone', '+91 9876543210'),
 ('restaurant_email', 'concierge@theohreserve.com'),
 ('restaurant_address', 'Malkam Cheruvu Heritage Rocks, Hyderabad'),
@@ -221,7 +222,7 @@ CREATE TABLE IF NOT EXISTS business_updates (
 INSERT INTO business_updates (id, title, subtitle, content, tag, image_url) VALUES
 (1, 'New Store Opening at Gold''s Gym', 'Bringing healthy oats bowls closer to your workout routine.', 'We are excited to announce our brand new store inside Gold''s Gym, Jubilee Hills! Fuel your post-workout recovery with our protein-packed oats bowls.', 'Gym Opening', '/masala_oats.png'),
 (2, 'Grand Launch in Forum Mall', 'Healthy dining now at your favorite shopping destination.', 'Visit our newly opened outlet at the Food Court in Forum Mall, Kukatpally. Enjoy special launch offers and discount coupons!', 'Mall Opening', '/oats_smoothie.png'),
-(3, 'Message from the Founders', 'Wholesome nutrition is our core mission.', 'Our founders share the vision behind The OH! oats habit and our commitment to bringing luxury, health-conscious dining options to everyone.', 'Business Update', '/family_combo.png')
+(3, 'Message from the Founders', 'Wholesome nutrition is our core mission.', 'Our founders share the vision behind THE OH ! oats habit and our commitment to bringing luxury, health-conscious dining options to everyone.', 'Business Update', '/family_combo.png')
 ON CONFLICT (id) DO NOTHING;
 
 -- 13. EVENTS TABLE

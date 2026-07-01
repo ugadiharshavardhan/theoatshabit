@@ -2,8 +2,10 @@
 
 import { useState, useEffect } from "react";
 import { DEFAULT_SIZE_LABEL } from "../lib/productSizes";
+import { getCaloriesForSize, formatCaloriesRange } from "../lib/productCalories";
 import { resolveProductImage } from "../lib/productImages";
 import SafeImage from "./SafeImage";
+import { lookupAddonCalories } from "../lib/addonCalories";
 import { X, Star, Flame, Check, Plus, Minus } from "lucide-react";
 
 export default function ProductDetailsModal({
@@ -58,6 +60,8 @@ export default function ProductDetailsModal({
 
   const finalPrice = (selectedSize.price + calculateAddonsTotal()) * quantity;
   const inStock = item.inStock !== false && item.in_stock !== false;
+  const selectedCalories =
+    selectedSize.calories ?? getCaloriesForSize(item.calories, selectedSize.label);
 
   const handleAddToCartClick = () => {
     if (!inStock) return;
@@ -65,6 +69,7 @@ export default function ProductDetailsModal({
       ...item,
       price: selectedSize.price,
       sizeLabel: selectedSize.label,
+      calories: selectedCalories,
       selectedAddons,
       addonsTotal: calculateAddonsTotal(),
       quantity
@@ -144,7 +149,7 @@ export default function ProductDetailsModal({
                 </div>
                 <div className="meta-item">
                   <Flame size={14} className="icon-burn" />
-                  <span>{item.calories} Calories</span>
+                  <span>{selectedCalories} Calories ({selectedSize.label})</span>
                 </div>
               </div>
 
@@ -154,7 +159,10 @@ export default function ProductDetailsModal({
                 <h4 className="details-size-heading">Size &amp; Price</h4>
                 {sizes.length > 1 ? (
                   <div className="details-size-options">
-                    {sizes.map((sizeOption) => (
+                    {sizes.map((sizeOption) => {
+                      const sizeCalories =
+                        sizeOption.calories ?? getCaloriesForSize(item.calories, sizeOption.label);
+                      return (
                       <button
                         key={sizeOption.label}
                         type="button"
@@ -163,13 +171,16 @@ export default function ProductDetailsModal({
                       >
                         <span>{sizeOption.label}</span>
                         <strong>₹{Number(sizeOption.price).toFixed(0)}</strong>
+                        <span className="details-size-calories">{sizeCalories} kcal</span>
                       </button>
-                    ))}
+                    );})}
                   </div>
                 ) : (
                   <div className="details-price-row">
                     <span className="details-base-price">₹{Number(selectedSize.price).toFixed(2)}</span>
-                    <span className="details-label">{selectedSize.label} — Base Price</span>
+                    <span className="details-label">
+                      {selectedSize.label} — {selectedCalories} kcal
+                    </span>
                   </div>
                 )}
               </div>
@@ -182,11 +193,16 @@ export default function ProductDetailsModal({
                 <div className="addons-grid">
                   {addonsList.map((addon) => {
                     const isChecked = selectedAddons.some(a => a.name === addon.name);
+                    const caloriesPer100g = addon.calories ?? lookupAddonCalories(addon.name);
+                    const resolvedAddon = {
+                      ...addon,
+                      calories: caloriesPer100g ?? addon.calories ?? null
+                    };
                     return (
                       <div 
                         key={addon.id || addon.name} 
                         className={`addon-card ${isChecked ? "selected" : ""}`}
-                        onClick={() => handleToggleAddon(addon)}
+                        onClick={() => handleToggleAddon(resolvedAddon)}
                       >
                         <div className="addon-checkbox">
                           {isChecked && <Check size={12} color="white" />}
@@ -194,6 +210,9 @@ export default function ProductDetailsModal({
                         <div className="addon-info">
                           <span className="addon-name">{addon.name}</span>
                           <span className="addon-price">+₹{addon.price.toFixed(2)}</span>
+                          {caloriesPer100g != null && (
+                            <span className="addon-calories">{Math.round(caloriesPer100g)} kcal / 100g</span>
+                          )}
                         </div>
                       </div>
                     );
@@ -221,6 +240,10 @@ export default function ProductDetailsModal({
                   <table className="nutrition-table">
                     <tbody>
                       <tr>
+                        <td>Calories</td>
+                        <td>{selectedCalories} kcal ({selectedSize.label})</td>
+                      </tr>
+                      <tr>
                         <td>Protein</td>
                         <td>{item.protein ?? Math.round(item.price * 1.5)}g</td>
                       </tr>
@@ -241,11 +264,14 @@ export default function ProductDetailsModal({
                 )}
                 {activeTab === "ingredients" && (
                   <ul className="ingredients-list">
-                    {item.ingredients
-                      ? item.ingredients.split(",").map((ing, idx) => (
-                          <li key={idx}>{ing.trim()}</li>
-                        ))
-                      : <li>No ingredients specified.</li>}
+                    {(item.ingredients || "")
+                      .split(/[,;\n]+/)
+                      .map((ing) => ing.trim())
+                      .filter(Boolean)
+                      .map((ing, idx) => (
+                          <li key={idx}>{ing}</li>
+                        ))}
+                    {!item.ingredients?.trim() && <li>No ingredients specified.</li>}
                   </ul>
                 )}
               </div>
@@ -276,7 +302,7 @@ export default function ProductDetailsModal({
                 disabled={!inStock}
                 style={!inStock ? { opacity: 0.5, cursor: "not-allowed" } : undefined}
               >
-                {!inStock ? "Out of Stock" : isEditing ? "Update Item" : "Add to Order"} • ₹{finalPrice.toFixed(2)}
+                {!inStock ? "Out of Stock" : isEditing ? "Update Item" : "Add to Cart"} • ₹{finalPrice.toFixed(2)}
               </button>
             </div>
 

@@ -1,4 +1,5 @@
 import { supabase } from "./supabaseClient";
+import { lookupAddonCalories } from "./addonCalories";
 import { resolveProductImage } from "./productImages";
 import { getPhoneLast10 } from "./phone";
 import {
@@ -7,6 +8,7 @@ import {
   parseSizePrices,
   extractSizePricesRaw
 } from "./productSizes";
+import { enrichSizesWithCalories } from "./productCalories";
 
 /**
  * Fetch all menu categories, products, and their custom addons,
@@ -22,7 +24,8 @@ export async function getMenu() {
         product_addons (
           id,
           name,
-          price
+          price,
+          calories
         )
       )
     `)
@@ -44,7 +47,7 @@ export async function getMenu() {
       resolvedSubCategory = "oats signature";
     }
 
-    const sizes = parseSizePrices(sizePricesRaw, item.price);
+    const sizes = enrichSizesWithCalories(parseSizePrices(sizePricesRaw, item.price), item.calories);
 
     return {
       id: item.id,
@@ -66,7 +69,11 @@ export async function getMenu() {
       addons: item.categories?.product_addons?.map((addon) => ({
         id: addon.id,
         name: addon.name,
-        price: parseFloat(addon.price)
+        price: parseFloat(addon.price),
+        calories:
+          addon.calories != null
+            ? parseFloat(addon.calories)
+            : lookupAddonCalories(addon.name)
       })) || []
     };
   });
@@ -667,8 +674,29 @@ export async function updateProduct(id, product) {
     ingredients
   } = product;
 
-  const sizes = parseSizePrices(sizePricesRaw, price);
-  const finalDescription = buildDescriptionWithMeta(description, subCategory, sizePricesRaw);
+  let resolvedSizeRaw = sizePricesRaw;
+  let resolvedSubCategory = subCategory;
+
+  if (!resolvedSizeRaw) {
+    const { data: existing, error: existingError } = await supabase
+      .from("products")
+      .select("description")
+      .eq("id", id)
+      .single();
+    if (existingError) throw existingError;
+    const parsed = parseDescriptionParts(existing?.description || "");
+    resolvedSizeRaw = parsed.sizePricesRaw;
+    if (!resolvedSubCategory) {
+      resolvedSubCategory = parsed.subCategory || "regular";
+    }
+  }
+
+  const sizes = parseSizePrices(resolvedSizeRaw, price);
+  const finalDescription = buildDescriptionWithMeta(
+    description,
+    resolvedSubCategory || "regular",
+    resolvedSizeRaw
+  );
 
   const { data, error } = await supabase
     .from("products")
@@ -755,10 +783,11 @@ export async function deleteCategory(id) {
  * Create a product addon.
  */
 export async function createAddon(addon) {
-  const { category_id, name, price } = addon;
+  const { category_id, name, price, calories } = addon;
+  const resolvedCalories = calories ?? lookupAddonCalories(name) ?? null;
   const { data, error } = await supabase
     .from("product_addons")
-    .insert({ category_id, name, price })
+    .insert({ category_id, name, price, calories: resolvedCalories })
     .select()
     .single();
 
@@ -770,10 +799,11 @@ export async function createAddon(addon) {
  * Update a product addon.
  */
 export async function updateAddon(id, addon) {
-  const { category_id, name, price } = addon;
+  const { category_id, name, price, calories } = addon;
+  const resolvedCalories = calories ?? lookupAddonCalories(name) ?? null;
   const { data, error } = await supabase
     .from("product_addons")
-    .update({ category_id, name, price })
+    .update({ category_id, name, price, calories: resolvedCalories })
     .eq("id", id)
     .select()
     .single();

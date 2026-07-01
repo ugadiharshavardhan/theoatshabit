@@ -14,27 +14,20 @@ export function extractSizePricesRaw(description = "") {
 }
 
 export function parseDescriptionParts(description = "") {
-  let cleanDescription = description || "";
+  let cleanDescription = String(description || "").trim();
   let subCategory = "regular";
   let sizePricesRaw = "";
 
-  if (cleanDescription.includes(" || size_prices:")) {
-    const [beforeSize, afterSize] = cleanDescription.split(" || size_prices:");
-    cleanDescription = beforeSize;
-    const sizePart = afterSize || "";
-    if (sizePart.includes(" || sub_category:")) {
-      const [sizeRaw, subTail] = sizePart.split(" || sub_category:");
-      sizePricesRaw = sizeRaw.trim();
-      subCategory = subTail.trim();
-    } else {
-      sizePricesRaw = sizePart.trim();
-    }
+  const sizeMatch = cleanDescription.match(/\s*\|\|\s*size_prices:([^|]+)/i);
+  if (sizeMatch) {
+    sizePricesRaw = sizeMatch[1].trim();
+    cleanDescription = cleanDescription.replace(/\s*\|\|\s*size_prices:[^|]+/i, "").trim();
   }
 
-  if (cleanDescription.includes(" || sub_category:")) {
-    const parts = cleanDescription.split(" || sub_category:");
-    cleanDescription = parts[0];
-    subCategory = parts[1].trim();
+  const subMatch = cleanDescription.match(/\s*\|\|\s*sub_category:([^|]+)/i);
+  if (subMatch) {
+    subCategory = subMatch[1].trim();
+    cleanDescription = cleanDescription.replace(/\s*\|\|\s*sub_category:[^|]+/i, "").trim();
   }
 
   return { cleanDescription, subCategory, sizePricesRaw };
@@ -68,7 +61,15 @@ export function parseSizePrices(sizePricesRaw, fallbackPrice) {
     return [{ label: SIZE_LABELS[0], price: base }];
   }
 
-  return prices.map((price, index) => ({
+  // If only Small + Medium are stored, derive Large using the same step as Medium
+  if (prices.length === 2) {
+    const step = prices[1] - prices[0];
+    if (step > 0) {
+      prices.push(prices[1] + step);
+    }
+  }
+
+  return prices.slice(0, SIZE_LABELS.length).map((price, index) => ({
     label: SIZE_LABELS[index] || `Size ${index + 1}`,
     price
   }));

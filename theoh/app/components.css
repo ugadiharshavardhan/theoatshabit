@@ -1,4 +1,4 @@
-/* The OH Components Stylesheet */
+/* THE OH ! Components Stylesheet */
 
 /* ==========================================================================
    1. NAVBAR STYLING
@@ -682,6 +682,20 @@
   flex-wrap: wrap;
 }
 
+.card-footer-stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.card-footer-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  gap: 10px;
+}
+
 .card-price-block {
   display: flex;
   flex-direction: column;
@@ -795,7 +809,61 @@
 
 .menu-card-size-dropdown .menu-size-price {
   font-size: 0.8rem;
-  white-space: nowrap;
+}
+
+.menu-card-carted-sizes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.menu-card-carted-size-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(1, 30, 2, 0.04);
+  border: 1px solid rgba(1, 30, 2, 0.08);
+}
+
+.menu-card-carted-size-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.menu-card-carted-size-info .menu-size-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--primary-brand);
+}
+
+.menu-card-carted-size-info .menu-size-price {
+  font-size: 0.72rem;
+  color: var(--text-gray);
+}
+
+.card-add-btn-secondary {
+  width: 100%;
+  margin-top: 2px;
+  padding: 8px 12px;
+  font-size: 0.78rem;
+  background: transparent;
+  color: var(--primary-brand);
+  border: 1px dashed rgba(1, 30, 2, 0.25);
+}
+
+.card-add-btn-secondary:hover {
+  background: rgba(1, 30, 2, 0.05);
+  border-color: var(--primary-brand);
 }
 
 .menu-size-add-btn-compact {
@@ -1038,6 +1106,10 @@
     font-size: 0.62rem;
   }
 
+  .addon-calories {
+    font-size: 0.58rem;
+  }
+
   .customization-section .section-title {
     font-size: 0.72rem;
     margin-bottom: 10px;
@@ -1191,6 +1263,14 @@
   font-family: var(--font-title);
   font-size: 1rem;
   color: var(--primary-brand);
+}
+
+.details-size-calories {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-gray);
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .details-size-btn.active {
@@ -1426,6 +1506,13 @@
   font-size: 0.75rem;
   color: var(--accent-gold);
   font-weight: 600;
+}
+
+.addon-calories {
+  font-size: 0.68rem;
+  color: var(--text-muted, #6b7280);
+  font-weight: 500;
+  margin-top: 2px;
 }
 
 /* Tabs */
@@ -1923,6 +2010,13 @@
 .cart-item-pricing {
   font-size: 0.75rem;
   color: rgba(248, 246, 242, 0.6);
+}
+
+.cart-item-calories {
+  margin: 4px 0 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--accent-gold);
 }
 
 .cart-item-actions {

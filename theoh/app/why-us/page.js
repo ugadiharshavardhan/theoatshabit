@@ -38,12 +38,12 @@ export default function WhyUsPage() {
           <a href="/" className="why-us-back-link">
             <ArrowLeft size={16} /> Back to Menu
           </a>
-          <h1 className="why-us-page-title">Why THE OH!?</h1>
+          <h1 className="why-us-page-title">Why THE OH !?</h1>
         </section>
 
         <section className="why-us-section">
           <div className="why-us-section-header">
-            <span className="why-us-eyebrow">Why Choose THE OH!</span>
+            <span className="why-us-eyebrow">Why Choose THE OH !</span>
             <h2 className="why-us-section-title">Pure Health, Premium Craftsmanship</h2>
             <div className="why-us-divider"></div>
           </div>
@@ -65,7 +65,7 @@ export default function WhyUsPage() {
 
             <div className="why-us-text-col">
               <p className="why-us-intro">
-                At <strong>THE OH!</strong>, we hold an uncompromising standard for what enters your body. We believe true luxury is found in clean, premium-grade nutrition that fuels your vitality and promotes lasting wellness.
+                At <strong>THE OH !</strong>, we hold an uncompromising standard for what enters your body. We believe true luxury is found in clean, premium-grade nutrition that fuels your vitality and promotes lasting wellness.
               </p>
 
               <div className="why-us-features">

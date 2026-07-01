@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { lookupAddonCalories } from "@/app/lib/addonCalories";
 import { formatOrderItemSummary } from "@/app/lib/cartDisplay";
 import { supabase } from "@/app/lib/supabaseClient";
 import {
@@ -6,6 +7,7 @@ import {
   parseSizePrices,
   extractSizePricesRaw
 } from "@/app/lib/productSizes";
+import { enrichSizesWithCalories } from "@/app/lib/productCalories";
 import { normalizeProfileAddress } from "@/app/lib/profileAddress";
 import { isAdminAuthenticated } from "@/app/lib/adminAuth";
 import { getSectionFetchNeeds, pickSectionPayload } from "@/app/lib/adminSyncSections";
@@ -139,7 +141,7 @@ export async function GET(request) {
       ) {
         resolvedSubCategory = "oats signature";
       }
-      const sizes = parseSizePrices(sizePricesRaw, p.price);
+      const sizes = enrichSizesWithCalories(parseSizePrices(sizePricesRaw, p.price), p.calories);
       return {
         ...p,
         description: cleanDescription,
@@ -458,10 +460,12 @@ export async function POST(request) {
         if (body.addon.category_id === "all") {
           const { data: allCats, error: catError } = await supabase.from("categories").select("id");
           if (catError) throw catError;
+          const resolvedCalories = body.addon.calories ?? lookupAddonCalories(body.addon.name) ?? null;
           const inserts = allCats.map(c => ({
             category_id: c.id,
             name: body.addon.name,
-            price: body.addon.price
+            price: body.addon.price,
+            calories: resolvedCalories
           }));
           const { error } = await supabase.from("product_addons").insert(inserts);
           if (error) throw error;
@@ -475,7 +479,11 @@ export async function POST(request) {
         if (body.ids && Array.isArray(body.ids)) {
           const { error } = await supabase
             .from("product_addons")
-            .update({ name: body.addon.name, price: body.addon.price })
+            .update({
+              name: body.addon.name,
+              price: body.addon.price,
+              calories: body.addon.calories ?? lookupAddonCalories(body.addon.name) ?? null
+            })
             .in("id", body.ids);
           if (error) throw error;
           result = { success: true };

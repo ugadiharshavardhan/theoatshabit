@@ -3,10 +3,14 @@
 import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import { parseJsonResponse } from "../lib/fetchJson";
+import { lookupAddonCalories } from "../lib/addonCalories";
+import { BRAND_LOGO } from "../lib/productImages";
+import { getCaloriesForSize } from "../lib/productCalories";
 import { normalizeSizePricesInput, extractSizePricesRaw, sanitizeSizePricesInput } from "../lib/productSizes";
 import { toLocalDateKey } from "../lib/dates";
 import { getItemBaseName } from "../lib/cartDisplay";
 import ItemSizeBadge from "./ItemSizeBadge";
+import ProductImageUpload from "./ProductImageUpload";
 import { 
   IndianRupee, Inbox, Users, Plus, Check, ChevronRight, Trash2, 
   Settings, Award, Sparkles, LogOut, Lock, Search, Filter, 
@@ -188,6 +192,7 @@ export default function AdminDashboard({
 
   // Form states for CRUD
   const [productForm, setProductForm] = useState(null); // null or { mode: 'create'|'edit', id?: number, name, price, category_id, calories, rating, description, image, in_stock }
+  const [productImageUploading, setProductImageUploading] = useState(false);
   const [categoryForm, setCategoryForm] = useState(null); // null or { mode: 'create'|'edit', id?: number, name }
   const [addonForm, setAddonForm] = useState(null); // null or { mode: 'create'|'edit', id?: number, product_id, name, price }
   const [couponForm, setCouponForm] = useState(null); // null or { mode: 'create'|'edit', code?: string, discount_percent, is_active, phone_restriction }
@@ -207,7 +212,7 @@ export default function AdminDashboard({
     return localToday.toISOString().split("T")[0];
   });
   const [settingsState, setSettingsState] = useState({
-    restaurant_name: "THE OH!",
+    restaurant_name: "THE OH !",
     restaurant_phone: "+1 (800) 902-1402",
     restaurant_email: "concierge@theohreserve.com",
     restaurant_address: "Shibuya / NY",
@@ -414,6 +419,17 @@ export default function AdminDashboard({
   // Product CRUD
   const handleProductSubmit = async (e) => {
     e.preventDefault();
+
+    if (productImageUploading) {
+      alert("Please wait for the image upload to finish.");
+      return;
+    }
+
+    if (!productForm.image) {
+      alert("Please upload a product image before saving.");
+      return;
+    }
+
     const action = productForm.mode === "create" ? "product-create" : "product-update";
     const payload = {
       action,
@@ -439,6 +455,7 @@ export default function AdminDashboard({
     }
     const res = await executeAction(payload);
     if (res.success) {
+      setProductImageUploading(false);
       setProductForm(null);
     }
   };
@@ -476,6 +493,11 @@ export default function AdminDashboard({
             description: prod.description,
             image: prod.image,
             in_stock: newStockState,
+            subCategory: prod.subCategory || "regular",
+            sizePricesRaw:
+              prod.sizePricesRaw ||
+              prod.sizes?.map((s) => s.price).join(", ") ||
+              String(prod.price ?? ""),
             protein: prod.protein,
             carbohydrates: prod.carbohydrates,
             fats: prod.fats,
@@ -534,7 +556,10 @@ export default function AdminDashboard({
       action,
       addon: {
         name: addonForm.name,
-        price: parseFloat(addonForm.price)
+        price: parseFloat(addonForm.price),
+        calories: addonForm.calories === "" || addonForm.calories == null
+          ? lookupAddonCalories(addonForm.name)
+          : parseFloat(addonForm.calories)
       }
     };
     if (addonForm.mode === "create") {
@@ -732,8 +757,8 @@ export default function AdminDashboard({
           <div className="login-brand-panel">
             <div className="login-logo-ring">
               <Image
-                src="/theoh-admin-logo.png"
-                alt="THE OH! logo"
+                src={BRAND_LOGO}
+                alt="THE OH ! logo"
                 width={260}
                 height={260}
                 className="login-logo-img"
@@ -1324,7 +1349,7 @@ export default function AdminDashboard({
       <aside className={`console-sidebar glass-dark-effect ${isSidebarOpen ? "open" : ""}`}>
         <div className="sidebar-brand" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div>
-            <span className="brand-logo-txt">THE OH!</span>
+            <span className="brand-logo-txt">THE OH !</span>
             <span className="brand-subtitle-txt">!!ఓట్స్ హాబిట్!!</span>
           </div>
           <button className="sidebar-close-btn-mobile" onClick={() => setIsSidebarOpen(false)} aria-label="Close Sidebar" style={{ background: "transparent", border: "none", color: "#fff", cursor: "pointer", display: "none" }}>
@@ -1654,7 +1679,7 @@ export default function AdminDashboard({
                   style={{ border: "none", background: "transparent", color: "#fff", outline: "none", width: "100%", fontSize: "13px" }}
                 />
               </div>
-              <button className="btn-primary" onClick={() => setProductForm({ mode: "create", name: "", price: "", sizePricesRaw: "", category_id: categories[0]?.id || 1, calories: "", rating: "4.8", description: "", image: "/hero_sushi_bowl.png", in_stock: true, subCategory: "regular", protein: "", carbohydrates: "", fats: "", ingredients: "" })}>
+              <button className="btn-primary" onClick={() => { setProductImageUploading(false); setProductForm({ mode: "create", name: "", price: "", sizePricesRaw: "", category_id: categories[0]?.id || 1, calories: "", rating: "4.8", description: "", image: "", in_stock: true, subCategory: "regular", protein: "", carbohydrates: "", fats: "", ingredients: "" }); }}>
                 <Plus size={16} /> Add Item
               </button>
             </div>
@@ -1682,7 +1707,14 @@ export default function AdminDashboard({
                         <td><strong>{prod.name}</strong></td>
                         <td>{prod.categoryName}</td>
                         <td>{prod.sizePricesRaw || prod.sizes?.map((s) => s.price).join(", ") || formatPrice(prod?.price)}</td>
-                        <td>{prod.calories} kcal</td>
+                        <td>
+                          {prod.calories} kcal (S)
+                          {prod.calories != null && (
+                            <span className="text-muted" style={{ display: "block", fontSize: "11px" }}>
+                              M: {getCaloriesForSize(prod.calories, "Medium")} · L: {getCaloriesForSize(prod.calories, "Large")}
+                            </span>
+                          )}
+                        </td>
                         <td>
                           <button 
                             onClick={() => handleStockToggle(prod)}
@@ -1693,7 +1725,7 @@ export default function AdminDashboard({
                         </td>
                         <td>
                           <div style={{ display: "flex", gap: "8px" }}>
-                            <button className="icon-action-btn edit" onClick={() => setProductForm({
+                            <button className="icon-action-btn edit" onClick={() => { setProductImageUploading(false); setProductForm({
                               mode: "edit",
                               id: prod.id,
                               ...prod,
@@ -1702,7 +1734,7 @@ export default function AdminDashboard({
                               carbohydrates: prod.carbohydrates ?? "",
                               fats: prod.fats ?? "",
                               ingredients: prod.ingredients ?? ""
-                            })}>Edit</button>
+                            }); }}>Edit</button>
                             <button className="icon-action-btn delete" onClick={() => handleProductDelete(prod.id)}><Trash2 size={12} /></button>
                           </div>
                         </td>
@@ -1715,8 +1747,8 @@ export default function AdminDashboard({
 
             {/* PRODUCT EDIT/CREATE FORM OVERLAY */}
             {productForm && (
-              <div className="details-overlay-backdrop" onClick={() => setProductForm(null)}>
-                <div className="form-modal-box glass-dark-effect" onClick={(e) => e.stopPropagation()}>
+              <div className="details-overlay-backdrop form-modal-overlay" onClick={() => { setProductImageUploading(false); setProductForm(null); }}>
+                <div className="form-modal-box admin-form-modal admin-form-modal--wide glass-dark-effect" onClick={(e) => e.stopPropagation()}>
                   <h4>{productForm.mode === "create" ? "Create Item" : "Modify Item"}</h4>
                   <form onSubmit={handleProductSubmit}>
                     <div className="form-row">
@@ -1755,7 +1787,7 @@ export default function AdminDashboard({
                         </select>
                       </div>
                       <div className="input-group">
-                        <label>Calories (kcal)</label>
+                        <label>Calories — Small size (Medium +30, Large +45)</label>
                         <input type="number" value={productForm.calories} onChange={(e)=>setProductForm({...productForm, calories: e.target.value})} required />
                       </div>
                     </div>
@@ -1764,10 +1796,13 @@ export default function AdminDashboard({
                         <label>Rating (1.0 - 5.0)</label>
                         <input type="number" step="0.1" value={productForm.rating} onChange={(e)=>setProductForm({...productForm, rating: e.target.value})} required />
                       </div>
-                      <div className="input-group">
-                        <label>Asset Image URL</label>
-                        <input type="text" placeholder="https://..." value={productForm.image} onChange={(e)=>setProductForm({...productForm, image: e.target.value})} required />
-                      </div>
+                    </div>
+                    <div className="form-row form-row-full">
+                      <ProductImageUpload
+                        imageUrl={productForm.image || ""}
+                        onImageUrlChange={(url) => setProductForm((prev) => ({ ...prev, image: url }))}
+                        onUploadingChange={setProductImageUploading}
+                      />
                     </div>
                     <div className="form-row">
                       <div className="input-group">
@@ -1820,8 +1855,10 @@ export default function AdminDashboard({
                       </label>
                     </div>
                     <div className="form-actions">
-                      <button type="button" className="btn-secondary" onClick={()=>setProductForm(null)}>Cancel</button>
-                      <button type="submit" className="btn-primary">Save Changes</button>
+                      <button type="button" className="btn-secondary" onClick={() => { setProductImageUploading(false); setProductForm(null); }}>Cancel</button>
+                      <button type="submit" className="btn-primary" disabled={productImageUploading}>
+                        {productImageUploading ? "Uploading Image..." : "Save Changes"}
+                      </button>
                     </div>
                   </form>
                 </div>
@@ -1886,8 +1923,8 @@ export default function AdminDashboard({
 
             {/* CATEGORY FORM OVERLAY */}
             {categoryForm && (
-              <div className="details-overlay-backdrop" onClick={() => setCategoryForm(null)}>
-                <div className="form-modal-box glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "400px" }}>
+              <div className="details-overlay-backdrop form-modal-overlay" onClick={() => setCategoryForm(null)}>
+                <div className="form-modal-box admin-form-modal glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "400px" }}>
                   <h4>{categoryForm.mode === "create" ? "Create Category" : "Modify Category"}</h4>
                   <form onSubmit={handleCategorySubmit}>
                     <div className="input-group">
@@ -1924,7 +1961,7 @@ export default function AdminDashboard({
                   />
                 </div>
               </div>
-              <button className="btn-primary" onClick={() => setAddonForm({ mode: "create", category_id: "all", name: "", price: "" })}>
+              <button className="btn-primary" onClick={() => setAddonForm({ mode: "create", category_id: "all", name: "", price: "", calories: "" })}>
                 <Plus size={16} /> Add Addon option
               </button>
             </div>
@@ -1939,6 +1976,7 @@ export default function AdminDashboard({
                       <th>Category Attachment</th>
                       <th>Addon Name</th>
                       <th>Price Upgrade</th>
+                      <th>Calories / 100g</th>
                       <th>Actions</th>
                     </tr>
                   </thead>
@@ -1950,6 +1988,7 @@ export default function AdminDashboard({
                           <td>{add.category_id === "all" || !add.category_id ? "All Categories" : (linkedCategory ? linkedCategory.name : `Category ID ${add.category_id}`)}</td>
                           <td><strong>{add.name}</strong></td>
                           <td>+₹{formatPrice(add?.price)}</td>
+                          <td>{add.calories != null ? `${parseFloat(add.calories)} kcal` : "—"}</td>
                           <td>
                             <div style={{ display: "flex", gap: "8px" }}>
                               <button className="icon-action-btn edit" onClick={() => setAddonForm({ mode: "edit", id: add.id, ...add })}>Edit</button>
@@ -1966,8 +2005,8 @@ export default function AdminDashboard({
 
             {/* ADDON FORM OVERLAY */}
             {addonForm && (
-              <div className="details-overlay-backdrop" onClick={() => setAddonForm(null)}>
-                <div className="form-modal-box glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "450px" }}>
+              <div className="details-overlay-backdrop form-modal-overlay" onClick={() => setAddonForm(null)}>
+                <div className="form-modal-box admin-form-modal glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "450px" }}>
                   <h4>{addonForm.mode === "create" ? "Add Addon upgrade" : "Modify Addon upgrade"}</h4>
                   <form onSubmit={handleAddonSubmit}>
                     <div className="input-group">
@@ -1982,12 +2021,38 @@ export default function AdminDashboard({
                     <div className="form-row" style={{ marginTop: "15px" }}>
                       <div className="input-group">
                         <label>Addon Name</label>
-                        <input type="text" value={addonForm.name} onChange={(e)=>setAddonForm({...addonForm, name: e.target.value})} required />
+                        <input
+                          type="text"
+                          value={addonForm.name}
+                          onChange={(e) => {
+                            const name = e.target.value;
+                            const suggestedCalories = lookupAddonCalories(name);
+                            setAddonForm({
+                              ...addonForm,
+                              name,
+                              calories: addonForm.calories === "" && suggestedCalories != null
+                                ? String(suggestedCalories)
+                                : addonForm.calories
+                            });
+                          }}
+                          required
+                        />
                       </div>
                       <div className="input-group">
                         <label>Upgrade Price (₹)</label>
                         <input type="number" step="0.01" value={addonForm.price} onChange={(e)=>setAddonForm({...addonForm, price: e.target.value})} required />
                       </div>
+                    </div>
+                    <div className="input-group" style={{ marginTop: "15px" }}>
+                      <label>Avg Calories per 100g</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0"
+                        value={addonForm.calories ?? ""}
+                        onChange={(e)=>setAddonForm({...addonForm, calories: e.target.value})}
+                        placeholder="e.g. 52 for Apple"
+                      />
                     </div>
                     <div className="form-actions" style={{ marginTop: "20px" }}>
                       <button type="button" className="btn-secondary" onClick={()=>setAddonForm(null)}>Cancel</button>
@@ -2060,8 +2125,8 @@ export default function AdminDashboard({
 
             {/* COUPON FORM OVERLAY */}
             {couponForm && (
-              <div className="details-overlay-backdrop" onClick={() => setCouponForm(null)}>
-                <div className="form-modal-box glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "450px" }}>
+              <div className="details-overlay-backdrop form-modal-overlay" onClick={() => setCouponForm(null)}>
+                <div className="form-modal-box admin-form-modal glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "450px" }}>
                   <h4>{couponForm.mode === "create" ? "Create Coupon" : "Modify Coupon"}</h4>
                   <form onSubmit={handleCouponSubmit}>
                     <div className="form-row">
@@ -2156,8 +2221,8 @@ export default function AdminDashboard({
 
             {/* COIN ADJUSTMENT FORM OVERLAY */}
             {coinAdjustForm && (
-              <div className="details-overlay-backdrop" onClick={() => setCoinAdjustForm(null)}>
-                <div className="form-modal-box glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "400px" }}>
+              <div className="details-overlay-backdrop form-modal-overlay" onClick={() => setCoinAdjustForm(null)}>
+                <div className="form-modal-box admin-form-modal glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "400px" }}>
                   <h4>Adjust Coin Wallet</h4>
                   <p style={{ fontSize: "12px", color: "rgba(255,255,255,0.6)" }}>Target Guest Phone: <strong>{coinAdjustForm.phone}</strong></p>
                   <form onSubmit={handleCoinAdjustSubmit}>
@@ -3690,6 +3755,12 @@ export default function AdminDashboard({
           z-index: 1000;
           overflow-y: auto;
         }
+        .details-overlay-backdrop.form-modal-overlay {
+          justify-content: center;
+          align-items: center;
+          padding: 20px 16px;
+          box-sizing: border-box;
+        }
         .details-drawer {
           width: 100%;
           max-width: 500px;
@@ -3730,6 +3801,20 @@ export default function AdminDashboard({
           border: 1px solid rgba(255,255,255,0.1);
           box-sizing: border-box;
         }
+        .form-modal-overlay .form-modal-box {
+          margin: 0;
+          width: 100%;
+        }
+        .admin-form-modal {
+          background: rgba(8, 10, 9, 0.98) !important;
+          backdrop-filter: blur(28px) !important;
+          -webkit-backdrop-filter: blur(28px) !important;
+          border: 1px solid rgba(212, 175, 55, 0.18) !important;
+          box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+        }
+        .admin-form-modal.admin-form-modal--wide {
+          max-width: 640px;
+        }
         .form-modal-box h4 {
           font-family: "Playfair Display", serif;
           font-size: 20px;
@@ -3745,6 +3830,9 @@ export default function AdminDashboard({
           gap: 15px; 
           margin-bottom: 15px; 
           box-sizing: border-box;
+        }
+        .form-row.form-row-full {
+          grid-template-columns: 1fr;
         }
         .input-group { 
           display: flex; 
@@ -3810,6 +3898,126 @@ export default function AdminDashboard({
         }
         .stock-toggle-pill.active { background: rgba(46, 125, 50, 0.2); color: #4CAF50; }
         .stock-toggle-pill.sold-out { background: rgba(255, 77, 79, 0.1); color: #ff4d4f; }
+
+        /* Product image upload — custom file picker for dark admin UI */
+        :global(.product-image-upload) {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+          width: 100%;
+        }
+        :global(.product-image-upload__label) {
+          color: rgba(255,255,255,0.6);
+          font-size: 12px;
+          font-weight: 500;
+          letter-spacing: 0.02em;
+        }
+        :global(.product-image-upload__picker) {
+          display: flex;
+          align-items: stretch;
+          gap: 0;
+          width: 100%;
+          min-height: 42px;
+          border-radius: 6px;
+          border: 1px solid rgba(1, 30, 2, 0.35);
+          background: rgba(6, 8, 7, 0.95);
+          overflow: hidden;
+        }
+        :global(.product-image-upload__input) {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          padding: 0;
+          margin: -1px;
+          overflow: hidden;
+          clip: rect(0, 0, 0, 0);
+          white-space: nowrap;
+          border: 0;
+        }
+        :global(.product-image-upload__btn) {
+          flex-shrink: 0;
+          border: none;
+          border-right: 1px solid rgba(255, 255, 255, 0.08);
+          background: rgba(255, 255, 255, 0.08);
+          color: #fff;
+          font-family: 'Inter', sans-serif;
+          font-size: 12px;
+          font-weight: 600;
+          padding: 0 16px;
+          cursor: pointer;
+          transition: background 0.2s;
+        }
+        :global(.product-image-upload__btn:hover:not(:disabled)) {
+          background: rgba(212, 175, 55, 0.18);
+        }
+        :global(.product-image-upload__btn:disabled) {
+          opacity: 0.55;
+          cursor: not-allowed;
+        }
+        :global(.product-image-upload__filename) {
+          flex: 1;
+          min-width: 0;
+          display: flex;
+          align-items: center;
+          padding: 0 12px;
+          color: rgba(255, 255, 255, 0.72);
+          font-size: 12px;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        :global(.product-image-upload__hint) {
+          color: rgba(255,255,255,0.45);
+          font-size: 11px;
+          line-height: 1.4;
+        }
+        :global(.product-image-upload__error) {
+          margin: 0;
+          color: #ff8a8a;
+          font-size: 12px;
+        }
+        :global(.product-image-upload__status) {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          color: rgba(255,255,255,0.75);
+          font-size: 12px;
+        }
+        :global(.product-image-upload__preview-wrap) {
+          margin-top: 4px;
+          width: 100%;
+          max-width: 160px;
+          aspect-ratio: 1;
+          border-radius: 8px;
+          overflow: hidden;
+          border: 1px solid rgba(255,255,255,0.12);
+          background: rgba(255,255,255,0.04);
+        }
+        :global(.product-image-upload__preview-wrap img) {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          display: block;
+        }
+        @media (max-width: 900px) {
+          :global(.product-image-upload__picker) {
+            flex-direction: column;
+            min-height: 0;
+          }
+          :global(.product-image-upload__btn) {
+            border-right: none;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            padding: 10px 16px;
+            width: 100%;
+          }
+          :global(.product-image-upload__filename) {
+            padding: 10px 12px;
+          }
+          :global(.product-image-upload__preview-wrap) {
+            max-width: 140px;
+          }
+        }
+
         @media (max-width: 1100px) {
           .dashboard-charts-grid {
             grid-template-columns: 1fr !important;
@@ -3864,6 +4072,10 @@ export default function AdminDashboard({
           }
           .form-modal-box {
             padding: 20px;
+            max-height: calc(100vh - 32px);
+          }
+          .form-modal-overlay {
+            padding: 12px;
           }
           .dashboard-charts-grid {
             grid-template-columns: 1fr !important;
