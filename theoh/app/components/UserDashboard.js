@@ -4,9 +4,10 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { Award, Package, MapPin, Coins, Phone, Mail } from "lucide-react";
 import LocationVerifierModal from "./LocationVerifierModal";
 import OrderDetailsModal from "./OrderDetailsModal";
-import { getRestaurantMapLink } from "../lib/restaurantLocation";
+import { getOrderDisplayId } from "../lib/orderNumber";
 import { normalizeProfileAddress } from "../lib/profileAddress";
 import { hasMapLinkInAddress } from "../lib/delivery";
+import { getRestaurantMapLink } from "../lib/restaurantLocation";
 import { isActiveOrderStatus, isPreviousOrderStatus } from "../lib/orderStatus";
 
 function getDisplayAddress(addr) {
@@ -229,7 +230,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
 
   const renderOrderRow = (order, idx) => (
     <div key={order.id || idx} className="order-row">
-      <span className="order-id">{order.id ? `#${String(order.id).slice(-8).toUpperCase()}` : "Confirmed"}</span>
+      <span className="order-id">{getOrderDisplayId(order) || "Confirmed"}</span>
       <span className="order-date">{order.date}</span>
       <span className="order-items" title={order.items}>{order.items}</span>
       <span className="order-total">₹{Number(order.total || order.grandTotal || 0).toFixed(2)}</span>

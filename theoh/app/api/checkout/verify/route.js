@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { razorpay } from "@/app/lib/razorpayClient";
 import { createOrder } from "@/app/lib/dbService";
+import { formatOrderNumber } from "@/app/lib/orderNumber";
 
 export async function POST(request) {
   try {
@@ -112,6 +113,8 @@ export async function POST(request) {
       success: true,
       message: "Payment successfully verified and order recorded.",
       orderId: result.orderId,
+      orderNumber: result.orderNumber,
+      displayOrderId: result.displayOrderId || formatOrderNumber(result.orderNumber),
       generatedCoupon: result.generatedCoupon
     });
 

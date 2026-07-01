@@ -61,6 +61,7 @@ CREATE TABLE IF NOT EXISTS orders (
     coins_earned INTEGER DEFAULT 0,
     status VARCHAR(50) DEFAULT 'Culinary Preparation',
     status_class VARCHAR(50) DEFAULT 'preparing',
+    order_number INTEGER UNIQUE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
@@ -88,6 +89,7 @@ CREATE TABLE IF NOT EXISTS coin_wallet (
 CREATE TABLE IF NOT EXISTS coupons (
     code VARCHAR(100) PRIMARY KEY,
     discount_percent DECIMAL(5, 2) NOT NULL,
+    min_order_amount DECIMAL(10, 2) DEFAULT 0.00,
     is_active BOOLEAN DEFAULT TRUE,
     phone_restriction VARCHAR(50), -- Only usable by this specific customer phone (e.g. for 6th order reward)
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
@@ -196,7 +198,12 @@ INSERT INTO settings (key, value) VALUES
 ('gst_percent', '8.0'),
 ('minimum_order', '0'),
 ('open_time', '10:00'),
-('close_time', '23:00')
+('close_time', '23:00'),
+('next_order_number', '1'),
+('coins_redemption_enabled', 'true'),
+('coins_min_order_amount', '1000'),
+('hero_video_url', 'https://res.cloudinary.com/dcttatiuj/video/upload/v1782890638/theoh_br8mxl.mp4'),
+('delivery_time_slots', '[{"label":"10:00 AM - 11:00 AM","startHour":10,"enabled":true},{"label":"11:00 AM - 12:00 PM","startHour":11,"enabled":true},{"label":"12:00 PM - 1:00 PM","startHour":12,"enabled":true},{"label":"1:00 PM - 2:00 PM","startHour":13,"enabled":true},{"label":"2:00 PM - 3:00 PM","startHour":14,"enabled":true},{"label":"3:00 PM - 4:00 PM","startHour":15,"enabled":true},{"label":"4:00 PM - 5:00 PM","startHour":16,"enabled":true},{"label":"5:00 PM - 6:00 PM","startHour":17,"enabled":true},{"label":"6:00 PM - 7:00 PM","startHour":18,"enabled":true},{"label":"7:00 PM - 8:00 PM","startHour":19,"enabled":true},{"label":"8:00 PM - 9:00 PM","startHour":20,"enabled":true},{"label":"9:00 PM - 10:00 PM","startHour":21,"enabled":true},{"label":"10:00 PM - 11:00 PM","startHour":22,"enabled":true}]')
 ON CONFLICT (key) DO NOTHING;
 
 -- Seed default user details

@@ -60,7 +60,7 @@ export default function AdminPage() {
           Notification.requestPermission();
         }
         if (Notification.permission === "granted") {
-          new Notification(`🔔 New Order #${order.id}`, {
+          new Notification(`🔔 New Order ${order.displayOrderId || (order.orderNumber ? `#${String(order.orderNumber).padStart(6, "0")}` : `#${order.id}`)}`, {
             body: `Guest Name: ${order.customerName} | Grand Total: ₹${parseFloat(order.grandTotal || 0).toFixed(2)}`
           });
         }

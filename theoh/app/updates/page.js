@@ -132,7 +132,7 @@ export default function UpdatesPage() {
 
           {/* Page Header */}
           <div style={{ textAlign: "left", marginBottom: "40px" }}>
-            <span style={{ color: "var(--accent-gold)", letterSpacing: "2px", fontWeight: "700", fontSize: "0.8rem", display: "block", marginBottom: "8px", textTransform: "uppercase" }}>THE OH ! Live</span>
+            <span style={{ color: "var(--accent-gold)", letterSpacing: "2px", fontWeight: "700", fontSize: "0.8rem", display: "block", marginBottom: "8px", textTransform: "uppercase" }}>THE OH ! popup</span>
             <h1 style={{ color: "var(--primary-brand)", fontFamily: "var(--font-title)", fontSize: "2.8rem", fontWeight: "700", margin: "0" }}>Latest News &amp; Events</h1>
             <div style={{ width: "60px", height: "3px", background: "var(--accent-gold)", marginTop: "15px" }}></div>
           </div>

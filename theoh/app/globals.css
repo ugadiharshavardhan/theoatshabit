@@ -420,6 +420,55 @@ button {
   color: #ffffff;
 }
 
+.hero-title-interactive {
+  margin-bottom: 20px;
+}
+
+.hero-rotate-word {
+  display: inline-block;
+  color: var(--accent-gold);
+  font-family: var(--font-subtitle);
+  font-style: italic;
+  font-weight: 400;
+  animation: heroWordIn 0.55s ease forwards;
+}
+
+.hero-title-em {
+  color: #ffffff;
+  font-family: var(--font-title);
+  font-style: normal;
+  font-weight: 600;
+}
+
+.hero-oh-mark {
+  color: var(--accent-gold);
+  font-family: var(--font-title);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+@keyframes heroWordIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hero-section .hero-subtitle {
+  color: rgba(255, 255, 255, 0.88);
+  max-width: 520px;
+  margin-bottom: 32px;
+}
+
+.hero-section .hero-btn-secondary {
+  color: #ffffff;
+  border-color: #ffffff;
+}
+
 .hero-title span {
   color: var(--accent-gold);
   font-family: var(--font-subtitle);
@@ -447,18 +496,38 @@ button {
 
 @media (max-width: 768px) {
   .hero-title {
-    font-size: 2rem;
+    font-size: 1.65rem;
     color: #ffffff;
-    margin-bottom: 16px;
+    margin-bottom: 10px;
+    line-height: 1.12;
+  }
+  .hero-title-interactive {
+    margin-bottom: 8px;
+  }
+  .hero-rotate-word {
+    font-size: 1.65rem;
+  }
+  .hero-title-em {
+    font-size: 1.65rem;
+  }
+  .hero-oh-mark {
+    font-size: 1.65rem;
   }
   .hero-mini-tag {
     color: #ffffff;
     background-color: rgba(255, 255, 255, 0.1);
     border-color: rgba(255, 255, 255, 0.2);
-    font-size: 0.62rem;
-    padding: 5px 11px;
-    margin-bottom: 12px;
-    gap: 6px;
+    font-size: 0.52rem;
+    padding: 4px 9px;
+    margin-bottom: 8px;
+    gap: 5px;
+    letter-spacing: 0.08em;
+  }
+  .hero-section .hero-subtitle {
+    font-size: 0.78rem;
+    line-height: 1.45;
+    margin-bottom: 18px;
+    max-width: 280px;
   }
   .hero-subtitle {
     color: rgba(255, 255, 255, 0.9);
@@ -493,29 +562,42 @@ button {
 
 @media (max-width: 480px) {
   .hero-title {
-    font-size: 1.45rem;
-    line-height: 1.15;
-    margin-bottom: 12px;
+    font-size: 1.15rem;
+    line-height: 1.12;
+    margin-bottom: 6px;
+  }
+  .hero-rotate-word,
+  .hero-title-em {
+    font-size: 1.15rem;
+  }
+  .hero-oh-mark {
+    font-size: 1.15rem;
   }
   .hero-section {
-    padding: 0 5% 64px 5%;
+    padding: 0 5% 56px 5%;
   }
   .hero-left {
     padding-bottom: 0;
   }
   .hero-mini-tag {
-    font-size: 0.54rem;
-    padding: 4px 9px;
-    margin-bottom: 10px;
-    letter-spacing: 0.1em;
+    font-size: 0.46rem;
+    padding: 3px 8px;
+    margin-bottom: 6px;
+    letter-spacing: 0.06em;
+  }
+  .hero-section .hero-subtitle {
+    font-size: 0.68rem;
+    line-height: 1.4;
+    margin-bottom: 14px;
+    max-width: 240px;
   }
   .hero-ctas {
-    gap: 3px;
+    gap: 2px;
   }
   .hero-ctas .btn-primary,
   .hero-ctas .btn-secondary {
-    padding: 8px 14px;
-    font-size: 0.58rem;
+    padding: 7px 12px;
+    font-size: 0.52rem;
   }
   .hero-brand-logo {
     width: 80px;

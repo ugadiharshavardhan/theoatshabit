@@ -15,3 +15,19 @@ export function hasSettingsLoaded(settings, keys = ["gst_percent", "packing_char
   if (!settings || typeof settings !== "object") return false;
   return keys.every((key) => getSettingValue(settings, key) !== null);
 }
+
+export function getCoinsRedemptionSettings(settings = {}) {
+  const enabledRaw = getSettingValue(settings, "coins_redemption_enabled");
+  const minRaw = getSettingNumber(settings, "coins_min_order_amount");
+
+  return {
+    enabled: enabledRaw === null ? true : !["false", "0", "no", "off"].includes(enabledRaw.toLowerCase()),
+    minOrderAmount: minRaw ?? 1000
+  };
+}
+
+export function canRedeemCoins(settings = {}, orderSubtotal = 0) {
+  const { enabled, minOrderAmount } = getCoinsRedemptionSettings(settings);
+  if (!enabled) return false;
+  return Number(orderSubtotal) >= minOrderAmount;
+}
