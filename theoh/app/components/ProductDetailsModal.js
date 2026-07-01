@@ -1,29 +1,50 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { DEFAULT_SIZE_LABEL } from "../lib/productSizes";
+import { getCaloriesForSize, formatCaloriesRange } from "../lib/productCalories";
+import { resolveProductImage } from "../lib/productImages";
+import SafeImage from "./SafeImage";
+import { lookupAddonCalories } from "../lib/addonCalories";
 import { X, Star, Flame, Check, Plus, Minus } from "lucide-react";
 
-export default function ProductDetailsModal({ item, onClose, onAddToCart }) {
-  const [activeTab, setActiveTab] = useState("ingredients");
+export default function ProductDetailsModal({
+  item,
+  onClose,
+  onAddToCart,
+  cartLine = null,
+  onUpdateCartLine = null,
+  initialSizeLabel = null
+}) {
+  const [activeTab, setActiveTab] = useState("nutrition");
   const [quantity, setQuantity] = useState(1);
   const [selectedAddons, setSelectedAddons] = useState([]);
-  const [mainImage, setMainImage] = useState(item.image);
+  const [mainImage, setMainImage] = useState(
+    resolveProductImage(item.image, item.category, item.name)
+  );
+  const sizes = Array.isArray(item.sizes) && item.sizes.length > 0
+    ? item.sizes
+    : [{ label: DEFAULT_SIZE_LABEL, price: parseFloat(item.price) || 0 }];
+  const [selectedSize, setSelectedSize] = useState(sizes[0]);
 
-  // Available premium add-ons based on category or standard premium options
-  const addonsList = item.addons && item.addons.length > 0 ? item.addons : [
-    { id: "gold_flakes", name: "24K Edible Gold Leaves", price: 5.00 },
-    { id: "black_truffle", name: "Shaved Black Truffle", price: 8.00 },
-    { id: "uni_cream", name: "Premium Hokkaido Uni", price: 12.00 },
-    { id: "fresh_wasabi", name: "Freshly Grated Wasabi Root", price: 3.00 }
-  ];
+  const isEditing = cartLine != null && typeof onUpdateCartLine === "function";
 
-  // Reset states when item changes
+  const addonsList = item.addons || [];
+
   useEffect(() => {
-    setQuantity(1);
-    setSelectedAddons([]);
-    setMainImage(item.image);
+    setQuantity(cartLine?.quantity ?? 1);
+    setSelectedAddons(cartLine?.selectedAddons ? [...cartLine.selectedAddons] : []);
+    setMainImage(resolveProductImage(item.image, item.category, item.name));
     setActiveTab("ingredients");
-  }, [item]);
+    const sizeOptions = Array.isArray(item.sizes) && item.sizes.length > 0
+      ? item.sizes
+      : [{ label: DEFAULT_SIZE_LABEL, price: parseFloat(item.price) || 0 }];
+    const preferredLabel = cartLine?.sizeLabel || initialSizeLabel;
+    const matchedSize = preferredLabel
+      ? sizeOptions.find((s) => s.label === preferredLabel) || sizeOptions[0]
+      : sizeOptions[0];
+    setSelectedSize(matchedSize);
+  }, [item, cartLine, initialSizeLabel]);
 
   const handleToggleAddon = (addon) => {
     if (selectedAddons.find(a => a.name === addon.name)) {
@@ -34,61 +55,90 @@ export default function ProductDetailsModal({ item, onClose, onAddToCart }) {
   };
 
   const calculateAddonsTotal = () => {
-    return selectedAddons.reduce((sum, current) => sum + current.price, 0);
+    return selectedAddons.reduce((sum, current) => sum + parseFloat(current.price || 0), 0);
   };
 
-  const finalPrice = (item.price + calculateAddonsTotal()) * quantity;
+  const finalPrice = (selectedSize.price + calculateAddonsTotal()) * quantity;
+  const inStock = item.inStock !== false && item.in_stock !== false;
+  const selectedCalories =
+    selectedSize.calories ?? getCaloriesForSize(item.calories, selectedSize.label);
 
   const handleAddToCartClick = () => {
-    onAddToCart({
+    if (!inStock) return;
+    const payload = {
       ...item,
+      price: selectedSize.price,
+      sizeLabel: selectedSize.label,
+      calories: selectedCalories,
       selectedAddons,
       addonsTotal: calculateAddonsTotal(),
       quantity
-    });
+    };
+    if (isEditing) {
+      onUpdateCartLine(payload);
+    } else {
+      onAddToCart(item, payload);
+    }
     onClose();
   };
 
-  // Mock secondary gallery images
   const galleryImages = [
-    item.image,
-    "/hero_sushi_bowl.png",
-    "/wagyu_beef.png",
-    "/matcha_lava.png"
-  ].filter(Boolean);
+    resolveProductImage(item.image, item.category, item.name)
+  ];
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-container glass-effect" onClick={(e) => e.stopPropagation()}>
-        
-        {/* Close Button */}
-        <button className="modal-close-btn" onClick={onClose}>
-          <X size={20} />
-        </button>
+    <div className="modal-overlay product-details-overlay" onClick={onClose}>
+      <button
+        className="modal-close-btn product-details-close"
+        onClick={(e) => { e.stopPropagation(); onClose(); }}
+        type="button"
+        aria-label="Close"
+      >
+        <X size={20} strokeWidth={2.5} />
+      </button>
 
+      <div className="modal-container glass-effect" onClick={(e) => e.stopPropagation()}>
         <div className="modal-grid">
           {/* Gallery Section */}
           <div className="modal-gallery">
             <div className="main-image-wrapper">
-              <img src={mainImage} alt={item.name} className="modal-main-image" />
+              <SafeImage
+                src={mainImage}
+                category={item.category}
+                name={item.name}
+                alt={item.name}
+                className={`modal-main-image ${!inStock ? "card-image-dimmed" : ""}`}
+              />
+              {!inStock && (
+                <div className="out-of-stock-overlay modal-out-of-stock">
+                  <span className="out-of-stock-badge">Out of Stock</span>
+                </div>
+              )}
             </div>
             <div className="gallery-thumbnails">
-              {galleryImages.map((img, idx) => (
-                <button
-                  key={idx}
-                  className={`thumbnail-btn ${mainImage === img ? "active" : ""}`}
-                  onClick={() => setMainImage(img)}
-                >
-                  <img src={img} alt="thumbnail" className="thumbnail-img" />
-                </button>
-              ))}
+              {galleryImages.length > 1 &&
+                galleryImages.map((img, idx) => (
+                  <button
+                    key={idx}
+                    className={`thumbnail-btn ${mainImage === img ? "active" : ""}`}
+                    onClick={() => setMainImage(img)}
+                  >
+                    <SafeImage
+                      src={img}
+                      category={item.category}
+                      name={item.name}
+                      alt="thumbnail"
+                      className="thumbnail-img"
+                    />
+                  </button>
+                ))}
             </div>
           </div>
 
           {/* Details & Actions Section */}
           <div className="modal-details">
             <div className="details-header">
-              <span className="details-tag">Seasonal Reserve</span>
+              <span className="details-tag">Signature Selection</span>
               <h2 className="details-title">{item.name}</h2>
               
               <div className="details-meta">
@@ -99,46 +149,82 @@ export default function ProductDetailsModal({ item, onClose, onAddToCart }) {
                 </div>
                 <div className="meta-item">
                   <Flame size={14} className="icon-burn" />
-                  <span>{item.calories} Calories</span>
+                  <span>{selectedCalories} Calories ({selectedSize.label})</span>
                 </div>
               </div>
 
               <p className="details-intro-desc">{item.description}</p>
-              <div className="details-price-row">
-                <span className="details-base-price">₹{item.price.toFixed(2)}</span>
-                <span className="details-label">Base Price</span>
+
+              <div className="details-size-section">
+                <h4 className="details-size-heading">Size &amp; Price</h4>
+                {sizes.length > 1 ? (
+                  <div className="details-size-options">
+                    {sizes.map((sizeOption) => {
+                      const sizeCalories =
+                        sizeOption.calories ?? getCaloriesForSize(item.calories, sizeOption.label);
+                      return (
+                      <button
+                        key={sizeOption.label}
+                        type="button"
+                        className={`details-size-btn ${selectedSize.label === sizeOption.label ? "active" : ""}`}
+                        onClick={() => setSelectedSize(sizeOption)}
+                      >
+                        <span>{sizeOption.label}</span>
+                        <strong>₹{Number(sizeOption.price).toFixed(0)}</strong>
+                        <span className="details-size-calories">{sizeCalories} kcal</span>
+                      </button>
+                    );})}
+                  </div>
+                ) : (
+                  <div className="details-price-row">
+                    <span className="details-base-price">₹{Number(selectedSize.price).toFixed(2)}</span>
+                    <span className="details-label">
+                      {selectedSize.label} — {selectedCalories} kcal
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
 
             {/* Customization Addons */}
-            <div className="details-section customization-section">
-              <h4 className="section-title">Elevate Your Dish</h4>
-              <div className="addons-grid">
-                {addonsList.map((addon) => {
-                  const isChecked = selectedAddons.some(a => a.name === addon.name);
-                  return (
-                    <div 
-                      key={addon.id || addon.name} 
-                      className={`addon-card ${isChecked ? "selected" : ""}`}
-                      onClick={() => handleToggleAddon(addon)}
-                    >
-                      <div className="addon-checkbox">
-                        {isChecked && <Check size={12} color="white" />}
+            {item.category !== "Butter" && addonsList.length > 0 && (
+              <div className="details-section customization-section">
+                <h4 className="section-title">Craft Your Bowl</h4>
+                <div className="addons-grid">
+                  {addonsList.map((addon) => {
+                    const isChecked = selectedAddons.some(a => a.name === addon.name);
+                    const caloriesPer100g = addon.calories ?? lookupAddonCalories(addon.name);
+                    const resolvedAddon = {
+                      ...addon,
+                      calories: caloriesPer100g ?? addon.calories ?? null
+                    };
+                    return (
+                      <div 
+                        key={addon.id || addon.name} 
+                        className={`addon-card ${isChecked ? "selected" : ""}`}
+                        onClick={() => handleToggleAddon(resolvedAddon)}
+                      >
+                        <div className="addon-checkbox">
+                          {isChecked && <Check size={12} color="white" />}
+                        </div>
+                        <div className="addon-info">
+                          <span className="addon-name">{addon.name}</span>
+                          <span className="addon-price">+₹{addon.price.toFixed(2)}</span>
+                          {caloriesPer100g != null && (
+                            <span className="addon-calories">{Math.round(caloriesPer100g)} kcal / 100g</span>
+                          )}
+                        </div>
                       </div>
-                      <div className="addon-info">
-                        <span className="addon-name">{addon.name}</span>
-                        <span className="addon-price">+₹{addon.price.toFixed(2)}</span>
-                      </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Interactive Tabs */}
             <div className="details-section tabs-section">
               <div className="tabs-header">
-                {["ingredients", "nutrition", "reviews"].map((tab) => (
+                {["nutrition", "ingredients"].map((tab) => (
                   <button
                     key={tab}
                     onClick={() => setActiveTab(tab)}
@@ -150,29 +236,24 @@ export default function ProductDetailsModal({ item, onClose, onAddToCart }) {
               </div>
 
               <div className="tab-content">
-                {activeTab === "ingredients" && (
-                  <ul className="ingredients-list">
-                    <li>Organic Japanese sourcing credentials</li>
-                    <li>Sustainably farmed, line-caught fish and Wagyu selections</li>
-                    <li>Infused organic herbs, traditional dashi reduction, premium sesame oil</li>
-                    <li>Prepared by master chefs under sterile negative-pressure modern kitchen settings</li>
-                  </ul>
-                )}
-
                 {activeTab === "nutrition" && (
                   <table className="nutrition-table">
                     <tbody>
                       <tr>
+                        <td>Calories</td>
+                        <td>{selectedCalories} kcal ({selectedSize.label})</td>
+                      </tr>
+                      <tr>
                         <td>Protein</td>
-                        <td>{Math.round(item.price * 1.5)}g</td>
+                        <td>{item.protein ?? Math.round(item.price * 1.5)}g</td>
                       </tr>
                       <tr>
                         <td>Carbohydrates</td>
-                        <td>{Math.round(item.price * 2.2)}g</td>
+                        <td>{item.carbohydrates ?? Math.round(item.price * 2.2)}g</td>
                       </tr>
                       <tr>
                         <td>Healthy Fats</td>
-                        <td>{Math.round(item.price * 0.8)}g</td>
+                        <td>{item.fats ?? Math.round(item.price * 0.8)}g</td>
                       </tr>
                       <tr>
                         <td>Dietary Fiber</td>
@@ -181,21 +262,17 @@ export default function ProductDetailsModal({ item, onClose, onAddToCart }) {
                     </tbody>
                   </table>
                 )}
-
-                {activeTab === "reviews" && (
-                  <div className="reviews-carousel">
-                    <div className="review-item">
-                      <div className="review-stars">
-                        {[...Array(5)].map((_, i) => (
-                          <Star key={i} size={12} fill="var(--accent-gold)" color="var(--accent-gold)" />
+                {activeTab === "ingredients" && (
+                  <ul className="ingredients-list">
+                    {(item.ingredients || "")
+                      .split(/[,;\n]+/)
+                      .map((ing) => ing.trim())
+                      .filter(Boolean)
+                      .map((ing, idx) => (
+                          <li key={idx}>{ing}</li>
                         ))}
-                      </div>
-                      <p className="review-text">
-                        "The plating and presentation was absolute perfection. The combination of textures is otherworldly."
-                      </p>
-                      <span className="review-author">— Chef Kenji A., Culinary Critic</span>
-                    </div>
-                  </div>
+                    {!item.ingredients?.trim() && <li>No ingredients specified.</li>}
+                  </ul>
                 )}
               </div>
             </div>
@@ -219,8 +296,13 @@ export default function ProductDetailsModal({ item, onClose, onAddToCart }) {
                 </button>
               </div>
 
-              <button className="modal-add-to-cart-btn btn-primary" onClick={handleAddToCartClick}>
-                Add to Order • ₹{finalPrice.toFixed(2)}
+              <button
+                className="modal-add-to-cart-btn btn-primary"
+                onClick={handleAddToCartClick}
+                disabled={!inStock}
+                style={!inStock ? { opacity: 0.5, cursor: "not-allowed" } : undefined}
+              >
+                {!inStock ? "Currently Unavailable" : isEditing ? "Update My Bowl" : "Add to Order"} • ₹{finalPrice.toFixed(2)}
               </button>
             </div>
 

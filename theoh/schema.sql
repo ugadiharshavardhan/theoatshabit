@@ -1,4 +1,4 @@
--- The OH Cloud Kitchen PostgreSQL Supabase Schema
+-- THE OH ! Cloud Kitchen PostgreSQL Supabase Schema
 -- Run this script in the Supabase SQL Editor to initialize the database tables and seed data.
 
 -- 1. CATEGORIES TABLE
@@ -19,6 +19,10 @@ CREATE TABLE IF NOT EXISTS products (
     description TEXT,
     image TEXT,
     in_stock BOOLEAN DEFAULT TRUE,
+    protein DECIMAL(10, 2),
+    carbohydrates DECIMAL(10, 2),
+    fats DECIMAL(10, 2),
+    ingredients TEXT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
@@ -30,6 +34,7 @@ CREATE TABLE IF NOT EXISTS product_addons (
     category_id INTEGER REFERENCES categories(id) ON DELETE CASCADE,
     name VARCHAR(255) NOT NULL,
     price DECIMAL(10, 2) NOT NULL,
+    calories DECIMAL(10, 2),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
@@ -46,6 +51,7 @@ CREATE TABLE IF NOT EXISTS orders (
     delivery_address TEXT NOT NULL,
     landmark VARCHAR(255),
     pincode VARCHAR(20) NOT NULL,
+    delivery_date_time VARCHAR(100),
     special_instructions TEXT,
     subtotal DECIMAL(10, 2) NOT NULL,
     coin_discount DECIMAL(10, 2) DEFAULT 0.00,
@@ -87,17 +93,7 @@ CREATE TABLE IF NOT EXISTS coupons (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
--- 8. OFFERS TABLE
-CREATE TABLE IF NOT EXISTS offers (
-    id SERIAL PRIMARY KEY,
-    title VARCHAR(255) NOT NULL,
-    badge VARCHAR(50),
-    description TEXT,
-    promo_code VARCHAR(100),
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-);
-
--- 9. ADMIN ORDER LOGS (Notifications & Alerts)
+-- 8. ADMIN ORDER LOGS (Notifications & Alerts)
 CREATE TABLE IF NOT EXISTS admin_order_logs (
     id SERIAL PRIMARY KEY,
     order_id VARCHAR(100) REFERENCES orders(id) ON DELETE CASCADE,
@@ -119,6 +115,26 @@ CREATE TABLE IF NOT EXISTS user_details (
     delivery_address TEXT DEFAULT 'Sutton Place Hotel, Suite 1402',
     favorites JSONB DEFAULT '[]'::jsonb,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- 14. COUPON REDEMPTIONS (one-time use tracking per customer)
+CREATE TABLE IF NOT EXISTS coupon_redemptions (
+    id SERIAL PRIMARY KEY,
+    customer_phone VARCHAR(50) NOT NULL,
+    coupon_code VARCHAR(100) NOT NULL,
+    order_id VARCHAR(100),
+    redeemed_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    UNIQUE(customer_phone, coupon_code)
+);
+
+-- 15. CONTACT FORM SUBMISSIONS
+CREATE TABLE IF NOT EXISTS contact_submissions (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    email VARCHAR(255),
+    phone VARCHAR(50),
+    message TEXT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
 
@@ -166,9 +182,19 @@ ON CONFLICT (code) DO NOTHING;
 
 -- Seed Settings
 INSERT INTO settings (key, value) VALUES
-('coins_earned_ratio', '1.0'), -- 1.0 coins earned per $1 spent
-('order_reward_count_trigger', '6'), -- Every 6th completed order awards a coupon
-('reward_coupon_discount', '15.00') -- 15% discount for the reward coupon
+('coins_earned_ratio', '1.0'),
+('order_reward_count_trigger', '6'),
+('reward_coupon_discount', '15.00'),
+('restaurant_name', 'THE OH !'),
+('restaurant_phone', '+91 9876543210'),
+('restaurant_email', 'concierge@theohreserve.com'),
+('restaurant_address', 'Malkam Cheruvu Heritage Rocks, Hyderabad'),
+('delivery_charge', '15.00'),
+('packing_charge', '10.00'),
+('gst_percent', '8.0'),
+('minimum_order', '0'),
+('open_time', '10:00'),
+('close_time', '23:00')
 ON CONFLICT (key) DO NOTHING;
 
 -- Seed default user details
@@ -196,7 +222,7 @@ CREATE TABLE IF NOT EXISTS business_updates (
 INSERT INTO business_updates (id, title, subtitle, content, tag, image_url) VALUES
 (1, 'New Store Opening at Gold''s Gym', 'Bringing healthy oats bowls closer to your workout routine.', 'We are excited to announce our brand new store inside Gold''s Gym, Jubilee Hills! Fuel your post-workout recovery with our protein-packed oats bowls.', 'Gym Opening', '/masala_oats.png'),
 (2, 'Grand Launch in Forum Mall', 'Healthy dining now at your favorite shopping destination.', 'Visit our newly opened outlet at the Food Court in Forum Mall, Kukatpally. Enjoy special launch offers and discount coupons!', 'Mall Opening', '/oats_smoothie.png'),
-(3, 'Message from the Founders', 'Wholesome nutrition is our core mission.', 'Our founders share the vision behind The OH! oats habit and our commitment to bringing luxury, health-conscious dining options to everyone.', 'Business Update', '/family_combo.png')
+(3, 'Message from the Founders', 'Wholesome nutrition is our core mission.', 'Our founders share the vision behind THE OH ! oats habit and our commitment to bringing luxury, health-conscious dining options to everyone.', 'Business Update', '/family_combo.png')
 ON CONFLICT (id) DO NOTHING;
 
 -- 13. EVENTS TABLE

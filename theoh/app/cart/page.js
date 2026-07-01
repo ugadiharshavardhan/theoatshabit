@@ -4,15 +4,31 @@ import { useState, useEffect } from "react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import CheckoutStepper from "../components/CheckoutStepper";
-import { ShoppingBag, ArrowRight } from "lucide-react";
+import ProductDetailsModal from "../components/ProductDetailsModal";
+import PhoneAccessModal from "../components/PhoneAccessModal";
+import { ShoppingBag, ArrowRight, ExternalLink } from "lucide-react";
+import { getSettingNumber, hasSettingsLoaded } from "../lib/settings";
+import { isValidPhone, getStoredPhone } from "../lib/phone";
+import { DEFAULT_SIZE_LABEL } from "../lib/productSizes";
+import { getCaloriesForSize, getCartLineCalories } from "../lib/productCalories";
+import { getItemBaseName } from "../lib/cartDisplay";
+import ItemSizeBadge from "../components/ItemSizeBadge";
 
 export default function CartPage() {
   const [cart, setCart] = useState([]);
+  const [menuItems, setMenuItems] = useState([]);
+  const [selectedItem, setSelectedItem] = useState(null);
+  const [cartEditIndex, setCartEditIndex] = useState(null);
   const [userCoins, setUserCoins] = useState(0);
+  const [syncedPhone, setSyncedPhone] = useState("");
   const [orderHistory, setOrderHistory] = useState([]);
   const [checkoutSummary, setCheckoutSummary] = useState(null);
   const [coinDiscountApplied, setCoinDiscountApplied] = useState(false);
   const [promoDiscount, setPromoDiscount] = useState(0);
+  const [settings, setSettings] = useState({});
+  const [activeCoupons, setActiveCoupons] = useState([]);
+  const [showPhoneAccessModal, setShowPhoneAccessModal] = useState(false);
+  const [pendingCheckout, setPendingCheckout] = useState(null);
 
   // Load state from localStorage on mount
   useEffect(() => {
@@ -20,11 +36,25 @@ export default function CartPage() {
       const storedCoins = localStorage.getItem("theoh_coins");
       const storedHistory = localStorage.getItem("theoh_history");
       const storedCart = localStorage.getItem("theoh_cart");
+      const storedPhone = localStorage.getItem("theoh_phone");
 
       if (storedCoins) setUserCoins(parseInt(storedCoins, 10));
       if (storedHistory) setOrderHistory(JSON.parse(storedHistory));
       if (storedCart) setCart(JSON.parse(storedCart));
+      if (storedPhone) setSyncedPhone(storedPhone);
     }
+    
+    // Fetch settings for dynamic tax and fees
+    fetch("/api/menu")
+      .then(res => res.json())
+      .then(data => {
+        if (data.success) {
+          if (data.menu) setMenuItems(data.menu);
+          if (data.settings) setSettings(data.settings);
+          if (data.coupons) setActiveCoupons(data.coupons);
+        }
+      })
+      .catch(err => console.error("Error fetching settings:", err));
   }, []);
 
   // Sync cart changes back to localStorage
@@ -33,7 +63,10 @@ export default function CartPage() {
   }, [cart]);
 
   const handleUpdateQty = (index, newQty) => {
-    if (newQty <= 0) return;
+    if (newQty <= 0) {
+      setCart((prevCart) => prevCart.filter((_, idx) => idx !== index));
+      return;
+    }
     setCart((prevCart) => {
       const updated = [...prevCart];
       updated[index] = {
@@ -48,21 +81,103 @@ export default function CartPage() {
     setCart((prevCart) => prevCart.filter((_, idx) => idx !== index));
   };
 
-  const handleOrderConfirmed = (orderId, grandTotal) => {
-    const finalOrderId = orderId || "OH-" + Math.floor(100000 + Math.random() * 900000);
-    const newOrder = {
-      id: finalOrderId,
-      date: new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }),
-      items: cart.map(c => `${c.name} x${c.quantity}`).join(", "),
-      total: grandTotal,
-      status: "Culinary Preparation",
-      statusClass: "preparing"
+  const normalizeAddonKey = (addons = []) =>
+    [...addons].map((a) => `${a.name}::${Number(a.price)}`).sort().join("|");
+
+  const computeAddonsTotal = (addons = []) =>
+    addons.reduce((sum, a) => sum + parseFloat(a.price || 0), 0);
+
+  const buildCartLine = (item, overrides = {}) => {
+    const selectedAddons = Array.isArray(overrides.selectedAddons)
+      ? overrides.selectedAddons
+      : Array.isArray(item.selectedAddons)
+      ? item.selectedAddons
+      : [];
+    const quantity = overrides.quantity ?? item.quantity ?? 1;
+    const sizeLabel = overrides.sizeLabel ?? item.sizeLabel ?? DEFAULT_SIZE_LABEL;
+    const unitPrice = overrides.price ?? item.price;
+    return {
+      ...item,
+      ...overrides,
+      id: Number(item.id),
+      price: parseFloat(unitPrice),
+      sizeLabel,
+      calories: overrides.calories ?? getCaloriesForSize(item.calories, sizeLabel),
+      selectedAddons,
+      addonsTotal: computeAddonsTotal(selectedAddons),
+      quantity
     };
+  };
 
-    const updatedHistory = [newOrder, ...orderHistory];
-    setOrderHistory(updatedHistory);
-    localStorage.setItem("theoh_history", JSON.stringify(updatedHistory));
+  const cartLineKey = (line) =>
+    `${Number(line.id)}|${line.sizeLabel || DEFAULT_SIZE_LABEL}|${normalizeAddonKey(line.selectedAddons)}`;
 
+  const handleAddToCart = (item, details = null) => {
+    const source = details || item;
+    const newItem = buildCartLine(item, {
+      selectedAddons: source.selectedAddons,
+      quantity: source.quantity || 1,
+      price: source.price ?? item.price,
+      sizeLabel: source.sizeLabel || item.sizeLabel || DEFAULT_SIZE_LABEL
+    });
+
+    setCart((prevCart) => {
+      const matchIdx = prevCart.findIndex((i) => cartLineKey(i) === cartLineKey(newItem));
+
+      if (matchIdx > -1) {
+        const updated = [...prevCart];
+        updated[matchIdx] = {
+          ...updated[matchIdx],
+          quantity: updated[matchIdx].quantity + newItem.quantity,
+          selectedAddons: newItem.selectedAddons,
+          addonsTotal: newItem.addonsTotal,
+          price: newItem.price,
+          sizeLabel: newItem.sizeLabel
+        };
+        return updated;
+      }
+      return [...prevCart, newItem];
+    });
+  };
+
+  const handleReplaceCartItem = (index, item) => {
+    const newItem = buildCartLine(item, {
+      selectedAddons: item.selectedAddons,
+      quantity: item.quantity || 1
+    });
+    setCart((prevCart) => {
+      const updated = [...prevCart];
+      updated[index] = newItem;
+      return updated;
+    });
+  };
+
+  const handleViewCartItem = (idx) => {
+    const line = cart[idx];
+    const full = menuItems.find((m) => Number(m.id) === Number(line.id)) || line;
+    setCartEditIndex(idx);
+    setSelectedItem(full);
+  };
+
+  const handleOrderConfirmed = (orderId, grandTotal, phone = "") => {
+    const active = (phone || syncedPhone || getStoredPhone() || "").trim();
+    if (!active) return;
+
+    setSyncedPhone(active);
+    localStorage.setItem("theoh_phone", active);
+    fetch(`/api/user?phone=${encodeURIComponent(active)}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success) {
+          setUserCoins(data.wallet.balance);
+          setOrderHistory(data.orders || []);
+          localStorage.setItem("theoh_history", JSON.stringify(data.orders || []));
+        }
+      })
+      .catch((err) => console.error("Error fetching profile after order:", err));
+  };
+
+  const handleCheckoutClose = () => {
     setCart([]);
     setCoinDiscountApplied(false);
     setPromoDiscount(0);
@@ -71,22 +186,49 @@ export default function CartPage() {
 
   // Compute pricing totals
   const subtotal = cart.reduce((sum, item) => sum + (item.price + (item.addonsTotal || 0)) * item.quantity, 0);
-  const coinDiscountVal = coinDiscountApplied ? Math.min(subtotal, userCoins * 0.10) : 0;
+  const coinDiscountVal = coinDiscountApplied ? Math.min(subtotal, userCoins * 1) : 0;
   const promoDiscountVal = (subtotal - coinDiscountVal) * (promoDiscount / 100);
   const totalDiscount = coinDiscountVal + promoDiscountVal;
   const taxableAmount = Math.max(0, subtotal - totalDiscount);
-  const tax = taxableAmount * 0.08;
-  const grandTotal = taxableAmount + tax;
+  
+  const gstPercent = getSettingNumber(settings, "gst_percent");
+  const settingsReady = hasSettingsLoaded(settings);
+  const taxRate = gstPercent !== null ? gstPercent / 100 : 0;
+  const tax = settingsReady ? taxableAmount * taxRate : 0;
+  const grandTotal = settingsReady ? taxableAmount + tax : 0;
 
   const triggerCheckout = () => {
-    setCheckoutSummary({
+    const summary = {
       subtotal,
       coinDiscount: coinDiscountVal,
       promoDiscount: promoDiscountVal,
       tax,
       grandTotal,
-      couponCode: ""
-    });
+      couponCode: "",
+      userCoins: userCoins,
+      useCoins: coinDiscountApplied
+    };
+
+    const phone = syncedPhone || getStoredPhone();
+    if (!isValidPhone(phone)) {
+      setPendingCheckout(summary);
+      setShowPhoneAccessModal(true);
+      return;
+    }
+
+    setCheckoutSummary(summary);
+  };
+
+  const handlePhoneAccessVerified = (phone, profileData) => {
+    setSyncedPhone(phone);
+    if (profileData?.wallet) {
+      setUserCoins(profileData.wallet.balance ?? 0);
+    }
+    setShowPhoneAccessModal(false);
+    if (pendingCheckout) {
+      setCheckoutSummary(pendingCheckout);
+      setPendingCheckout(null);
+    }
   };
 
   return (
@@ -106,12 +248,24 @@ export default function CartPage() {
             orderSummary={checkoutSummary}
             cartItems={cart}
             onOrderSuccess={handleOrderConfirmed}
-            onClose={() => setCheckoutSummary(null)}
+            onClose={handleCheckoutClose}
             addUserCoins={(coins) => {
               const updatedCoins = userCoins + coins;
               setUserCoins(updatedCoins);
               localStorage.setItem("theoh_coins", updatedCoins.toString());
             }}
+            settings={settings}
+            onNavigateAfterSuccess={(target) => {
+              handleCheckoutClose();
+              window.location.href = target === "history" ? "/profile" : "/?section=menu";
+            }}
+            activeCoupons={activeCoupons}
+            syncedPhone={syncedPhone}
+            menuItems={menuItems}
+            onAddToCart={handleAddToCart}
+            onUpdateCartItem={handleReplaceCartItem}
+            onRemoveCartItem={handleRemoveCartItem}
+            userCoins={userCoins}
           />
         ) : cart.length === 0 ? (
           <div className="empty-cart-state" style={{ padding: "80px 20px", textAlign: "center" }}>
@@ -120,28 +274,62 @@ export default function CartPage() {
             </div>
             <h3 className="empty-title">Your cart is empty</h3>
             <p className="empty-desc">Begin adding luxury selections from our seasonal menu card.</p>
-            <button className="btn-primary" onClick={() => window.location.href = "/"} style={{ marginTop: "20px" }}>
+            <button className="btn-primary" onClick={() => { window.location.href = "/?section=menu"; }} style={{ marginTop: "20px" }}>
               Explore Menu
             </button>
           </div>
         ) : (
           <div className="cart-page-content" style={{ maxWidth: "1200px", margin: "0 auto", padding: "20px" }}>
             <h2 className="section-title" style={{ marginBottom: "30px" }}>Fine Dining Cart Selections</h2>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 380px", gap: "40px" }}>
+            <div className="cart-layout-grid">
               
               {/* Cart List */}
               <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-                {cart.map((item, idx) => (
+                {cart.map((item, idx) => {
+                  const unitCost = item.price + (item.addonsTotal || 0);
+                  const lineCalories = getCartLineCalories(item);
+                  const totalLineCalories =
+                    lineCalories != null ? lineCalories * item.quantity : null;
+                  return (
                   <div key={idx} className="checkout-summary-row" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "rgba(0,0,0,0.02)", padding: "20px", borderRadius: "8px", border: "1px solid rgba(0,0,0,0.08)" }}>
                     <div style={{ display: "flex", gap: "15px", alignItems: "center" }}>
                       <img src={item.image} alt={item.name} style={{ width: "80px", height: "80px", objectFit: "cover", borderRadius: "6px" }} />
                       <div>
-                        <h4 style={{ margin: 0, fontSize: "16px", color: "var(--primary-brand)" }}>{item.name}</h4>
-                        {item.selectedAddons && item.selectedAddons.length > 0 && (
-                          <p style={{ margin: "5px 0 0 0", fontSize: "12px", color: "rgba(0,0,0,0.6)" }}>
-                            +{item.selectedAddons.map(a => a.name).join(", ")}
+                        <h4 style={{ margin: 0, fontSize: "16px", color: "var(--primary-brand)", display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                          {getItemBaseName(item)}
+                          <ItemSizeBadge item={item} />
+                        </h4>
+                        {item.selectedAddons && item.selectedAddons.length > 0 ? (
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: "4px", marginTop: "6px" }}>
+                            {item.selectedAddons.map((a) => (
+                              <span key={`${a.name}-${a.price}`} className="addon-tag">
+                                +{a.name} ₹{parseFloat(a.price).toFixed(0)}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <p style={{ margin: "5px 0 0 0", fontSize: "12px", color: "rgba(0,0,0,0.45)" }}>No add-ons selected</p>
+                        )}
+                        <p style={{ margin: "6px 0 0 0", fontSize: "12px", color: "rgba(0,0,0,0.55)" }}>
+                          Base ₹{item.price.toFixed(2)}
+                          {(item.addonsTotal || 0) > 0 && ` · Add-ons ₹${item.addonsTotal.toFixed(2)}`}
+                          {` · ₹${unitCost.toFixed(2)} each`}
+                        </p>
+                        {lineCalories != null && (
+                          <p style={{ margin: "4px 0 0 0", fontSize: "12px", color: "var(--primary-brand)", fontWeight: 600 }}>
+                            {lineCalories} kcal per bowl
+                            {(item.selectedAddons?.length || 0) > 0 && " (incl. add-ons)"}
+                            {item.quantity > 1 && ` · ${totalLineCalories} kcal total`}
                           </p>
                         )}
+                        <button
+                          type="button"
+                          className="cart-view-item-btn"
+                          style={{ color: "var(--accent-gold)" }}
+                          onClick={() => handleViewCartItem(idx)}
+                        >
+                          <ExternalLink size={11} /> View item & add-ons
+                        </button>
                         <div style={{ display: "flex", gap: "10px", alignItems: "center", marginTop: "10px" }}>
                           <button onClick={() => handleUpdateQty(idx, item.quantity - 1)} style={{ background: "rgba(0,0,0,0.05)", border: "none", color: "#111", width: "24px", height: "24px", borderRadius: "4px", cursor: "pointer" }}>-</button>
                           <span style={{ color: "#111", fontSize: "14px" }}>{item.quantity}</span>
@@ -151,12 +339,12 @@ export default function CartPage() {
                     </div>
                     <div style={{ textAlign: "right" }}>
                       <span style={{ fontSize: "18px", fontWeight: "600", color: "var(--accent-gold)", display: "block" }}>
-                        ₹{((item.price + (item.addonsTotal || 0)) * item.quantity).toFixed(2)}
+                        ₹{(unitCost * item.quantity).toFixed(2)}
                       </span>
                       <button onClick={() => handleRemoveCartItem(idx)} style={{ background: "transparent", border: "none", color: "#C62828", fontSize: "13px", cursor: "pointer", marginTop: "10px" }}>Remove</button>
                     </div>
                   </div>
-                ))}
+                );})}
               </div>
 
               {/* Summary Panel */}
@@ -168,16 +356,20 @@ export default function CartPage() {
                     <span>₹{subtotal.toFixed(2)}</span>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: "14px", color: "var(--accent-gold)" }}>
-                    <span>Tax (8%):</span>
-                    <span>₹{tax.toFixed(2)}</span>
+                    <span>Tax{gstPercent !== null ? ` (${gstPercent}%)` : ""}:</span>
+                    <span>{settingsReady ? `₹${tax.toFixed(2)}` : "—"}</span>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: "18px", fontWeight: "700", borderTop: "1px solid rgba(255,255,255,0.1)", paddingTop: "15px", marginTop: "5px" }}>
                     <span>Total Amount:</span>
-                    <span style={{ color: "var(--accent-gold)" }}>₹{grandTotal.toFixed(2)}</span>
+                    <span style={{ color: "var(--accent-gold)" }}>{settingsReady ? `₹${grandTotal.toFixed(2)}` : "—"}</span>
                   </div>
+                  {!settingsReady && (
+                    <p style={{ fontSize: "12px", color: "rgba(0,0,0,0.45)", margin: 0 }}>Loading tax from kitchen settings…</p>
+                  )}
                   <button 
                     onClick={triggerCheckout}
                     className="btn-primary" 
+                    disabled={!settingsReady}
                     style={{ width: "100%", marginTop: "20px", display: "flex", alignItems: "center", justifyContent: "center", gap: "10px" }}
                   >
                     Proceed to Checkout <ArrowRight size={16} />
@@ -190,6 +382,37 @@ export default function CartPage() {
         )}
       </main>
       <Footer onDashboardToggle={() => {}} setActiveSection={() => {}} />
+
+      {selectedItem && (
+        <ProductDetailsModal
+          item={selectedItem}
+          cartLine={cartEditIndex != null ? cart[cartEditIndex] : null}
+          onClose={() => {
+            setSelectedItem(null);
+            setCartEditIndex(null);
+          }}
+          onAddToCart={handleAddToCart}
+          onUpdateCartLine={
+            cartEditIndex != null
+              ? (updated) => {
+                  handleReplaceCartItem(cartEditIndex, updated);
+                  setSelectedItem(null);
+                  setCartEditIndex(null);
+                }
+              : null
+          }
+        />
+      )}
+
+      <PhoneAccessModal
+        isOpen={showPhoneAccessModal}
+        onClose={() => {
+          setShowPhoneAccessModal(false);
+          setPendingCheckout(null);
+        }}
+        onVerified={handlePhoneAccessVerified}
+        initialPhone={syncedPhone || getStoredPhone()}
+      />
     </div>
   );
 }

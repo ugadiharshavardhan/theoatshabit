@@ -32,7 +32,6 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
-.env.local*
 
 # vercel
 .vercel
@@ -40,3 +39,19 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# large video files (served via Cloudinary CDN)
+public/*.mp4
+public/*.mov
+public/*.webm
+
+# scratch/debug scripts
+scratch_test.js
+test_*.js
+fix_*.js
+seed_*.js
+find_*.js
+get_*.js
+lookup_*.js
+resolve_*.js
+install.log

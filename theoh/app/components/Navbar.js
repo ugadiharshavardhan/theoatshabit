@@ -1,7 +1,10 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { ShoppingBag, User, Settings, Menu, X, Award } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { ShoppingBag, User, Settings, Menu, X, Award, Coins } from "lucide-react";
+import SafeImage from "./SafeImage";
+import { BRAND_LOGO } from "../lib/productImages";
 
 export default function Navbar({ 
   onCartToggle, 
@@ -14,6 +17,8 @@ export default function Navbar({
 }) {
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const pathname = usePathname();
+  const isHome = pathname === "/";
 
   useEffect(() => {
     const handleScroll = () => {
@@ -29,12 +34,11 @@ export default function Navbar({
 
   const navLinks = [
     { name: "Home", id: "home" },
-    { name: "Menu", id: "menu" },
-    { name: "Offers", id: "offers" },
+    { name: "Our Menu", id: "menu" },
+    { name: "Our Craft", id: "about" },
+    { name: "Connect", id: "contact" },
     { name: "Updates", id: "updates" },
-    { name: "About", id: "about" },
-    { name: "FAQ", id: "faq" },
-    { name: "Contact", id: "contact" }
+    { name: "Why THE OH !", id: "why-us" }
   ];
 
   const handleLinkClick = (id) => {
@@ -42,6 +46,12 @@ export default function Navbar({
     if (id === "updates") {
       if (typeof window !== "undefined") {
         window.location.href = "/updates";
+      }
+      return;
+    }
+    if (id === "why-us") {
+      if (typeof window !== "undefined") {
+        window.location.href = "/why-us";
       }
       return;
     }
@@ -66,13 +76,18 @@ export default function Navbar({
     }
   };
 
+  const navClass = !isHome || isScrolled ? "scrolled" : "hero-transparent";
+
   return (
-    <header className={`navbar-wrapper ${isScrolled ? "scrolled" : ""} ${mobileMenuOpen ? "mobile-open" : ""}`}>
+    <header className={`navbar-wrapper ${navClass} ${mobileMenuOpen ? "mobile-open" : ""}`}>
       <div className="navbar-container">
         {/* Brand Logo */}
         <div className="navbar-logo" onClick={() => handleLinkClick("home")}>
-          <span className="logo-main-text">THE OH !</span>
-          <span className="logo-telugu-text">!!ఓట్స్ హాబిట్!!</span>
+          <SafeImage src={BRAND_LOGO} alt="THE OH !" className="navbar-logo-img" hideOnError />
+          <div className="navbar-logo-text">
+            <span className="logo-main-text">THE OH !</span>
+            <span className="logo-telugu-text" style={{ color: "#ffffff" }}>!!ఓట్స్ హాబిట్!!</span>
+          </div>
         </div>
 
         {/* Desktop Nav Links */}
@@ -92,14 +107,14 @@ export default function Navbar({
         {/* Utility Controls */}
         <div className="navbar-actions">
           {/* Gold loyalty reward indicator */}
-          <div className="loyalty-indicator" title="Your reward coins balance">
-            <Award className="icon-gold" size={18} />
-            <span className="coin-count">{userCoins} pts</span>
+          <div className="loyalty-indicator" title="Your reward coins balance" style={{ display: "flex", alignItems: "center" }}>
+            <Coins size={18} style={{ color: "#C9A227", marginRight: "5px" }} />
+            <span className="coin-count" style={{ color: "#C9A227", fontWeight: "700" }}>{userCoins}</span>
           </div>
 
-          {/* User Dashboard Trigger */}
+          {/* User Dashboard Trigger — desktop only (mobile: hamburger menu) */}
           <button 
-            className={`action-btn ${activeDashboard === "user" ? "active" : ""}`}
+            className={`action-btn navbar-profile-btn ${activeDashboard === "user" ? "active" : ""}`}
             onClick={() => {
               if (typeof window !== "undefined") {
                 window.location.href = "/profile";
@@ -120,8 +135,8 @@ export default function Navbar({
             }} 
             title="Shopping Cart"
           >
-            <ShoppingBag size={20} />
-            {cartCount > 0 && <span className="cart-badge">{cartCount}</span>}
+            <ShoppingBag size={20} style={{ color: "#ffffff" }} />
+            {cartCount > 0 && <span className="cart-badge" style={{ color: "#000000", backgroundColor: "#ffffff", borderColor: "#ffffff" }}>{cartCount}</span>}
           </button>
 
           {/* Mobile Menu Toggle */}
@@ -153,7 +168,7 @@ export default function Navbar({
               }
             }}
           >
-            <User size={18} /> My Account
+            <User size={18} /> My Profile
           </button>
 
         </nav>

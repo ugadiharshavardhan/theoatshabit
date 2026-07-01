@@ -16,7 +16,7 @@ export async function POST(request) {
     }
 
     const keySecret = process.env.RAZORPAY_KEY_SECRET;
-    const isMock = !keySecret || keySecret === "your_razorpay_secret" || keySecret === "mock_key_secret";
+    const isMock = !keySecret || keySecret === "your_razorpay_key" || keySecret === "mock_key_secret" || razorpay_order_id.startsWith("order_mock");
 
     let verified = false;
 
@@ -67,9 +67,13 @@ export async function POST(request) {
         coinDiscount: body.coinDiscount || "0.00",
         promoDiscount: body.promoDiscount || "0.00",
         tax: body.tax || "0.00",
+        packingFee: body.packingFee || "0.00",
+        deliveryFee: body.deliveryFee || "0.00",
+        gstPercent: body.gstPercent || "8",
         grandTotal: body.grandTotal || "0.00",
         coinsEarned: body.coinsEarned || "0",
         couponCode: body.couponCode || "",
+        deliveryDateTime: body.deliveryDateTime || "",
         cartItemsJson: JSON.stringify(body.cartItems || [])
       };
     } else {
@@ -77,7 +81,7 @@ export async function POST(request) {
       notes = orderDetails.notes;
     }
 
-    const items = JSON.parse(notes.cartItemsJson || "[]");
+    const items = body.cartItems || [];
 
     const orderData = {
       id: razorpay_order_id,
@@ -97,7 +101,9 @@ export async function POST(request) {
       promo_discount: parseFloat(notes.promoDiscount || 0),
       tax: parseFloat(notes.tax || 0),
       grand_total: parseFloat(notes.grandTotal || 0),
-      coins_earned: parseInt(notes.coinsEarned || 0, 10)
+      coins_earned: parseInt(notes.coinsEarned || 0, 10),
+      delivery_date_time: notes.deliveryDateTime || null,
+      coupon_code: notes.couponCode || null
     };
 
     const result = await createOrder(orderData, items);

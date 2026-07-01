@@ -1,7 +1,13 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { Check, CreditCard, Landmark, Truck, ShieldCheck, ShoppingCart, Award } from "lucide-react";
+import { useState, useEffect, useMemo } from "react";
+import { Check, CreditCard, Landmark, Truck, ShieldCheck, ShoppingCart, Award, ExternalLink, Trash2, MapPin } from "lucide-react";
+import LocationVerifierModal from "./LocationVerifierModal";
+import ProductDetailsModal from "./ProductDetailsModal";
+import TermsOfServiceBlock from "./TermsOfServiceBlock";
+import { hasMapLinkInAddress, getDeliveryRouteMapEmbedUrl, getDeliveryRouteMapLink } from "../lib/delivery";
+import { calculateCoinsEarned } from "../lib/coins";
+import { getSettingNumber, hasSettingsLoaded } from "../lib/settings";
 
 export default function CheckoutStepper({ 
   orderSummary, 
@@ -10,31 +16,49 @@ export default function CheckoutStepper({
   onClose,
   addUserCoins,
   onViewDashboard,
-  settings = {}
+  onNavigateAfterSuccess,
+  settings = {},
+  syncedPhone = "",
+  activeCoupons = [],
+  menuItems = [],
+  onAddToCart,
+  onUpdateCartItem,
+  onRemoveCartItem,
+  userCoins = 0
 }) {
-  const [step, setStep] = useState(1); // 1: Cart, 2: Address, 3: Payment, 4: Confirmation
+  const [step, setStep] = useState(1); // 1: Dining/Suite, 2: Selections, 3: Payment, 4: Confirmation
   const [addressData, setAddressData] = useState({
     name: "",
-    phone: "",
+    phone: syncedPhone,
     diningMode: "delivery", // delivery, table
     location: "",
     tableNo: "",
-    specialNotes: ""
+    specialNotes: "",
+    deliveryDate: "",
+    deliveryTimeSlot: ""
   });
   const [savedAddresses, setSavedAddresses] = useState([]);
+  const [userOrderCount, setUserOrderCount] = useState(0);
+  const [usedCouponCodes, setUsedCouponCodes] = useState([]);
 
   useEffect(() => {
     const cleanPhone = addressData.phone.replace(/[^0-9]/g, "");
     if (cleanPhone.length >= 10) {
       fetch(`/api/user?phone=${cleanPhone}`)
-        .then(res => res.json())
-        .then(data => {
-          if (data.success) {
+        .then(res => res.text())
+        .then(text => {
+          try {
+            const data = JSON.parse(text);
+            if (data.success) {
             if (data.wallet) {
+              setUserOrderCount(data.wallet.orderCount || 0);
               setAddressData(prev => ({
                 ...prev,
                 name: prev.name || data.wallet.customerName || ""
               }));
+            }
+            if (data.usedCouponCodes) {
+              setUsedCouponCodes(data.usedCouponCodes.map((c) => c.toUpperCase()));
             }
             if (data.addresses && Array.isArray(data.addresses)) {
               setSavedAddresses(data.addresses);
@@ -44,14 +68,25 @@ export default function CheckoutStepper({
                   location: prev.location || data.addresses[0]
                 }));
               }
+              }
             }
+          } catch (e) {
+            console.error("JSON parse error:", e);
           }
         })
         .catch(err => console.error("Error fetching user addresses:", err));
     } else {
       setSavedAddresses([]);
+      setUsedCouponCodes([]);
+      setUserOrderCount(0);
     }
   }, [addressData.phone]);
+
+  const [isLocationVerifierOpen, setIsLocationVerifierOpen] = useState(false);
+  const [appAlert, setAppAlert] = useState(null);
+  const showAlert = (message) => setAppAlert({ message });
+
+
   
   const [paymentMethod, setPaymentMethod] = useState("card"); // card, netbanking, upi
   const [cardData, setCardData] = useState({
@@ -62,16 +97,219 @@ export default function CheckoutStepper({
   });
 
   const [paymentStatus, setPaymentStatus] = useState("idle"); // idle, processing, success
-  const [orderNumber, setOrderNumber] = useState("");
   const [showMockSimulator, setShowMockSimulator] = useState(false);
   const [mockOrderDetails, setMockOrderDetails] = useState(null);
 
-  const deliveryCharge = parseFloat(settings.delivery_charge || "15.00");
-  const packingCharge = parseFloat(settings.packing_charge || "10.00");
-  const activeDeliveryFee = addressData.diningMode === "delivery" ? deliveryCharge : 0;
-  const activePackingFee = packingCharge;
+  // Local coupon state for Step 3
+  const [localPromoPercent, setLocalPromoPercent] = useState(0);
+  const [localPromoCode, setLocalPromoCode] = useState("");
+  const [couponError, setCouponError] = useState("");
+  const [couponSuccess, setCouponSuccess] = useState("");
+  const [useCoinsLocal, setUseCoinsLocal] = useState(false);
+  const [deliveryFeeInfo, setDeliveryFeeInfo] = useState({ deliveryFee: 100, distanceKm: null, coordsFound: false, distanceMethod: "bike", coordSource: null });
+  const [deliveryFeeLoading, setDeliveryFeeLoading] = useState(false);
+  const [detailItem, setDetailItem] = useState(null);
+  const [detailCartIndex, setDetailCartIndex] = useState(null);
+  const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [showTermsModal, setShowTermsModal] = useState(false);
+  const [earnedCoins, setEarnedCoins] = useState(0);
+  const [confirmedSnapshot, setConfirmedSnapshot] = useState(null);
 
-  const currentGrandTotal = orderSummary.subtotal - orderSummary.coinDiscount - orderSummary.promoDiscount + orderSummary.tax + activePackingFee + activeDeliveryFee;
+  const packingCharge = getSettingNumber(settings, "packing_charge");
+  const gstPercent = getSettingNumber(settings, "gst_percent");
+  const settingsReady = hasSettingsLoaded(settings);
+  const activePackingFee = packingCharge ?? 0;
+  const activeDeliveryFee =
+    addressData.diningMode === "delivery" ? deliveryFeeInfo.deliveryFee : 0;
+
+  const deliveryDistanceLabel =
+    deliveryFeeInfo.distanceKm != null
+      ? deliveryFeeInfo.distanceMethod === "bike"
+        ? `${deliveryFeeInfo.distanceKm} km bike route from kitchen`
+        : `${deliveryFeeInfo.distanceKm} km from kitchen`
+      : null;
+
+  useEffect(() => {
+    if (addressData.diningMode !== "delivery" || !addressData.location.trim()) {
+      setDeliveryFeeInfo({ deliveryFee: 0, distanceKm: null, coordsFound: false, distanceMethod: "bike" });
+      return;
+    }
+
+    if (!hasMapLinkInAddress(addressData.location)) {
+      setDeliveryFeeInfo({
+        deliveryFee: 100,
+        distanceKm: null,
+        coordsFound: false,
+        distanceMethod: "unknown",
+        coordSource: null
+      });
+      setDeliveryFeeLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setDeliveryFeeLoading(true);
+
+    const fetchDeliveryFee = async () => {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const res = await fetch("/api/delivery/fee", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ address: addressData.location })
+          });
+          const data = await res.json();
+          if (!cancelled && data.success) {
+            setDeliveryFeeInfo({
+              deliveryFee: data.deliveryFee,
+              distanceKm: data.distanceKm,
+              coordsFound: data.coordsFound,
+              distanceMethod: data.distanceMethod || "bike",
+              coordSource: data.coordSource || "map_link"
+            });
+            setDeliveryFeeLoading(false);
+            return;
+          }
+        } catch (err) {
+          console.error("Delivery fee fetch failed:", err);
+          if (attempt === 0) continue;
+        }
+      }
+
+      if (!cancelled) {
+        setDeliveryFeeLoading(false);
+        setDeliveryFeeInfo({
+          deliveryFee: 100,
+          distanceKm: null,
+          coordsFound: false,
+          distanceMethod: "unknown",
+          coordSource: null
+        });
+      }
+    };
+
+    const timer = setTimeout(fetchDeliveryFee, 450);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [addressData.location, addressData.diningMode]);
+
+  const RESERVE10_MIN = 350;
+
+  const liveSubtotal = useMemo(
+    () =>
+      cartItems.reduce((total, item) => {
+        const unit = item.price + (item.addonsTotal || 0);
+        return total + unit * item.quantity;
+      }, 0),
+    [cartItems]
+  );
+
+  const gstRate = gstPercent !== null ? gstPercent / 100 : 0;
+  const availableCoins = userCoins || orderSummary.userCoins || 0;
+
+  // Coins discount: 1 coin = ₹1, capped at subtotal
+  const localCoinDiscount = useCoinsLocal
+    ? Math.min(liveSubtotal, availableCoins * 1)
+    : orderSummary.useCoins
+    ? Math.min(liveSubtotal, availableCoins * 1)
+    : 0;
+
+  const appliedPromoVal =
+    localPromoPercent > 0
+      ? (liveSubtotal - localCoinDiscount) * localPromoPercent
+      : 0;
+
+  const taxableAmount = Math.max(0, liveSubtotal - localCoinDiscount - appliedPromoVal);
+  const liveTax = parseFloat((taxableAmount * gstRate).toFixed(2));
+  const currentGrandTotal = taxableAmount + liveTax + activePackingFee + activeDeliveryFee;
+
+  const allSelectableCodes = useMemo(() => [...activeCoupons], [activeCoupons]);
+
+  const applicableCoupons = useMemo(() => allSelectableCodes.filter((coupon) => {
+    const code = coupon.code.toUpperCase();
+    if (coupon.phone_restriction && coupon.phone_restriction.trim() !== addressData.phone.trim()) return false;
+    if (code.includes("WELCOME") && userOrderCount > 0) return false;
+    if (code.includes("RESERVE") && code !== "RESERVE10" && userOrderCount === 0) return false;
+    if (code === "RESERVE10" && liveSubtotal < RESERVE10_MIN) return false;
+    if (code !== "RESERVE10" && usedCouponCodes.includes(code)) return false;
+    return true;
+  }), [allSelectableCodes, addressData.phone, userOrderCount, usedCouponCodes, liveSubtotal]);
+
+  const handleOfferSelect = (selectedCode) => {
+    if (!selectedCode) {
+      setLocalPromoCode("");
+      setLocalPromoPercent(0);
+      setCouponSuccess("");
+      setCouponError("");
+      return;
+    }
+
+    const selected = applicableCoupons.find((c) => c.code.toUpperCase() === selectedCode.toUpperCase());
+    if (!selected) {
+      setLocalPromoCode("");
+      setLocalPromoPercent(0);
+      if (selectedCode.toUpperCase() === "RESERVE10" && liveSubtotal < RESERVE10_MIN) {
+        setCouponError(`RESERVE10 requires item total of ₹${RESERVE10_MIN} or more (current: ₹${liveSubtotal.toFixed(2)}).`);
+      } else {
+        setCouponError("This offer or coupon is not available for your account.");
+      }
+      setCouponSuccess("");
+      return;
+    }
+
+    setLocalPromoCode(selected.code);
+    setLocalPromoPercent(parseFloat(selected.discount_percent) / 100);
+    setCouponSuccess(`${selected.code} applied: ${selected.discount_percent}% off`);
+    setCouponError("");
+  };
+
+  // Re-validate applied coupon whenever eligibility changes
+  useEffect(() => {
+    if (!localPromoCode) return;
+
+    const code = localPromoCode.toUpperCase();
+    const stillValid = applicableCoupons.some((c) => c.code.toUpperCase() === code);
+
+    if (!stillValid) {
+      setLocalPromoCode("");
+      setLocalPromoPercent(0);
+      if (code === "RESERVE10" && liveSubtotal < RESERVE10_MIN) {
+        setCouponError(`RESERVE10 requires item total of ₹${RESERVE10_MIN} or more. Add more items to use this coupon.`);
+      } else if (code.includes("WELCOME") && userOrderCount > 0) {
+        setCouponError("Welcome coupon is not applicable for returning customers.");
+      } else if (code.includes("RESERVE") && code !== "RESERVE10" && userOrderCount === 0) {
+        setCouponError("This reserve coupon is only for returning customers.");
+      } else if (usedCouponCodes.includes(code) && code !== "RESERVE10") {
+        setCouponError("You have already used this offer or coupon.");
+      } else {
+        setCouponError("Selected offer or coupon is no longer available.");
+      }
+      setCouponSuccess("");
+    }
+  }, [userOrderCount, usedCouponCodes, localPromoCode, applicableCoupons, liveSubtotal]);
+
+  useEffect(() => {
+    if (!syncedPhone) return;
+    setAddressData((prev) => ({ ...prev, phone: syncedPhone }));
+  }, [syncedPhone]);
+
+  useEffect(() => {
+    if (!syncedPhone) return;
+    const cleanPhone = syncedPhone.replace(/[^0-9]/g, "");
+    if (cleanPhone.length < 10) return;
+
+    fetch(`/api/user?phone=${cleanPhone}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (!data.success) return;
+        if (data.wallet) setUserOrderCount(data.wallet.orderCount || 0);
+        if (data.usedCouponCodes) setUsedCouponCodes(data.usedCouponCodes.map((c) => c.toUpperCase()));
+      })
+      .catch((err) => console.error("Error pre-loading coupon eligibility:", err));
+  }, [syncedPhone]);
 
   const loadRazorpayScript = () => {
     return new Promise((resolve) => {
@@ -84,32 +322,39 @@ export default function CheckoutStepper({
   };
 
   useEffect(() => {
-    // Generate static order number once
-    setOrderNumber("OH-" + Math.floor(100000 + Math.random() * 900000));
-  }, []);
+    if (cartItems.length === 0 && step < 4 && !confirmedSnapshot && onClose) {
+      onClose();
+    }
+  }, [cartItems.length, step, onClose, confirmedSnapshot]);
 
   const handleNextStep = () => {
-    if (step === 2) {
+    if (step === 1) {
       if (!addressData.name.trim()) {
-        alert("Please enter your Guest Name.");
+        showAlert("Please enter your Guest Name.");
         return;
       }
       if (!addressData.phone.trim()) {
-        alert("Please enter your Concierge Phone number.");
+        showAlert("Please enter your Concierge Phone number.");
         return;
       }
       // Simple phone format validation (needs to be at least 10 characters or digits)
       const cleanPhone = addressData.phone.replace(/[^0-9]/g, "");
       if (cleanPhone.length < 10) {
-        alert("Please enter a valid 10-digit phone number (e.g. +91 98765 43210). Empty or incomplete formats will cause payment systems to fail.");
+        showAlert("Please enter a valid 10-digit phone number (e.g. +91 98765 43210). Empty or incomplete formats will cause payment systems to fail.");
         return;
       }
-      if (addressData.diningMode === "delivery" && !addressData.location.trim()) {
-        alert("Please enter your Luxury Residence / Suite Location.");
-        return;
+      if (addressData.diningMode === "delivery") {
+        if (!hasMapLinkInAddress(addressData.location)) {
+          showAlert("Please pin your delivery location on the map. Text address entry is not allowed.");
+          return;
+        }
       }
       if (addressData.diningMode === "takeaway" && !addressData.tableNo.trim()) {
-        alert("Please enter your Preferred Pickup Time.");
+        showAlert("Please enter your Preferred Pickup Time.");
+        return;
+      }
+      if (!addressData.deliveryDate.trim() || !addressData.deliveryTimeSlot.trim()) {
+        showAlert("Please select a valid Date and Time Slot for delivery/pickup.");
         return;
       }
     }
@@ -118,6 +363,213 @@ export default function CheckoutStepper({
 
   const handlePrevStep = () => {
     setStep(prev => Math.max(1, prev - 1));
+  };
+
+  const getDeliveryDisplayAddress = () => {
+    if (addressData.diningMode === "delivery") {
+      return addressData.location.split(" || Map: ")[0];
+    }
+    return `Takeaway — Pickup: ${addressData.tableNo}`;
+  };
+
+  const getScheduleDisplay = () =>
+    addressData.deliveryDate && addressData.deliveryTimeSlot
+      ? `${addressData.deliveryDate} | ${addressData.deliveryTimeSlot}`
+      : "—";
+
+  const coinsToEarn = useMemo(() => calculateCoinsEarned(liveSubtotal), [liveSubtotal]);
+
+  const completeOrderSuccess = (orderId, grandTotal, coinsEarned) => {
+    setConfirmedSnapshot({
+      items: cartItems.map((item) => ({ ...item, selectedAddons: item.selectedAddons ? [...item.selectedAddons] : [] })),
+      addressData: { ...addressData },
+      subtotal: liveSubtotal,
+      coinDiscount: localCoinDiscount,
+      promoDiscount: appliedPromoVal,
+      promoCode: localPromoCode,
+      tax: liveTax,
+      packingFee: activePackingFee,
+      deliveryFee: activeDeliveryFee,
+      grandTotal: grandTotal ?? currentGrandTotal,
+      coinsEarned,
+      gstPercent,
+      restaurantAddress: settings.restaurant_address || "Malkam Cheruvu Kitchen"
+    });
+    setEarnedCoins(coinsEarned);
+    setPaymentStatus("success");
+    setStep(4);
+    addUserCoins(coinsEarned);
+    onOrderSuccess(orderId, grandTotal, addressData.phone);
+  };
+
+  const snapshot = confirmedSnapshot;
+  const displayItems = snapshot?.items ?? cartItems;
+  const displayAddress = snapshot?.addressData ?? addressData;
+  const displaySubtotal = snapshot?.subtotal ?? liveSubtotal;
+  const displayCoinDiscount = snapshot?.coinDiscount ?? localCoinDiscount;
+  const displayPromoDiscount = snapshot?.promoDiscount ?? appliedPromoVal;
+  const displayTax = snapshot?.tax ?? liveTax;
+  const displayPacking = snapshot?.packingFee ?? activePackingFee;
+  const displayDelivery = snapshot?.deliveryFee ?? activeDeliveryFee;
+  const displayGrandTotal = snapshot?.grandTotal ?? currentGrandTotal;
+  const displayCoinsEarned = snapshot?.coinsEarned ?? earnedCoins ?? coinsToEarn;
+
+  const getSnapshotDeliveryAddress = () => {
+    if (displayAddress.diningMode === "delivery") {
+      return (displayAddress.location || "").split(" || Map: ")[0] || "—";
+    }
+    return `Takeaway — Pickup: ${displayAddress.tableNo || "—"}`;
+  };
+
+  const getSnapshotSchedule = () =>
+    displayAddress.deliveryDate && displayAddress.deliveryTimeSlot
+      ? `${displayAddress.deliveryDate} | ${displayAddress.deliveryTimeSlot}`
+      : "—";
+
+  const handleLeaveCheckout = () => {
+    if (onClose) onClose();
+  };
+
+  const handleSuccessNavigate = (target) => {
+    if (onNavigateAfterSuccess) {
+      onNavigateAfterSuccess(target);
+      return;
+    }
+    handleLeaveCheckout();
+    if (target === "history" && onViewDashboard) {
+      onViewDashboard();
+    }
+  };
+
+  useEffect(() => {
+    if (showConfirmModal) {
+      setTermsAccepted(false);
+    }
+  }, [showConfirmModal]);
+
+  const renderTermsModal = () => {
+    if (!showTermsModal) return null;
+
+    return (
+      <div className="terms-checkout-modal-overlay" onClick={() => setShowTermsModal(false)}>
+        <div className="terms-checkout-modal" onClick={(e) => e.stopPropagation()}>
+          <div className="terms-checkout-modal-header">
+            <h3>Terms &amp; Conditions</h3>
+            <button type="button" className="terms-checkout-modal-close" onClick={() => setShowTermsModal(false)}>
+              Close
+            </button>
+          </div>
+          <TermsOfServiceBlock variant="light" compact hideTitle />
+        </div>
+      </div>
+    );
+  };
+
+  const renderOrderSummaryModal = () => {
+    if (!showConfirmModal) return null;
+
+    return (
+      <div
+        className="order-summary-modal-overlay"
+        onClick={() => setShowConfirmModal(false)}
+      >
+        <div className="order-summary-modal" onClick={(e) => e.stopPropagation()}>
+          <h3>Confirm Your Order</h3>
+          <p className="order-summary-subtitle">
+            Please review your items, delivery details, and total before proceeding to payment.
+          </p>
+
+          <div className="order-summary-section">
+            <h4>Items Ordered</h4>
+            <div className="order-summary-items">
+              {cartItems.map((item, idx) => (
+                <div key={idx} className="order-summary-item-row">
+                  {item.image && (
+                    <img src={item.image} alt={item.name} className="order-summary-item-thumb" />
+                  )}
+                  <div className="order-summary-item-info">
+                    <span className="order-summary-item-name">
+                      {item.quantity}x {item.name}{item.sizeLabel ? ` (${item.sizeLabel})` : ""}
+                    </span>
+                    {item.selectedAddons?.length > 0 && (
+                      <span className="order-summary-item-addons">
+                        + {item.selectedAddons.map((a) => `${a.name} (₹${parseFloat(a.price).toFixed(0)})`).join(", ")}
+                      </span>
+                    )}
+                  </div>
+                  <span className="order-summary-item-price">
+                    ₹{((item.price + (item.addonsTotal || 0)) * item.quantity).toFixed(2)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="order-summary-section">
+            <h4>{addressData.diningMode === "delivery" ? "Delivery To" : "Pickup Details"}</h4>
+            <p className="order-summary-address">{getDeliveryDisplayAddress()}</p>
+            <p className="order-summary-meta">
+              <strong>Guest:</strong> {addressData.name} · {addressData.phone}
+            </p>
+            <p className="order-summary-meta">
+              <strong>Scheduled:</strong> {getScheduleDisplay()}
+            </p>
+          </div>
+
+          <div className="order-summary-pricing">
+            <div className="order-summary-price-row"><span>Subtotal</span><span>₹{liveSubtotal.toFixed(2)}</span></div>
+            {localCoinDiscount > 0 && (
+              <div className="order-summary-price-row saving"><span>Coins</span><span>-₹{localCoinDiscount.toFixed(2)}</span></div>
+            )}
+            {appliedPromoVal > 0 && (
+              <div className="order-summary-price-row saving"><span>Coupon</span><span>-₹{appliedPromoVal.toFixed(2)}</span></div>
+            )}
+            <div className="order-summary-price-row"><span>Tax</span><span>₹{liveTax.toFixed(2)}</span></div>
+            <div className="order-summary-price-row"><span>Packing</span><span>₹{activePackingFee.toFixed(2)}</span></div>
+            <div className="order-summary-price-row"><span>Delivery</span><span>₹{activeDeliveryFee.toFixed(2)}</span></div>
+            <div className="order-summary-price-row total"><span>Total</span><span>₹{currentGrandTotal.toFixed(2)}</span></div>
+          </div>
+
+          <div className="order-summary-terms">
+            <label className="order-summary-terms-label">
+              <input
+                type="checkbox"
+                checked={termsAccepted}
+                onChange={(e) => setTermsAccepted(e.target.checked)}
+              />
+              <span>
+                I accept the{" "}
+                <button
+                  type="button"
+                  className="order-summary-terms-link"
+                  onClick={() => setShowTermsModal(true)}
+                >
+                  Terms and Conditions
+                </button>
+              </span>
+            </label>
+          </div>
+
+          <div className="order-summary-actions">
+            <button type="button" className="btn-secondary btn-compact" onClick={() => setShowConfirmModal(false)}>
+              Go Back
+            </button>
+            <button
+              type="button"
+              className="btn-primary btn-compact"
+              disabled={!termsAccepted}
+              onClick={() => {
+                if (!termsAccepted) return;
+                setShowConfirmModal(false);
+                setStep(3);
+              }}
+            >
+              Confirm & Pay
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   };
 
   const handlePayment = async () => {
@@ -129,21 +581,31 @@ export default function CheckoutStepper({
         body: JSON.stringify({
           cartItems,
           customerPhone: addressData.phone,
-          couponCode: orderSummary.couponCode,
-          useCoins: orderSummary.useCoins,
+          couponCode: localPromoCode || orderSummary.couponCode,
+          useCoins: useCoinsLocal || orderSummary.useCoins,
           customerName: addressData.name,
           receiverName: addressData.name,
           receiverPhone: addressData.phone,
           deliveryAddress: addressData.diningMode === "delivery" ? addressData.location : `Takeaway (Pickup: ${addressData.tableNo})`,
           landmark: "",
           pincode: "10022",
-          specialInstructions: addressData.specialNotes
+          specialInstructions: addressData.specialNotes,
+          deliveryDateTime: addressData.deliveryDate + " | " + addressData.deliveryTimeSlot
         })
       });
 
-      const orderData = await orderRes.json();
+      const orderText = await orderRes.text();
+      let orderData;
+      try {
+        orderData = JSON.parse(orderText);
+      } catch(e) {
+        showAlert("Server returned invalid response. Please try again.");
+        setPaymentStatus("idle");
+        return;
+      }
+      
       if (!orderData.success) {
-        alert("Checkout Error: " + orderData.error);
+        showAlert("Checkout Error: " + orderData.error);
         setPaymentStatus("idle");
         return;
       }
@@ -156,7 +618,7 @@ export default function CheckoutStepper({
         // Load Razorpay Script and open real checkout dialog!
         const isLoaded = await loadRazorpayScript();
         if (!isLoaded) {
-          alert("Failed to load Razorpay SDK. Please check your internet connection.");
+          showAlert("Failed to load Razorpay SDK. Please check your internet connection.");
           setPaymentStatus("idle");
           return;
         }
@@ -165,7 +627,7 @@ export default function CheckoutStepper({
           key: orderData.keyId,
           amount: orderData.amount,
           currency: orderData.currency,
-          name: "The OH Reserve",
+          name: "THE OH !",
           description: "Premium Oats Dining Selection",
           order_id: orderData.orderId,
           handler: async function (response) {
@@ -177,27 +639,22 @@ export default function CheckoutStepper({
                 body: JSON.stringify({
                   razorpay_order_id: response.razorpay_order_id,
                   razorpay_payment_id: response.razorpay_payment_id,
-                  razorpay_signature: response.razorpay_signature
+                  razorpay_signature: response.razorpay_signature,
+                  cartItems: orderData.validatedItems
                 })
               });
 
               const verifyData = await verifyRes.json();
               if (!verifyData.success) {
-                alert("Payment Verification Error: " + verifyData.error);
+                showAlert("Payment Verification Error: " + verifyData.error);
                 setPaymentStatus("idle");
                 return;
               }
 
-              setOrderNumber(orderData.orderId);
-              setPaymentStatus("success");
-              setStep(4);
-
-              const coinsEarned = orderData.totals.coinsEarned;
-              addUserCoins(coinsEarned);
-              onOrderSuccess(orderData.orderId, orderData.totals.grandTotal, addressData.phone);
+              completeOrderSuccess(orderData.orderId, orderData.totals.grandTotal, orderData.totals.coinsEarned);
             } catch (err) {
               console.error("Verification failed:", err);
-              alert("Error verifying payment.");
+              showAlert("Error verifying payment.");
               setPaymentStatus("idle");
             }
           },
@@ -220,7 +677,7 @@ export default function CheckoutStepper({
       }
     } catch (err) {
       console.error(err);
-      alert("Payment connection error occurred. Please try again.");
+      showAlert("Payment connection error occurred. Please try again.");
       setPaymentStatus("idle");
     }
   };
@@ -249,39 +706,46 @@ export default function CheckoutStepper({
             coinDiscount: mockOrderDetails.totals.coinDiscount.toString(),
             promoDiscount: mockOrderDetails.totals.promoDiscount.toString(),
             tax: mockOrderDetails.totals.tax.toString(),
+            packingFee: activePackingFee.toString(),
+            deliveryFee: activeDeliveryFee.toString(),
+            gstPercent: (gstPercent ?? 8).toString(),
             grandTotal: mockOrderDetails.totals.grandTotal.toString(),
             coinsEarned: mockOrderDetails.totals.coinsEarned.toString(),
-            couponCode: orderSummary.couponCode || "",
-            cartItemsJson: JSON.stringify(cartItems.map(item => ({
-              id: item.id,
-              name: item.name,
-              price: item.price,
-              quantity: item.quantity,
-              selectedAddons: item.selectedAddons || []
-            })))
-          }
+            couponCode: localPromoCode || orderSummary.couponCode,
+            deliveryDateTime: addressData.deliveryDate + " | " + addressData.deliveryTimeSlot
+          },
+          cartItems: mockOrderDetails.validatedItems
         })
       });
 
-      const verifyData = await verifyRes.json();
-      if (!verifyData.success) {
-        alert("Payment Verification Error: " + verifyData.error);
+      const verifyText = await verifyRes.text();
+      let verifyData;
+      try {
+        verifyData = JSON.parse(verifyText);
+      } catch(e) {
+        showAlert("Server returned invalid response.");
         setPaymentStatus("idle");
         return;
       }
 
-      setOrderNumber(mockOrderDetails.orderId);
-      setPaymentStatus("success");
-      setStep(4);
+      if (!verifyData.success) {
+        showAlert("Payment Verification Error: " + verifyData.error);
+        setPaymentStatus("idle");
+        return;
+      }
 
-      const coinsEarned = mockOrderDetails.totals.coinsEarned;
-      addUserCoins(coinsEarned);
-      onOrderSuccess(mockOrderDetails.orderId, mockOrderDetails.totals.grandTotal, addressData.phone);
+      completeOrderSuccess(mockOrderDetails.orderId, mockOrderDetails.totals.grandTotal, mockOrderDetails.totals.coinsEarned);
     } catch (err) {
       console.error(err);
-      alert("Verification simulation error.");
+      showAlert("Verification simulation error.");
       setPaymentStatus("idle");
     }
+  };
+
+  const openItemDetail = (cartItem, idx) => {
+    const fullItem = menuItems.find((m) => Number(m.id) === Number(cartItem.id)) || cartItem;
+    setDetailCartIndex(idx);
+    setDetailItem(fullItem);
   };
 
   const getStepProgressWidth = () => {
@@ -300,8 +764,8 @@ export default function CheckoutStepper({
       <div className="stepper-progress-header">
         <div className="stepper-steps">
           {[
-            { label: "Selections", icon: <ShoppingCart size={14} />, num: 1 },
-            { label: "Dining/Suite", icon: <Truck size={14} />, num: 2 },
+            { label: "Dining/Suite", icon: <Truck size={14} />, num: 1 },
+            { label: "Selections", icon: <ShoppingCart size={14} />, num: 2 },
             { label: "Payment", icon: <CreditCard size={14} />, num: 3 },
             { label: "Enjoy", icon: <Check size={14} />, num: 4 }
           ].map((s) => (
@@ -324,76 +788,209 @@ export default function CheckoutStepper({
       {/* Stepper Body */}
       <div className="stepper-body">
         
-        {/* STEP 1: REVIEW CART ITEMS */}
-        {step === 1 && (
+        {/* STEP 2: REVIEW CART ITEMS */}
+        {step === 2 && (
           <div className="stepper-slide">
             <h3 className="stepper-title">Verify Fine Dining Selections</h3>
             <div className="stepper-cart-summary">
               {cartItems.map((item, idx) => (
-                <div key={idx} className="checkout-summary-row">
+                <div key={idx} className="checkout-summary-row checkout-summary-row-with-image">
                   <div className="summary-left">
+                    {item.image && (
+                      <img src={item.image} alt={item.name} className="checkout-item-thumb" />
+                    )}
                     <span className="qty-tag">{item.quantity}x</span>
                     <div>
-                      <p className="item-name">{item.name}</p>
-                      {item.selectedAddons && item.selectedAddons.length > 0 && (
-                        <p className="addons-subtext">+{item.selectedAddons.map(a=>a.name).join(", ")}</p>
-                      )}
+                      <p className="item-name">
+                        {item.name}{item.sizeLabel ? ` (${item.sizeLabel})` : ""}
+                      </p>
+                      {item.selectedAddons && item.selectedAddons.length > 0 ? (
+                        <p className="addons-subtext">
+                          Add-ons: {item.selectedAddons.map((a) => `${a.name} (+₹${parseFloat(a.price).toFixed(0)})`).join(", ")}
+                        </p>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="checkout-item-detail-link"
+                        onClick={() => openItemDetail(item, idx)}
+                      >
+                        <ExternalLink size={12} /> View item & add-ons
+                      </button>
                     </div>
                   </div>
-                  <span className="item-price">₹{((item.price + (item.addonsTotal || 0)) * item.quantity).toFixed(2)}</span>
+                  <div className="checkout-item-actions">
+                    <span className="item-price">₹{((item.price + (item.addonsTotal || 0)) * item.quantity).toFixed(2)}</span>
+                    {onRemoveCartItem && (
+                      <button
+                        type="button"
+                        className="checkout-remove-item-btn"
+                        onClick={() => onRemoveCartItem(idx)}
+                        title="Remove item"
+                      >
+                        <Trash2 size={14} /> Remove
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
 
             <div className="checkout-math-summary">
+              {/* Discounts Section */}
+              <div style={{ width: "100%", textAlign: "left", marginBottom: "20px" }}>
+                <h5 style={{ color: "var(--accent-gold)", marginBottom: "10px", fontSize: "13px", textTransform: "uppercase", letterSpacing: "1px" }}>Discounts & Offers</h5>
+                
+                {/* Coins Toggle */}
+                {availableCoins > 0 && (
+                  <div style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    background: useCoinsLocal ? "rgba(46, 125, 50, 0.08)" : "rgba(0, 0, 0, 0.02)",
+                    border: useCoinsLocal ? "1px solid #2E7D32" : "1px solid rgba(0,0,0,0.08)",
+                    borderRadius: "10px",
+                    padding: "12px 16px",
+                    marginBottom: "15px",
+                    cursor: "pointer",
+                    transition: "all 0.2s"
+                  }} onClick={() => setUseCoinsLocal(!useCoinsLocal)}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                      <Award size={18} color={useCoinsLocal ? "#2E7D32" : "var(--accent-gold)"} />
+                      <div>
+                        <p style={{ fontSize: "13px", fontWeight: 600, margin: 0, color: "var(--text-charcoal)" }}>
+                          Use {availableCoins} Coins (₹{availableCoins} off)
+                        </p>
+                        <p style={{ fontSize: "11px", color: "var(--text-muted)", margin: "2px 0 0 0" }}>
+                          1 Coin = ₹1 • You earn {coinsToEarn} coins (2% of item total)
+                        </p>
+                      </div>
+                    </div>
+                    <div style={{
+                      width: "40px", height: "22px",
+                      borderRadius: "11px",
+                      background: useCoinsLocal ? "#2E7D32" : "rgba(0,0,0,0.15)",
+                      position: "relative",
+                      transition: "all 0.2s"
+                    }}>
+                      <div style={{
+                        width: "18px", height: "18px",
+                        borderRadius: "50%",
+                        background: "#fff",
+                        position: "absolute",
+                        top: "2px",
+                        left: useCoinsLocal ? "20px" : "2px",
+                        transition: "all 0.2s",
+                        boxShadow: "0 1px 3px rgba(0,0,0,0.2)"
+                      }} />
+                    </div>
+                  </div>
+                )}
+
+                {/* Offer / Coupon Dropdown */}
+                <p style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "8px", textTransform: "uppercase", letterSpacing: "0.5px" }}>Coupons</p>
+                <select
+                  value={localPromoCode}
+                  onChange={(e) => handleOfferSelect(e.target.value)}
+                  style={{
+                    width: "100%",
+                    background: "#fff",
+                    border: "1px solid var(--border-color)",
+                    color: "var(--text-charcoal)",
+                    padding: "10px 14px",
+                    borderRadius: "8px",
+                    outline: "none",
+                    fontFamily: "var(--font-body)",
+                    fontSize: "13px",
+                    marginBottom: "10px"
+                  }}
+                >
+                  <option value="">Coupons</option>
+                  {applicableCoupons.map((coupon) => (
+                    <option key={coupon.code} value={coupon.code}>
+                      {coupon.label ? `${coupon.label} — ` : ""}{coupon.code} ({coupon.discount_percent}% off)
+                    </option>
+                  ))}
+                </select>
+                {liveSubtotal < RESERVE10_MIN &&
+                  allSelectableCodes.some((c) => c.code.toUpperCase() === "RESERVE10") && (
+                  <p style={{ fontSize: "11px", color: "#b45309", marginBottom: "10px" }}>
+                    RESERVE10 — 10% off when item total is ₹{RESERVE10_MIN} or more (current: ₹{liveSubtotal.toFixed(2)})
+                  </p>
+                )}
+                {applicableCoupons.length === 0 && (
+                  <p style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "15px" }}>
+                    {addressData.phone.replace(/[^0-9]/g, "").length >= 10
+                      ? "No coupons are available for this order."
+                      : "Enter your phone in the Dining step to see personalized coupons."}
+                  </p>
+                )}
+                {couponSuccess && <p style={{ fontSize: "12px", color: "#4CAF50", marginTop: "10px" }}>{couponSuccess}</p>}
+                {couponError && <p style={{ fontSize: "12px", color: "#F44336", marginTop: "10px" }}>{couponError}</p>}
+              </div>
+
               <div className="math-row">
                 <span>Subtotal</span>
-                <span>₹{orderSummary.subtotal.toFixed(2)}</span>
+                <span>₹{liveSubtotal.toFixed(2)}</span>
               </div>
-              {orderSummary.coinDiscount > 0 && (
+              {localCoinDiscount > 0 && (
                 <div className="math-row saving">
-                  <span>Coins Redeemed</span>
-                  <span>-₹{orderSummary.coinDiscount.toFixed(2)}</span>
+                  <span>🪙 Coins Redeemed ({Math.min(availableCoins, Math.floor(localCoinDiscount))} coins)</span>
+                  <span>-₹{localCoinDiscount.toFixed(2)}</span>
                 </div>
               )}
-              {orderSummary.promoDiscount > 0 && (
+              {appliedPromoVal > 0 && (
                 <div className="math-row saving">
-                  <span>Promo Code Deduction</span>
-                  <span>-₹{orderSummary.promoDiscount.toFixed(2)}</span>
+                  <span>🎟️ Coupon Deduction ({localPromoCode})</span>
+                  <span>-₹{appliedPromoVal.toFixed(2)}</span>
                 </div>
               )}
               <div className="math-row">
-                <span>Luxury Service Tax & Levy (8%)</span>
-                <span>₹{orderSummary.tax.toFixed(2)}</span>
+                <span>Tax{gstPercent !== null ? ` (${gstPercent}%)` : ""}</span>
+                <span>{settingsReady ? `₹${liveTax.toFixed(2)}` : "—"}</span>
               </div>
               <div className="math-row">
                 <span>Packing Fee</span>
-                <span>₹{packingCharge.toFixed(2)}</span>
+                <span>{settingsReady ? `₹${activePackingFee.toFixed(2)}` : "—"}</span>
               </div>
               <div className="math-row">
-                <span>Delivery Fee ({addressData.diningMode === "delivery" ? "Delivery" : "Excluded"})</span>
+                <span>
+                  Delivery Fee
+                  {addressData.diningMode === "delivery" && deliveryDistanceLabel
+                    ? ` (${deliveryDistanceLabel})`
+                    : addressData.diningMode === "delivery"
+                    ? " (distance-based)"
+                    : " (Excluded)"}
+                </span>
                 <span>₹{activeDeliveryFee.toFixed(2)}</span>
               </div>
               <div className="divider"></div>
               <div className="math-row total">
                 <span>Total Bill</span>
-                <span>₹{currentGrandTotal.toFixed(2)}</span>
+                <span>{settingsReady ? `₹${currentGrandTotal.toFixed(2)}` : "—"}</span>
               </div>
+              {!settingsReady && (
+                <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "8px", textAlign: "right" }}>
+                  Loading fees from kitchen settings…
+                </p>
+              )}
+              {settingsReady && (
+              <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "8px", textAlign: "right" }}>🪙 You will earn {coinsToEarn} coins with this order (2% of ₹{liveSubtotal.toFixed(2)} items)</p>
+              )}
             </div>
 
             <div className="stepper-actions">
-              <button className="btn-secondary" onClick={onClose}>Return to Menu</button>
-              <button className="btn-primary" onClick={handleNextStep}>Dining Sourcing <Truck size={14} /></button>
+              <button className="btn-secondary" onClick={handlePrevStep}>Back</button>
+              <button className="btn-primary" onClick={() => setShowConfirmModal(true)} disabled={!settingsReady}>Proceed to Payment</button>
             </div>
           </div>
         )}
 
-        {/* STEP 2: ADDRESS / DINING OPTION */}
-        {step === 2 && (
+        {/* STEP 1: DINING / SUITE */}
+        {step === 1 && (
           <div className="stepper-slide">
             <h3 className="stepper-title">Dining Logistics & Concierge</h3>
             
-            <div className="dining-mode-tabs">
+            <div className="dining-mode-tabs" style={{ marginBottom: "8px" }}>
               <button 
                 className={`dining-mode-btn ${addressData.diningMode === "delivery" ? "active" : ""}`}
                 onClick={() => setAddressData({...addressData, diningMode: "delivery"})}
@@ -406,6 +1003,12 @@ export default function CheckoutStepper({
               >
                 Takeaway
               </button>
+            </div>
+            
+            <div style={{ marginBottom: "20px", fontSize: "0.85rem", color: "var(--accent-gold)", textAlign: "center", fontStyle: "italic" }}>
+              {addressData.diningMode === "delivery" 
+                ? `Dispatching from: ${settings.restaurant_address || "THE OH ! Kitchen"}`
+                : `Permanent Pickup Location: ${settings.restaurant_address || "THE OH ! Kitchen"}`}
             </div>
 
             <div className="input-form-grid">
@@ -435,17 +1038,22 @@ export default function CheckoutStepper({
 
               {addressData.diningMode === "delivery" ? (
                 <div className="input-group span-2">
-                  <label>Luxury Residence / Suite Location</label>
-                  
-                  {savedAddresses.length > 0 && (
+                  <label>Residence Address</label>
+                  <p className="address-field-hint">
+                    Location must be pinned on the map. Allow GPS access, then tap the map or drag the pin to your exact delivery spot.
+                  </p>
+
+                  {savedAddresses.filter(hasMapLinkInAddress).length > 0 && (
                     <div style={{ marginBottom: "12px" }}>
                       <span style={{ fontSize: "11px", color: "rgba(15, 77, 47, 0.7)", display: "block", marginBottom: "4px", fontWeight: "600" }}>
-                        Saved Address Book:
+                        Previously pinned addresses:
                       </span>
                       <select
                         name="saved-address"
-                        value={addressData.location}
-                        onChange={(e) => setAddressData({...addressData, location: e.target.value})}
+                        value={savedAddresses.includes(addressData.location) ? addressData.location : ""}
+                        onChange={(e) => {
+                          if (e.target.value) setAddressData({ ...addressData, location: e.target.value });
+                        }}
                         style={{
                           background: "#fff",
                           border: "1px solid var(--border-color)",
@@ -459,22 +1067,51 @@ export default function CheckoutStepper({
                           marginBottom: "10px"
                         }}
                       >
-                        {savedAddresses.map((addr, i) => (
-                          <option key={i} value={addr}>{addr}</option>
+                        <option value="">— Select a saved pin —</option>
+                        {savedAddresses.filter(hasMapLinkInAddress).map((addr, i) => (
+                          <option key={i} value={addr}>{addr.split(" || Map: ")[0]}</option>
                         ))}
-                        <option value="">-- Or enter a custom address below --</option>
                       </select>
                     </div>
                   )}
 
-                  <input 
-                    type="text" 
-                    name="address"
-                    autoComplete="street-address"
-                    placeholder="e.g. Flat 402, Green Meadows Apartments"
-                    value={addressData.location} 
-                    onChange={(e) => setAddressData({...addressData, location: e.target.value})}
-                  />
+                  {!hasMapLinkInAddress(addressData.location) ? (
+                    <button
+                      type="button"
+                      className="use-current-location-btn"
+                      onClick={() => setIsLocationVerifierOpen(true)}
+                    >
+                      <MapPin size={14} /> Pin Delivery Location on Map
+                    </button>
+                  ) : (
+                    <div className="confirmed-location-block">
+                      <p className="confirmed-location-text">{getDeliveryDisplayAddress()}</p>
+                      {getDeliveryRouteMapEmbedUrl(addressData.location) && (
+                        <div className="confirmed-location-map">
+                          <iframe
+                            title="Confirmed delivery pin"
+                            src={getDeliveryRouteMapEmbedUrl(addressData.location)}
+                            loading="lazy"
+                            referrerPolicy="no-referrer-when-downgrade"
+                          />
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        className="use-current-location-btn"
+                        onClick={() => setIsLocationVerifierOpen(true)}
+                      >
+                        <MapPin size={14} /> Change Pin on Map
+                      </button>
+                      <p style={{ fontSize: "12px", color: "var(--primary-brand)", marginTop: "8px", marginBottom: 0 }}>
+                        {deliveryFeeLoading
+                          ? "Calculating bike delivery distance from kitchen..."
+                          : deliveryDistanceLabel
+                          ? `Delivery: ₹${deliveryFeeInfo.deliveryFee} (${deliveryDistanceLabel} — up to 3 km ₹100, +₹15/km beyond)`
+                          : `Delivery fee: ₹${deliveryFeeInfo.deliveryFee}`}
+                      </p>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="input-group span-2">
@@ -490,6 +1127,72 @@ export default function CheckoutStepper({
               )}
 
               <div className="input-group span-2">
+                <label>Date and Time for Delivery / Pickup</label>
+                <div style={{ display: "flex", gap: "10px" }}>
+                  <input 
+                    type="date" 
+                    name="delivery-date"
+                    value={addressData.deliveryDate} 
+                    onChange={(e) => setAddressData({...addressData, deliveryDate: e.target.value, deliveryTimeSlot: ""})}
+                    min={new Date().toISOString().slice(0, 10)}
+                    style={{
+                      background: "#fff",
+                      border: "1px solid var(--border-color)",
+                      color: "var(--text-charcoal)",
+                      padding: "10px 14px",
+                      borderRadius: "8px",
+                      flex: 1,
+                      outline: "none",
+                      fontFamily: "var(--font-body)"
+                    }}
+                  />
+                  <select
+                    name="delivery-time-slot"
+                    value={addressData.deliveryTimeSlot}
+                    onChange={(e) => setAddressData({...addressData, deliveryTimeSlot: e.target.value})}
+                    style={{
+                      background: "#fff",
+                      border: "1px solid var(--border-color)",
+                      color: "var(--text-charcoal)",
+                      padding: "10px 14px",
+                      borderRadius: "8px",
+                      flex: 1,
+                      outline: "none",
+                      fontFamily: "var(--font-body)"
+                    }}
+                  >
+                    <option value="">Select Time</option>
+                    {[
+                      { label: "10:00 AM - 11:00 AM", startHour: 10 },
+                      { label: "11:00 AM - 12:00 PM", startHour: 11 },
+                      { label: "12:00 PM - 1:00 PM", startHour: 12 },
+                      { label: "1:00 PM - 2:00 PM", startHour: 13 },
+                      { label: "2:00 PM - 3:00 PM", startHour: 14 },
+                      { label: "3:00 PM - 4:00 PM", startHour: 15 },
+                      { label: "4:00 PM - 5:00 PM", startHour: 16 },
+                      { label: "5:00 PM - 6:00 PM", startHour: 17 },
+                      { label: "6:00 PM - 7:00 PM", startHour: 18 },
+                      { label: "7:00 PM - 8:00 PM", startHour: 19 },
+                      { label: "8:00 PM - 9:00 PM", startHour: 20 },
+                      { label: "9:00 PM - 10:00 PM", startHour: 21 },
+                      { label: "10:00 PM - 11:00 PM", startHour: 22 }
+                    ].filter(slot => {
+                      if (!addressData.deliveryDate) return true;
+                      const today = new Date();
+                      const [year, month, day] = addressData.deliveryDate.split("-").map(Number);
+                      const selectedDate = new Date(year, month - 1, day);
+                      if (selectedDate.toDateString() === today.toDateString()) {
+                        return slot.startHour >= today.getHours() + 2;
+                      }
+                      return true;
+                    }).map(slot => (
+                      <option key={slot.startHour} value={slot.label}>{slot.label}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="input-group span-2">
                 <label>Tasting / Dietary Requests</label>
                 <textarea 
                   rows="2"
@@ -501,8 +1204,8 @@ export default function CheckoutStepper({
             </div>
 
             <div className="stepper-actions">
-              <button className="btn-secondary" onClick={handlePrevStep}>Back</button>
-              <button className="btn-primary" onClick={handleNextStep}>Proceed to Payment</button>
+              <button className="btn-secondary" onClick={handleLeaveCheckout}>Return to Menu</button>
+              <button className="btn-primary" onClick={handleNextStep}>Review Selections <ShoppingCart size={14} /></button>
             </div>
           </div>
         )}
@@ -528,23 +1231,45 @@ export default function CheckoutStepper({
                     </div>
                   </div>
 
-                  <div style={{ width: "100%", maxWidth: "400px", margin: "0 auto 10px auto", display: "flex", justifyContent: "space-between", fontSize: "1.05rem" }}>
-                    <span style={{ color: "var(--text-muted)" }}>Order Reference:</span>
-                    <strong style={{ color: "#fff" }}>{orderNumber}</strong>
-                  </div>
-                  <div style={{ width: "100%", maxWidth: "400px", margin: "0 auto 25px auto", display: "flex", justifyContent: "space-between", fontSize: "1.3rem", borderTop: "1px solid rgba(255,255,255,0.1)", paddingTop: "15px" }}>
-                    <span>Total Bill:</span>
-                    <strong className="text-gold">₹{currentGrandTotal.toFixed(2)}</strong>
+                  <div style={{ width: "100%", maxWidth: "400px", margin: "0 auto 25px auto", display: "flex", flexDirection: "column", gap: "8px", fontSize: "0.95rem", borderTop: "1px solid rgba(255,255,255,0.1)", paddingTop: "15px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between" }}>
+                      <span style={{ color: "var(--text-muted)" }}>Subtotal:</span>
+                      <span>₹{liveSubtotal.toFixed(2)}</span>
+                    </div>
+                    {localCoinDiscount > 0 && (
+                      <div style={{ display: "flex", justifyContent: "space-between" }}>
+                        <span style={{ color: "var(--text-muted)" }}>Loyalty Coins:</span>
+                        <span style={{ color: "#4CAF50" }}>-₹{localCoinDiscount.toFixed(2)}</span>
+                      </div>
+                    )}
+                    {appliedPromoVal > 0 && (
+                      <div style={{ display: "flex", justifyContent: "space-between" }}>
+                        <span style={{ color: "var(--text-muted)" }}>Promo Discount:</span>
+                        <span style={{ color: "#4CAF50" }}>-₹{appliedPromoVal.toFixed(2)}</span>
+                      </div>
+                    )}
+                    <div style={{ display: "flex", justifyContent: "space-between" }}>
+                      <span style={{ color: "var(--text-muted)" }}>Tax{gstPercent !== null ? ` (${gstPercent}%)` : ""}:</span>
+                      <span>{settingsReady ? `₹${liveTax.toFixed(2)}` : "—"}</span>
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "space-between" }}>
+                      <span style={{ color: "var(--text-muted)" }}>Packing & Delivery:</span>
+                      <span>{settingsReady ? `₹${(activePackingFee + activeDeliveryFee).toFixed(2)}` : "—"}</span>
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "1.3rem", marginTop: "10px", paddingTop: "10px", borderTop: "1px dashed rgba(255,255,255,0.2)" }}>
+                      <span>Total Bill:</span>
+                      <strong className="text-gold">{settingsReady ? `₹${currentGrandTotal.toFixed(2)}` : "—"}</strong>
+                    </div>
                   </div>
 
                   <p style={{ fontSize: "0.9rem", color: "var(--text-muted)", maxWidth: "350px", marginBottom: "30px", lineHeight: "1.6" }}>
                     Your dining request will be confirmed instantly upon authorization. You can choose to pay via Cards, UPI, Netbanking, or Wallet.
                   </p>
 
-                  <div className="stepper-actions" style={{ width: "100%", maxWidth: "400px" }}>
-                    <button className="btn-secondary" style={{ flex: 1 }} onClick={handlePrevStep}>Back</button>
-                    <button className="btn-primary" style={{ flex: 2, justifyContent: "center" }} onClick={handlePayment}>
-                      Pay with Razorpay <CreditCard size={16} />
+                  <div className="stepper-actions stepper-actions-payment">
+                    <button type="button" className="btn-secondary btn-compact" onClick={handlePrevStep}>Back</button>
+                    <button type="button" className="btn-primary btn-compact" onClick={handlePayment} disabled={!settingsReady}>
+                      Pay with Razorpay <CreditCard size={14} />
                     </button>
                   </div>
                 </div>
@@ -553,63 +1278,158 @@ export default function CheckoutStepper({
           </div>
         )}
 
-        {/* STEP 4: ORDER CONFIRMED */}
-        {step === 4 && (
+        {/* STEP 4: ENJOY — ORDER CONFIRMED */}
+        {step === 4 && snapshot && (
           <div className="stepper-slide success-slide">
             <div className="success-lottie-check">
               <div className="checkmark-ring"></div>
-              <Check size={36} className="checkmark-icon" />
+              <Check size={28} className="checkmark-icon" />
             </div>
 
-            <h3 className="success-title">Order Received and Authenticated</h3>
-            <p className="success-subtitle">Order Reference: <strong>{orderNumber}</strong></p>
-            
+            <h3 className="success-title">Payment Successful</h3>
+            <p className="success-subtitle">Your order is confirmed. Here are your details.</p>
+
+            <div className="enjoy-order-block">
+              <h4 className="enjoy-block-title">Items Ordered</h4>
+              <div className="enjoy-items-list">
+                {displayItems.map((item, idx) => (
+                  <div key={idx} className="enjoy-item-row">
+                    {item.image && (
+                      <img src={item.image} alt={item.name} className="enjoy-item-thumb" />
+                    )}
+                    <div className="enjoy-item-info">
+                      <span className="enjoy-item-name">
+                        {item.quantity}x {item.name}{item.sizeLabel ? ` (${item.sizeLabel})` : ""}
+                      </span>
+                      {item.selectedAddons?.length > 0 && (
+                        <span className="enjoy-item-addons">
+                          + {item.selectedAddons.map((a) => `${a.name} (₹${parseFloat(a.price).toFixed(0)})`).join(", ")}
+                        </span>
+                      )}
+                    </div>
+                    <span className="enjoy-item-price">
+                      ₹{((item.price + (item.addonsTotal || 0)) * item.quantity).toFixed(2)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
             <div className="success-receipt-card">
+              <h4 className="enjoy-block-title" style={{ marginBottom: "12px" }}>Delivery & Guest</h4>
               <div className="receipt-row">
                 <span>Guest</span>
-                <span>{addressData.name}</span>
+                <span>{displayAddress.name}</span>
               </div>
               <div className="receipt-row">
-                <span>Method</span>
-                <span>{addressData.diningMode === "delivery" ? `In-Suite (${addressData.location})` : `Takeaway (Pickup: ${addressData.tableNo})`}</span>
+                <span>Phone</span>
+                <span>{displayAddress.phone}</span>
               </div>
               <div className="receipt-row">
-                <span>Authorized Bill</span>
-                <span>₹{currentGrandTotal.toFixed(2)}</span>
+                <span>{displayAddress.diningMode === "delivery" ? "Deliver To" : "Pickup"}</span>
+                <span>{getSnapshotDeliveryAddress()}</span>
               </div>
-              <div className="receipt-divider"></div>
+              <div className="receipt-row">
+                <span>Scheduled</span>
+                <span>{getSnapshotSchedule()}</span>
+              </div>
+
+              <div className="receipt-divider" />
+
+              <h4 className="enjoy-block-title" style={{ marginBottom: "12px" }}>Payment Summary</h4>
+              <div className="receipt-row">
+                <span>Subtotal</span>
+                <span>₹{displaySubtotal.toFixed(2)}</span>
+              </div>
+              {displayCoinDiscount > 0 && (
+                <div className="receipt-row">
+                  <span>Coins Redeemed</span>
+                  <span>-₹{displayCoinDiscount.toFixed(2)}</span>
+                </div>
+              )}
+              {displayPromoDiscount > 0 && (
+                <div className="receipt-row">
+                  <span>Coupon{snapshot.promoCode ? ` (${snapshot.promoCode})` : ""}</span>
+                  <span>-₹{displayPromoDiscount.toFixed(2)}</span>
+                </div>
+              )}
+              <div className="receipt-row">
+                <span>Tax{snapshot.gstPercent != null ? ` (${snapshot.gstPercent}%)` : ""}</span>
+                <span>₹{displayTax.toFixed(2)}</span>
+              </div>
+              <div className="receipt-row">
+                <span>Packing Fee</span>
+                <span>₹{displayPacking.toFixed(2)}</span>
+              </div>
+              {displayAddress.diningMode === "delivery" && (
+                <div className="receipt-row">
+                  <span>Delivery Fee</span>
+                  <span>₹{displayDelivery.toFixed(2)}</span>
+                </div>
+              )}
+              <div className="receipt-row receipt-row-total">
+                <span>Total Paid</span>
+                <span>₹{displayGrandTotal.toFixed(2)}</span>
+              </div>
+              <div className="receipt-row">
+                <span>Payment</span>
+                <span>Paid via Razorpay</span>
+              </div>
+              <div className="receipt-divider" />
               <div className="receipt-loyalty-earn">
-                <Award size={18} className="icon-gold" />
+                <Award size={16} className="icon-gold" />
                 <div>
                   <p className="reward-title">Coins Earned</p>
-                  <p className="reward-desc">+{Math.floor(orderSummary.grandTotal)} Reserve points credited to account</p>
+                  <p className="reward-desc">+{displayCoinsEarned} Reserve coins credited to your account</p>
                 </div>
               </div>
             </div>
 
+            {displayAddress.diningMode === "delivery" && getDeliveryRouteMapEmbedUrl(displayAddress.location) && (
+              <div className="enjoy-route-block">
+                <h4 className="enjoy-block-title">Delivery Route</h4>
+                <p className="enjoy-route-caption">
+                  From {snapshot.restaurantAddress} to your location
+                </p>
+                <div className="enjoy-route-map">
+                  <iframe
+                    title="Delivery route map"
+                    src={getDeliveryRouteMapEmbedUrl(displayAddress.location)}
+                    loading="lazy"
+                    referrerPolicy="no-referrer-when-downgrade"
+                  />
+                </div>
+                <a
+                  href={getDeliveryRouteMapLink(displayAddress.location)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="enjoy-route-link"
+                >
+                  Open full route in Google Maps
+                </a>
+              </div>
+            )}
+
             <p className="kitchen-countdown">
-              {addressData.diningMode === "delivery" ? (
-                <>Our culinary team has initiated plating. Projected service arrival in <strong>35 minutes</strong>.</>
+              {displayAddress.diningMode === "delivery" ? (
+                <>Our culinary team has initiated plating. Projected arrival in <strong>35 minutes</strong>.</>
               ) : (
-                <>Your order is being prepared. It will be ready for pickup in <strong>20 minutes</strong>.</>
+                <>Your order is being prepared. Ready for pickup in <strong>20 minutes</strong>.</>
               )}
             </p>
 
-             <div style={{ display: "flex", flexDirection: "column", gap: "10px", width: "100%" }}>
-              <button className="btn-primary" style={{ width: "100%", justifyContent: "center" }} onClick={onClose}>
-                Back to Lounge / Menu
+            <div className="enjoy-actions">
+              <button type="button" className="btn-primary btn-compact enjoy-nav-btn" onClick={() => handleSuccessNavigate("menu")}>
+                Back to Menu
               </button>
-              <button 
-                className="btn-secondary" 
-                style={{ width: "100%", justifyContent: "center", border: "1px solid var(--accent-gold)", color: "#fff" }}
-                onClick={() => {
-                  onClose();
-                  if (onViewDashboard) onViewDashboard();
-                }}
+              <button
+                type="button"
+                className="btn-secondary btn-compact enjoy-nav-btn enjoy-secondary-btn"
+                onClick={() => handleSuccessNavigate("history")}
               >
-                View Order History in Lounge Suite
+                View Order History
               </button>
-             </div>
+            </div>
           </div>
         )}
 
@@ -631,10 +1451,6 @@ export default function CheckoutStepper({
               </p>
 
               <div style={{ background: "rgba(0,0,0,0.2)", borderRadius: "6px", padding: "15px", marginBottom: "20px", textAlign: "left", fontSize: "0.9rem" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
-                  <span style={{ color: "var(--text-muted)" }}>Order Reference</span>
-                  <span style={{ color: "#fff", fontWeight: "bold" }}>{mockOrderDetails.orderId}</span>
-                </div>
                 <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
                   <span style={{ color: "var(--text-muted)" }}>Grand Total</span>
                   <span className="text-gold" style={{ fontWeight: "bold" }}>₹{mockOrderDetails.totals.grandTotal.toFixed(2)}</span>
@@ -667,6 +1483,69 @@ export default function CheckoutStepper({
             </div>
           </div>
         )}
+
+      {renderOrderSummaryModal()}
+      {renderTermsModal()}
+
+      {detailItem && (
+        <ProductDetailsModal
+          item={detailItem}
+          cartLine={detailCartIndex != null ? cartItems[detailCartIndex] : null}
+          onClose={() => {
+            setDetailItem(null);
+            setDetailCartIndex(null);
+          }}
+          onAddToCart={onAddToCart ? (item) => {
+            onAddToCart(item);
+            setDetailItem(null);
+            setDetailCartIndex(null);
+            setCouponSuccess("Item added to your order — total updated.");
+            setTimeout(() => setCouponSuccess((prev) => (prev === "Item added to your order — total updated." ? "" : prev)), 2500);
+          } : () => {
+            setDetailItem(null);
+            setDetailCartIndex(null);
+          }}
+          onUpdateCartLine={
+            detailCartIndex != null && onUpdateCartItem
+              ? (updated) => {
+                  onUpdateCartItem(detailCartIndex, updated);
+                  setDetailItem(null);
+                  setDetailCartIndex(null);
+                  setCouponSuccess("Item updated with add-ons — total recalculated.");
+                  setTimeout(() => setCouponSuccess((prev) => (prev === "Item updated with add-ons — total recalculated." ? "" : prev)), 2500);
+                }
+              : null
+          }
+        />
+      )}
+
+      <LocationVerifierModal 
+        isOpen={isLocationVerifierOpen} 
+        onClose={() => setIsLocationVerifierOpen(false)} 
+        onConfirm={(addr) => setAddressData(prev => ({ ...prev, location: addr }))} 
+      />
+
+      {appAlert && (
+        <div className="modal-overlay" style={{ zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)' }}>
+          <div className="modal-content glass-effect" style={{ maxWidth: '400px', width: '90%', padding: '25px', borderRadius: '16px', border: '1px solid rgba(255,255,255,0.1)', textAlign: 'center', background: 'rgba(15,30,20,0.95)' }}>
+            <h3 style={{ color: '#fff', marginBottom: '15px', fontFamily: 'var(--font-title)' }}>Notification</h3>
+            <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: '0.9rem', marginBottom: '25px', lineHeight: '1.5' }}>
+              {appAlert.message}
+            </p>
+            <button 
+              onClick={() => {
+                const cb = appAlert.onOk;
+                setAppAlert(null);
+                if (cb) cb();
+              }} 
+              className="btn-primary"
+              style={{ padding: '8px 25px', borderRadius: '8px', border: 'none', background: 'var(--accent-gold)', color: '#fff', fontWeight: '600', cursor: 'pointer' }}
+            >
+              OK
+            </button>
+          </div>
+        </div>
+      )}
 
       </div>
     </div>

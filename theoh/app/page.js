@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import { ArrowRight, ChevronDown, Award, Mail, Phone, MapPin, Leaf, Flame, Sparkles } from "lucide-react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
+import { ArrowRight, Award, Mail, Phone, MapPin, Leaf, Flame, Sparkles } from "lucide-react";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import MenuCard from "./components/MenuCard";
@@ -9,19 +9,24 @@ import ProductDetailsModal from "./components/ProductDetailsModal";
 import CartDrawer from "./components/CartDrawer";
 import CheckoutStepper from "./components/CheckoutStepper";
 import UserDashboard from "./components/UserDashboard";
+import PhoneAccessModal from "./components/PhoneAccessModal";
+import { isValidPhone, getStoredPhone } from "./lib/phone";
+import { DEFAULT_SIZE_LABEL } from "./lib/productSizes";
+import { getCaloriesForSize } from "./lib/productCalories";
+import { resolveProductImage, BRAND_LOGO, HERO_FALLBACK_IMAGE } from "./lib/productImages";
+import SafeImage from "./components/SafeImage";
 
 const INITIAL_MENU = [
-  { id: 1, name: "All Mix Oats (Fruits & Nuts)", price: 180.00, calories: 350, rating: 4.8, category: "Oats", description: "Premium oats packed with a healthy mix of dry nuts and delicious fresh seasonal fruits.", image: "/all_mix_oats.png", inStock: true },
-  { id: 2, name: "Fruit Oats", price: 150.00, calories: 290, rating: 4.7, category: "Oats", description: "Soaked oats topped with fresh apples, bananas, grapes, and berries.", image: "/fruit_oats.png", inStock: true },
-  { id: 3, name: "High Protein Oats Chocolate", price: 210.00, calories: 420, rating: 4.9, category: "Oats", description: "Chocolate infused rolled oats boosted with premium whey protein, dark chocolate chips, and banana.", image: "/chocolate_oats.png", inStock: true },
-  { id: 4, name: "Muesli", price: 130.00, calories: 310, rating: 4.6, category: "Oats", description: "Toasted muesli mix served with chilled almond milk, dry raisins, and pumpkin seeds.", image: "/muesli.png", inStock: true },
-  { id: 5, name: "Plain Oats (Soaked/Boiled)", price: 90.00, calories: 220, rating: 4.5, category: "Oats", description: "Simple, wholesome plain oats boiled to perfection or soaked overnight.", image: "/plain_oats.png", inStock: true },
-  { id: 6, name: "Brown Bread", price: 80.00, calories: 150, rating: 4.6, category: "Breads", description: "Freshly baked artisanal brown bread loaf, sliced and toasted.", image: "/brown_bread.png", inStock: true },
-  { id: 7, name: "Multi Grain Bread", price: 100.00, calories: 180, rating: 4.7, category: "Breads", description: "Artisan bread packed with wholesome seeds, oats, and grains.", image: "/multi_grain_bread.png", inStock: true },
-  { id: 8, name: "Whole Wheat Bread", price: 90.00, calories: 160, rating: 4.6, category: "Breads", description: "Artisan baked 100% whole wheat sliced bread loaf.", image: "/whole_wheat_bread.png", inStock: true },
-  { id: 9, name: "Almond Butter (Creamy/Crunchy)", price: 250.00, calories: 190, rating: 4.8, category: "Butter", description: "Pure organic almond butter available in premium creamy or crunchy texture.", image: "/almond_butter.png", inStock: true },
-  { id: 10, name: "Dark Chocolate Peanut Butter", price: 180.00, calories: 210, rating: 4.9, category: "Butter", description: "Rich dark chocolate swirled with high-quality roasted peanut butter.", image: "/chocolate_peanut_butter.png", inStock: true },
-  { id: 11, name: "Peanut Butter", price: 140.00, calories: 200, rating: 4.7, category: "Butter", description: "Classic creamy golden peanut butter made from high-grade roasted peanuts.", image: "/peanut_butter_item.png", inStock: true }
+  { id: 1, name: "All Mix Oats (Fruits & Nuts)", price: 180.00, calories: 350, rating: 4.8, category: "Oats", subCategory: "oats signature", description: "Premium oats packed with a healthy mix of dry nuts and delicious fresh seasonal fruits.", image: resolveProductImage("/all_mix_oats.png", "Oats", "All Mix Oats (Fruits & Nuts)"), inStock: true },
+  { id: 2, name: "Fruit Oats", price: 150.00, calories: 290, rating: 4.7, category: "Oats", subCategory: "regular", description: "Soaked oats topped with fresh apples, bananas, grapes, and berries.", image: resolveProductImage("/fruit_oats.png", "Oats", "Fruit Oats"), inStock: true },
+  { id: 3, name: "High Protein Oats Chocolate", price: 210.00, calories: 420, rating: 4.9, category: "Oats", subCategory: "oats signature", description: "Chocolate infused rolled oats boosted with premium whey protein, dark chocolate chips, and banana.", image: resolveProductImage("/chocolate_oats.png", "Oats", "High Protein Oats Chocolate"), inStock: true },
+  { id: 4, name: "Muesli", price: 130.00, calories: 310, rating: 4.6, category: "Oats", subCategory: "regular", description: "Toasted muesli mix served with chilled almond milk, dry raisins, and pumpkin seeds.", image: resolveProductImage("/muesli.png", "Oats", "Muesli"), inStock: true },
+  { id: 5, name: "Plain Oats (Soaked/Boiled)", price: 90.00, calories: 220, rating: 4.5, category: "Oats", subCategory: "regular", description: "Simple, wholesome plain oats boiled to perfection or soaked overnight.", image: resolveProductImage("/plain_oats.png", "Oats", "Plain Oats (Soaked/Boiled)"), inStock: true },
+  { id: 6, name: "Brown Bread", price: 80.00, calories: 150, rating: 4.6, category: "Breads", description: "Freshly baked artisanal brown bread loaf, sliced and toasted.", image: resolveProductImage("/brown_bread.png", "Breads", "Brown Bread"), inStock: true },
+  { id: 7, name: "Multi Grain Bread", price: 100.00, calories: 180, rating: 4.7, category: "Breads", description: "Artisan bread packed with wholesome seeds, oats, and grains.", image: resolveProductImage("/multi_grain_bread.png", "Breads", "Multi Grain Bread"), inStock: true },
+  { id: 8, name: "Whole Wheat Bread", price: 90.00, calories: 160, rating: 4.6, category: "Breads", description: "Artisan baked 100% whole wheat sliced bread loaf.", image: resolveProductImage("/whole_wheat_bread.png", "Breads", "Whole Wheat Bread"), inStock: true },
+  { id: 12, name: "Classic Chocolate Chip Cookie", price: 90.00, calories: 250, rating: 4.8, category: "Cookies", description: "Freshly baked artisan cookie loaded with premium dark and milk chocolate chips.", image: resolveProductImage("/chocolate_chip_cookie.png", "Cookies", "Classic Chocolate Chip Cookie"), inStock: true },
+  { id: 13, name: "Oatmeal Raisin Cookie", price: 80.00, calories: 220, rating: 4.8, category: "Cookies", description: "Chewy organic rolled oats cookie with raisins and a hint of sweet cinnamon.", image: resolveProductImage("/oatmeal_raisin_cookie.png", "Cookies", "Oatmeal Raisin Cookie"), inStock: true }
 ];
 
 export default function Home() {
@@ -31,7 +36,9 @@ export default function Home() {
 
   // Catalog state
   const [menuItems, setMenuItems] = useState(INITIAL_MENU);
+  const [upcomingItems, setUpcomingItems] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState("All");
+  const [selectedOatsSub, setSelectedOatsSub] = useState("regular");
   const [favorites, setFavorites] = useState([1, 3]);
 
   // Cart & checkout state
@@ -39,7 +46,7 @@ export default function Home() {
   const [cartOpen, setCartOpen] = useState(false);
   const [checkoutSummary, setCheckoutSummary] = useState(null); // null when not in checkout
   const [coinDiscountApplied, setCoinDiscountApplied] = useState(false);
-  const [promoDiscount, setPromoDiscount] = useState(0);
+  const [appAlert, setAppAlert] = useState(null);
 
   // User state
   const [userCoins, setUserCoins] = useState(0);
@@ -47,23 +54,32 @@ export default function Home() {
   const [syncedPhone, setSyncedPhone] = useState("");
   const [settings, setSettings] = useState({});
   const [activeCoupons, setActiveCoupons] = useState([]);
+  const [showPhoneAccessModal, setShowPhoneAccessModal] = useState(false);
+  const [pendingCheckout, setPendingCheckout] = useState(null);
 
   // Fetch initial dynamic menu catalog from database and sync localStorage on mount
   useEffect(() => {
     async function fetchMenu() {
       try {
-        const res = await fetch("/api/menu");
+        const res = await fetch("/api/menu", { cache: "no-store" });
         const data = await res.json();
         if (data.success) {
           setMenuItems(data.menu);
           setSettings(data.settings || {});
           setActiveCoupons(data.coupons || []);
+          if (data.upcomingItems) setUpcomingItems(data.upcomingItems);
         }
       } catch (err) {
         console.error("Failed to load catalog menu:", err);
       }
     }
     fetchMenu();
+
+    const handleMenuRefresh = () => {
+      if (document.visibilityState === "visible") fetchMenu();
+    };
+    document.addEventListener("visibilitychange", handleMenuRefresh);
+    window.addEventListener("focus", fetchMenu);
 
     if (typeof window !== "undefined") {
       const storedCoins = localStorage.getItem("theoh_coins");
@@ -82,7 +98,7 @@ export default function Home() {
       const params = new URLSearchParams(window.location.search);
       const section = params.get("section");
       if (section) {
-        setTimeout(() => {
+        const scrollToSection = (attempt = 0) => {
           const element = document.getElementById(section);
           if (element) {
             window.scrollTo({
@@ -90,10 +106,20 @@ export default function Home() {
               behavior: "smooth"
             });
             setActiveSection(section);
+            return;
           }
-        }, 300);
+          if (attempt < 15) {
+            setTimeout(() => scrollToSection(attempt + 1), 100);
+          }
+        };
+        setTimeout(() => scrollToSection(), 150);
       }
     }
+
+    return () => {
+      document.removeEventListener("visibilitychange", handleMenuRefresh);
+      window.removeEventListener("focus", fetchMenu);
+    };
   }, []);
 
   // Save changes to localStorage
@@ -117,9 +143,45 @@ export default function Home() {
     localStorage.setItem("theoh_history", JSON.stringify(orderHistory));
   }, [orderHistory]);
 
+  const prevDashboardRef = useRef(activeDashboard);
+  const prevCheckoutRef = useRef(checkoutSummary);
+
+  // Handle URL section parameters and dashboard/checkout resets scrolling
+  useEffect(() => {
+    const exitedDashboard = prevDashboardRef.current !== null && activeDashboard === null;
+    const exitedCheckout = prevCheckoutRef.current !== null && checkoutSummary === null;
+
+    prevDashboardRef.current = activeDashboard;
+    prevCheckoutRef.current = checkoutSummary;
+
+    if (activeDashboard === null && checkoutSummary === null) {
+      const params = new URLSearchParams(window.location.search);
+      const section = params.get("section");
+      
+      if (section || exitedDashboard || exitedCheckout) {
+        const targetId = section || activeSection;
+        if (targetId) {
+          setTimeout(() => {
+            const element = document.getElementById(targetId);
+            if (element) {
+              window.scrollTo({ top: element.offsetTop - 80, behavior: "smooth" });
+              if (section) {
+                const url = new URL(window.location);
+                url.searchParams.delete("section");
+                window.history.replaceState({}, document.title, url);
+              }
+            }
+          }, 300);
+        }
+      }
+    }
+  }, [activeDashboard, checkoutSummary]);
+
 
   // Quick View details modal
   const [selectedItem, setSelectedItem] = useState(null);
+  const [selectedSizeLabel, setSelectedSizeLabel] = useState(null);
+  const [cartEditIndex, setCartEditIndex] = useState(null);
 
   // Mouse Glow Followers coordinate states
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
@@ -129,50 +191,58 @@ export default function Home() {
   const heroRef = useRef(null);
   const [parallaxOffset, setParallaxOffset] = useState(0);
 
-  // FAQ interactive state
-  const [openFaq, setOpenFaq] = useState(null);
-
   // Contact form state
   const [contactForm, setContactForm] = useState({ name: "", email: "", notes: "" });
   const [contactSubmitted, setContactSubmitted] = useState(false);
+  const [contactError, setContactError] = useState("");
 
-  // Splash screen state
-  const [showSplash, setShowSplash] = useState(true);
+  // Splash — only on first visit or hard reload, not on in-app section navigation
+  const [showSplash, setShowSplash] = useState(false);
   const [splashFade, setSplashFade] = useState(false);
   const [typedText, setTypedText] = useState("");
   const [showTelugu, setShowTelugu] = useState(false);
   const [typingComplete, setTypingComplete] = useState(false);
+  const [enableMouseEffects, setEnableMouseEffects] = useState(false);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const navEntry = performance.getEntriesByType("navigation")[0];
+    const isReload = navEntry?.type === "reload";
+    const alreadySeen = sessionStorage.getItem("theoh_splash_seen");
+    const shouldShowSplash = isReload || !alreadySeen;
+
+    if (!shouldShowSplash) return;
+
+    setShowSplash(true);
+    setTypedText("");
+    setShowTelugu(false);
+    setTypingComplete(false);
+
     const fullText = "THE OH !";
     let index = 0;
-    
-    // Typewriter timing starts at 500ms
+    let typeInterval = null;
+
     const typingTimer = setTimeout(() => {
-      const interval = setInterval(() => {
-        setTypedText(fullText.slice(0, index + 1));
-        index++;
+      typeInterval = setInterval(() => {
+        index += 1;
+        setTypedText(fullText.slice(0, index));
         if (index >= fullText.length) {
-          clearInterval(interval);
+          clearInterval(typeInterval);
           setTypingComplete(true);
-          setTimeout(() => {
-            setShowTelugu(true);
-          }, 350);
+          setTimeout(() => setShowTelugu(true), 350);
         }
       }, 130);
-      return () => clearInterval(interval);
-    }, 500);
+    }, 400);
 
-    const fadeTimer = setTimeout(() => {
-      setSplashFade(true);
-    }, 3400);
+    const fadeTimer = setTimeout(() => setSplashFade(true), 3800);
 
     const unmountTimer = setTimeout(() => {
+      sessionStorage.setItem("theoh_splash_seen", "1");
       setShowSplash(false);
-    }, 4000);
+    }, 4400);
 
     return () => {
       clearTimeout(typingTimer);
+      if (typeInterval) clearInterval(typeInterval);
       clearTimeout(fadeTimer);
       clearTimeout(unmountTimer);
     };
@@ -182,7 +252,7 @@ export default function Home() {
     // Scroll event to handle navbar section triggers
     const handleScroll = () => {
       const scrollPos = window.scrollY + 200;
-      const sections = ["home", "menu", "offers", "about", "faq", "contact"];
+      const sections = ["home", "menu", "about", "contact"];
       
       for (const section of sections) {
         const element = document.getElementById(section);
@@ -207,8 +277,16 @@ export default function Home() {
       setMousePos({ x: e.clientX, y: e.clientY });
     };
 
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const isCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
+    const isMobileViewport = window.innerWidth <= 768;
+    const shouldEnableMouseEffects = !prefersReducedMotion && !isCoarsePointer && !isMobileViewport;
+    setEnableMouseEffects(shouldEnableMouseEffects);
+
     window.addEventListener("scroll", handleScroll);
-    window.addEventListener("mousemove", handleMouseMove);
+    if (shouldEnableMouseEffects) {
+      window.addEventListener("mousemove", handleMouseMove);
+    }
 
     return () => {
       window.removeEventListener("scroll", handleScroll);
@@ -218,6 +296,8 @@ export default function Home() {
 
   // Soft lagging follower interpolation
   useEffect(() => {
+    if (!enableMouseEffects) return;
+
     let frameId;
     const updateFollower = () => {
       setFollowerPos((prev) => {
@@ -232,37 +312,63 @@ export default function Home() {
     };
     frameId = requestAnimationFrame(updateFollower);
     return () => cancelAnimationFrame(frameId);
-  }, [mousePos]);
+  }, [mousePos, enableMouseEffects]);
 
   // Cart operations
+  const normalizeAddonKey = (addons = []) =>
+    [...addons].map((a) => `${a.name}::${Number(a.price)}`).sort().join("|");
+
+  const computeAddonsTotal = (addons = []) =>
+    addons.reduce((sum, a) => sum + parseFloat(a.price || 0), 0);
+
+  const buildCartLine = (item, overrides = {}) => {
+    const selectedAddons = Array.isArray(overrides.selectedAddons)
+      ? overrides.selectedAddons
+      : Array.isArray(item.selectedAddons)
+      ? item.selectedAddons
+      : [];
+    const quantity = overrides.quantity ?? item.quantity ?? 1;
+    const sizeLabel = overrides.sizeLabel ?? item.sizeLabel ?? DEFAULT_SIZE_LABEL;
+    const unitPrice = overrides.price ?? item.price;
+    return {
+      ...item,
+      ...overrides,
+      id: Number(item.id),
+      price: parseFloat(unitPrice),
+      sizeLabel,
+      calories: overrides.calories ?? getCaloriesForSize(item.calories, sizeLabel),
+      selectedAddons,
+      addonsTotal: computeAddonsTotal(selectedAddons),
+      quantity
+    };
+  };
+
+  const cartLineKey = (line) =>
+    `${Number(line.id)}|${line.sizeLabel || DEFAULT_SIZE_LABEL}|${normalizeAddonKey(line.selectedAddons)}`;
+
   const handleAddToCart = (item, details = null) => {
-    let newItem = { ...item };
-    if (details) {
-      newItem.selectedAddons = details.selectedAddons;
-      newItem.addonsTotal = details.addonsTotal;
-      newItem.quantity = details.quantity;
-    } else if (item.selectedAddons && Array.isArray(item.selectedAddons)) {
-      newItem.selectedAddons = item.selectedAddons;
-      newItem.addonsTotal = item.addonsTotal || 0;
-      newItem.quantity = item.quantity || 1;
-    } else {
-      newItem.selectedAddons = [];
-      newItem.addonsTotal = 0;
-      newItem.quantity = 1;
-    }
+    const source = details || item;
+    if (source.inStock === false || source.in_stock === false) return;
+
+    const newItem = buildCartLine(item, {
+      selectedAddons: source.selectedAddons,
+      quantity: source.quantity || 1,
+      price: source.price ?? item.price,
+      sizeLabel: source.sizeLabel || item.sizeLabel || DEFAULT_SIZE_LABEL
+    });
 
     setCart((prevCart) => {
-      // Find matching item (with exact same addons)
-      const matches = prevCart.findIndex(
-        (i) => i.id === item.id && 
-        JSON.stringify(i.selectedAddons || []) === JSON.stringify(newItem.selectedAddons || [])
-      );
+      const matchIdx = prevCart.findIndex((i) => cartLineKey(i) === cartLineKey(newItem));
 
-      if (matches > -1) {
+      if (matchIdx > -1) {
         const updated = [...prevCart];
-        updated[matches] = {
-          ...updated[matches],
-          quantity: updated[matches].quantity + newItem.quantity
+        updated[matchIdx] = {
+          ...updated[matchIdx],
+          quantity: updated[matchIdx].quantity + newItem.quantity,
+          selectedAddons: newItem.selectedAddons,
+          addonsTotal: newItem.addonsTotal,
+          price: newItem.price,
+          sizeLabel: newItem.sizeLabel
         };
         return updated;
       }
@@ -270,8 +376,23 @@ export default function Home() {
     });
   };
 
+  const handleReplaceCartItem = (index, item) => {
+    const newItem = buildCartLine(item, {
+      selectedAddons: item.selectedAddons,
+      quantity: item.quantity || 1
+    });
+    setCart((prevCart) => {
+      const updated = [...prevCart];
+      updated[index] = newItem;
+      return updated;
+    });
+  };
+
   const handleUpdateQty = (index, newQty) => {
-    if (newQty <= 0) return;
+    if (newQty <= 0) {
+      setCart((prevCart) => prevCart.filter((_, idx) => idx !== index));
+      return;
+    }
     setCart((prevCart) => {
       const updated = [...prevCart];
       updated[index] = {
@@ -282,12 +403,16 @@ export default function Home() {
     });
   };
 
-  const handleIncrementQty = (item) => {
+  const handleIncrementQty = (item, sizeLabel = DEFAULT_SIZE_LABEL, price = null, selectedAddons = []) => {
+    if (item.inStock === false || item.in_stock === false) return;
     setCart((prevCart) => {
-      let idx = prevCart.findIndex(i => i.id === item.id && (!i.selectedAddons || i.selectedAddons.length === 0));
-      if (idx === -1) {
-        idx = prevCart.findIndex(i => i.id === item.id);
-      }
+      const line = buildCartLine(item, {
+        sizeLabel,
+        price: price ?? item.price,
+        selectedAddons: selectedAddons ?? [],
+        quantity: 1
+      });
+      const idx = prevCart.findIndex((i) => cartLineKey(i) === cartLineKey(line));
       if (idx > -1) {
         const updated = [...prevCart];
         updated[idx] = {
@@ -296,16 +421,19 @@ export default function Home() {
         };
         return updated;
       }
-      return [...prevCart, { ...item, selectedAddons: [], addonsTotal: 0, quantity: 1 }];
+      return [...prevCart, line];
     });
   };
 
-  const handleDecrementQty = (item) => {
+  const handleDecrementQty = (item, sizeLabel = DEFAULT_SIZE_LABEL, price = null, selectedAddons = []) => {
     setCart((prevCart) => {
-      let idx = prevCart.findIndex(i => i.id === item.id && (!i.selectedAddons || i.selectedAddons.length === 0));
-      if (idx === -1) {
-        idx = prevCart.findIndex(i => i.id === item.id);
-      }
+      const line = buildCartLine(item, {
+        sizeLabel,
+        price: price ?? item.price,
+        selectedAddons: selectedAddons ?? [],
+        quantity: 1
+      });
+      const idx = prevCart.findIndex((i) => cartLineKey(i) === cartLineKey(line));
       if (idx > -1) {
         const updated = [...prevCart];
         if (updated[idx].quantity > 1) {
@@ -314,9 +442,8 @@ export default function Home() {
             quantity: updated[idx].quantity - 1
           };
           return updated;
-        } else {
-          return updated.filter((_, i) => i !== idx);
         }
+        return updated.filter((_, i) => i !== idx);
       }
       return prevCart;
     });
@@ -346,42 +473,54 @@ export default function Home() {
 
   // Stepper success operations
   const handleOrderConfirmed = (orderId, grandTotal, phone = "") => {
-    const finalOrderId = orderId || "OH-" + Math.floor(100000 + Math.random() * 900000);
-    const finalTotal = grandTotal !== undefined ? grandTotal : checkoutSummary.grandTotal;
-
-    const newOrder = {
-      id: finalOrderId,
-      date: new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }),
-      items: cart.map(c => `${c.name} x${c.quantity}`).join(", "),
-      total: finalTotal,
-      status: "Culinary Preparation",
-      statusClass: "preparing"
-    };
-
-    // Sync state locally
-    setOrderHistory(prev => [newOrder, ...prev]);
-
-    // Sync with database if phone is provided
     if (phone) {
       const active = phone.trim();
       setSyncedPhone(active);
+      if (typeof window !== "undefined") {
+        localStorage.setItem("theoh_phone", active);
+      }
       fetch(`/api/user?phone=${encodeURIComponent(active)}`)
         .then(res => res.json())
         .then(data => {
           if (data.success) {
             setUserCoins(data.wallet.balance);
-            setOrderHistory(data.orders);
+            setOrderHistory(data.orders || []);
           }
         })
         .catch(err => console.error("Failsafe: error fetching profile after order:", err));
     }
-
-    // Clear cart drawer status
-    setCart([]);
-    setCoinDiscountApplied(false);
-    setPromoDiscount(0);
   };
 
+  const handleCheckoutClose = () => {
+    setCheckoutSummary(null);
+    setCart([]);
+    setCoinDiscountApplied(false);
+  };
+
+  const requestCheckout = (summary) => {
+    const phone = syncedPhone || getStoredPhone();
+    if (!isValidPhone(phone)) {
+      setPendingCheckout(summary);
+      setShowPhoneAccessModal(true);
+      return;
+    }
+    setCheckoutSummary(summary);
+  };
+
+  const handlePhoneAccessVerified = (phone, profileData) => {
+    setSyncedPhone(phone);
+    if (profileData?.wallet) {
+      setUserCoins(profileData.wallet.balance ?? 0);
+      if (profileData.wallet.favorites) {
+        setFavorites(profileData.wallet.favorites);
+      }
+    }
+    setShowPhoneAccessModal(false);
+    if (pendingCheckout) {
+      setCheckoutSummary(pendingCheckout);
+      setPendingCheckout(null);
+    }
+  };
 
 
   // Filtering Menu
@@ -392,12 +531,59 @@ export default function Home() {
     return selectedCategory === "All" || item.category === selectedCategory;
   });
 
-  const handleContactSubmit = (e) => {
+  const displayMenuItems =
+    selectedCategory === "Oats"
+      ? filteredMenuItems.filter((item) => {
+          const sub = item.subCategory || "regular";
+          return sub === selectedOatsSub;
+        })
+      : filteredMenuItems;
+
+  const getCatalogEmptyMessage = () => {
+    if (selectedCategory === "Favorites") {
+      return "There are no favorite items yet. Tap the heart on any dish to save it here.";
+    }
+    if (selectedCategory === "Oats") {
+      return selectedOatsSub === "regular"
+        ? "There are no regular oats items at the moment."
+        : "There are no oats signature items at the moment.";
+    }
+    if (selectedCategory === "All") {
+      return "There are no items available at the moment.";
+    }
+    return `There are no ${selectedCategory.toLowerCase()} items at the moment.`;
+  };
+
+  const handleContactSubmit = async (e) => {
     e.preventDefault();
-    if (contactForm.name && contactForm.email) {
-      setContactSubmitted(true);
-      setContactForm({ name: "", email: "", notes: "" });
-      setTimeout(() => setContactSubmitted(false), 5000);
+    setContactError("");
+
+    if (!contactForm.name.trim() || !contactForm.email.trim()) {
+      setContactError("Please enter your name and email.");
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: contactForm.name.trim(),
+          email: contactForm.email.trim(),
+          message: contactForm.notes.trim()
+        })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setContactSubmitted(true);
+        setContactForm({ name: "", email: "", notes: "" });
+        setTimeout(() => setContactSubmitted(false), 5000);
+      } else {
+        setContactError(data.error || "Failed to submit inquiry. Please try again.");
+      }
+    } catch (err) {
+      console.error("Failed to submit contact:", err);
+      setContactError("Connection error. Please try again.");
     }
   };
 
@@ -406,45 +592,43 @@ export default function Home() {
       {/* Splash Screen Loader */}
       {showSplash && (
         <div className={`splash-screen-overlay ${splashFade ? "fade-out" : ""}`}>
-          <div className="splash-coaster-logo">
-            <svg className="splash-circle-svg" viewBox="0 0 200 200">
-              <circle 
-                className="splash-circle-path" 
-                cx="100" 
-                cy="100" 
-                r="95" 
-                fill="none" 
-                stroke="var(--accent-gold)" 
-                strokeWidth="2.5" 
-              />
-            </svg>
-            <div className="splash-circle-content">
-              <h1 className="splash-logo-title">
-                {typedText.split("").map((char, idx) => (
-                  <span 
-                    key={idx} 
-                    className="splash-letter"
-                  >
-                    {char === " " ? "\u00A0" : char}
-                  </span>
-                ))}
-                {!typingComplete && <span className="typewriter-cursor"></span>}
-              </h1>
-              <h2 className={`splash-logo-telugu ${showTelugu ? "active" : ""}`}>!!ఓట్స్ హాబిట్!!</h2>
+          <img src="/raw_premium_oats.png" alt="" className="splash-sticker splash-sticker-tl" aria-hidden="true" />
+          <img src="/raw_dried_berries.png" alt="" className="splash-sticker splash-sticker-tr" aria-hidden="true" />
+          <img src="/chocolate_chip_cookie.png" alt="" className="splash-sticker splash-sticker-bl" aria-hidden="true" />
+          <img src="/raw_mixed_nuts.png" alt="" className="splash-sticker splash-sticker-br" aria-hidden="true" />
+          <img src="/raw_organic_honey.png" alt="" className="splash-sticker splash-sticker-ml" aria-hidden="true" />
+          <img src="/oatmeal_raisin_cookie.png" alt="" className="splash-sticker splash-sticker-mr" aria-hidden="true" />
+
+          <div className="splash-center-loader">
+            <div className="splash-loader-orbit">
+              <div className="splash-loader-ring" />
+              <SafeImage src={BRAND_LOGO} alt="THE OH !" className="splash-center-logo" hideOnError />
             </div>
+            <h1 className="splash-brand-title">
+              {typedText.split("").map((char, idx) => (
+                <span key={idx} className="splash-letter">
+                  {char === " " ? "\u00A0" : char}
+                </span>
+              ))}
+              {!typingComplete && <span className="typewriter-cursor splash-typewriter-cursor" />}
+            </h1>
+            <p className={`splash-brand-telugu ${showTelugu ? "active" : ""}`}>!!ఓట్స్ హాబిట్!!</p>
           </div>
         </div>
       )}
 
-      {/* Custom Mouse Follower & Glow (Only for non-touch viewports) */}
-      <div 
-        className="mouse-follower" 
-        style={{ left: `${followerPos.x}px`, top: `${followerPos.y}px` }}
-      ></div>
-      <div 
-        className="mouse-glow" 
-        style={{ left: `${mousePos.x}px`, top: `${mousePos.y}px` }}
-      ></div>
+      {enableMouseEffects && (
+        <>
+          <div
+            className="mouse-follower"
+            style={{ left: `${followerPos.x}px`, top: `${followerPos.y}px` }}
+          ></div>
+          <div
+            className="mouse-glow"
+            style={{ left: `${mousePos.x}px`, top: `${mousePos.y}px` }}
+          ></div>
+        </>
+      )}
 
       {/* Global Navbar */}
       <Navbar 
@@ -481,10 +665,21 @@ export default function Home() {
             orderSummary={checkoutSummary}
             cartItems={cart}
             onOrderSuccess={handleOrderConfirmed}
-            onClose={() => setCheckoutSummary(null)}
+            onClose={handleCheckoutClose}
             addUserCoins={(coins) => setUserCoins(prev => prev + coins)}
             onViewDashboard={() => setActiveDashboard("user")}
+            onNavigateAfterSuccess={(target) => {
+              handleCheckoutClose();
+              window.location.href = target === "history" ? "/profile" : "/?section=menu";
+            }}
             settings={settings}
+            syncedPhone={syncedPhone}
+            activeCoupons={activeCoupons}
+            menuItems={menuItems}
+            onAddToCart={handleAddToCart}
+            onUpdateCartItem={handleReplaceCartItem}
+            onRemoveCartItem={handleRemoveCartItem}
+            userCoins={userCoins}
           />
         </main>
       ) : (
@@ -492,19 +687,31 @@ export default function Home() {
         <main>
           {/* SECTION 1: HERO SECTION */}
           <section id="home" className="hero-section" ref={heroRef}>
-            <video autoPlay loop muted playsInline className="hero-video-bg">
-              <source src="/the OH!.mp4" type="video/mp4" />
+            <div
+              className="hero-media-fallback"
+              style={{ backgroundImage: `url(${HERO_FALLBACK_IMAGE})` }}
+              aria-hidden="true"
+            />
+            <video autoPlay loop muted playsInline className="hero-video-bg" poster={HERO_FALLBACK_IMAGE}>
+              <source src="https://res.cloudinary.com/dcttatiuj/video/upload/v1782890638/theoh_br8mxl.mp4" type="video/mp4" />
             </video>
+
+            <SafeImage
+              src={BRAND_LOGO}
+              alt="THE OH ! Logo"
+              className="hero-brand-logo"
+              hideOnError
+            />
             
             <div className="hero-grid">
               
               <div className="hero-left">
                 <span className="hero-mini-tag">
-                  <Sparkles size={12} className="icon-gold" /> The Perfect Oats Habit
+                  <Sparkles size={12} className="icon-gold" /> Crafted with Intention. Served with Excellence.
                 </span>
-                <h1 className="hero-title">
-                  Healthy, delicious <br />
-                  <span>meals powered by oats.</span>
+                <h1 className="hero-title" style={{ color: "#ffffff" }}>
+                  Premium Oat Bowls, <br />
+                  <span style={{ color: "#ffffff" }}>crafted for your finest mornings.</span>
                 </h1>
 
                 <div className="hero-ctas">
@@ -517,10 +724,11 @@ export default function Home() {
                       }
                     }}
                   >
-                    Order Selection <ArrowRight size={16} />
+                    Explore Our Menu <ArrowRight size={14} />
                   </button>
                   <button 
                     className="btn-secondary"
+                    style={{ color: "#ffffff", borderColor: "#ffffff" }}
                     onClick={() => {
                       const element = document.getElementById("about");
                       if (element) {
@@ -528,7 +736,7 @@ export default function Home() {
                       }
                     }}
                   >
-                    Explore Chef's Story
+                    Discover Our Craft
                   </button>
                 </div>
               </div>
@@ -540,46 +748,44 @@ export default function Home() {
             </div>
           </section>
 
-          {/* SECTION 2: OFFERS / PROMO CARDS */}
-          <section id="offers" className="offers-section section-padding">
-            <div className="section-header">
-              <span className="section-subtitle">EXCLUSIVE DINING CARDS</span>
-              <h2 className="section-title">Lounge Reserve Benefits</h2>
-              <div className="header-divider"></div>
-            </div>
-
-            <div className="offers-grid">
-              <div className="offer-card glass-effect">
-                <div className="offer-badge">20% OFF</div>
-                <h3 className="offer-title">Guest Welcome Accord</h3>
-                <p className="offer-desc">Apply code <strong>WELCOME20</strong> in your lounge cart selection to redeem 20% off your initial culinary order.</p>
-                <div className="offer-footer">
-                  <span>VALID ON INITIAL SELECTION</span>
+          {/* UPCOMING ITEMS MARQUEE */}
+          {upcomingItems && upcomingItems.length > 0 && (
+            <section className="upcoming-marquee-section" style={{ marginTop: '0', paddingBottom: '30px' }}>
+              <div style={{ textAlign: 'center', marginBottom: '25px' }}>
+                <h3 style={{ color: '#fff', fontFamily: 'var(--font-title)', fontSize: '2.2rem', letterSpacing: '0.05em' }}>Coming Soon to THE OH !</h3>
+                <div style={{ width: '60px', height: '3px', background: 'var(--accent-gold)', margin: '10px auto 0' }}></div>
+              </div>
+              <div className="marquee-container">
+                <div className="marquee-track">
+                  {[...upcomingItems, ...upcomingItems, ...upcomingItems, ...upcomingItems, ...upcomingItems].map((item, idx) => (
+                    <div key={idx} className="upcoming-item-card">
+                      <SafeImage
+                        src={item.image}
+                        category="Oats"
+                        name={item.name}
+                        alt={item.name}
+                        className="upcoming-item-img"
+                      />
+                      <div className="upcoming-item-content">
+                        <h4 className="upcoming-item-title">{item.name}</h4>
+                        <p className="upcoming-item-desc">{item.description}</p>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
-
-              <div className="offer-card glass-effect">
-                <div className="offer-badge">10% OFF</div>
-                <h3 className="offer-title">Reserve Club Member</h3>
-                <p className="offer-desc">Utilize promo code <strong>RESERVE10</strong> on order subtotals above ₹500 to earn 10% cash discount value.</p>
-                <div className="offer-footer">
-                  <span>VALID ON RESERVES OVER ₹500</span>
-                </div>
-              </div>
-            </div>
-          </section>
+            </section>
+          )}
 
           {/* SECTION 3: MENU FILTER & PRODUCTS CATALOG */}
           <section id="menu" className="menu-section section-padding">
-            <div className="section-header">
-              <span className="section-subtitle">THE RESERVES CATALOG</span>
-              <h2 className="section-title">Seasonal Culinary Plating</h2>
-              <div className="header-divider"></div>
+            <div className="section-header catalog-section-header" style={{ textAlign: "left", alignItems: "flex-start", marginBottom: "30px" }}>
+              <h2 className="catalog-title">Our Signature Collection</h2>
             </div>
 
             {/* Category selection tabs */}
             <div className="category-tabs-container">
-              {["All", "Oats", "Breads", "Butter", "Favorites"].map((category) => (
+              {["All", "Oats", "Breads", "Cookies", "Raw Items", "Favorites"].map((category) => (
                 <button
                   key={category}
                   className={`category-tab-btn ${selectedCategory === category ? "active" : ""}`}
@@ -591,21 +797,52 @@ export default function Home() {
               ))}
             </div>
 
+            {/* Oats Sub-Category Buttons Type (tabs) */}
+            {selectedCategory === "Oats" && (
+              <div className="oats-sub-tabs-container animate-fade-in">
+                <button
+                  className={`oats-sub-tab-btn ${selectedOatsSub === "regular" ? "active" : ""}`}
+                  onClick={() => setSelectedOatsSub("regular")}
+                >
+                  <Leaf size={14} className="sub-icon" />
+                  Artisan Oat Bowls
+                </button>
+                <button
+                  className={`oats-sub-tab-btn signature ${selectedOatsSub === "oats signature" ? "active" : ""}`}
+                  onClick={() => setSelectedOatsSub("oats signature")}
+                >
+                  <Sparkles size={14} className="sub-icon" />
+                  Signature Collection
+                </button>
+              </div>
+            )}
+
             {/* Catalog Grid */}
-            <div className="catalog-products-grid">
-              {filteredMenuItems.map((item) => (
-                <MenuCard
-                  key={item.id}
-                  item={item}
-                  onQuickView={setSelectedItem}
-                  onAddToCart={handleAddToCart}
-                  isFavorite={favorites.includes(item.id)}
-                  onToggleFavorite={handleToggleFavorite}
-                  cartQuantity={cart.filter(i => i.id === item.id).reduce((sum, i) => sum + i.quantity, 0)}
-                  onIncrement={handleIncrementQty}
-                  onDecrement={handleDecrementQty}
-                />
-              ))}
+            <div className={`catalog-products-grid ${selectedCategory === "Oats" ? "animate-fade-in" : ""}`}>
+              {displayMenuItems.length === 0 ? (
+                <div className="catalog-empty-state">
+                  <p className="catalog-empty-title">Nothing here yet</p>
+                  <p className="catalog-empty-desc">{getCatalogEmptyMessage()}</p>
+                </div>
+              ) : (
+                displayMenuItems.map((item) => (
+                  <MenuCard
+                    key={item.id}
+                    item={item}
+                    onQuickView={(item, options = {}) => {
+                      setCartEditIndex(null);
+                      setSelectedItem(item);
+                      setSelectedSizeLabel(options.sizeLabel || null);
+                    }}
+                    onAddToCart={handleAddToCart}
+                    isFavorite={favorites.includes(item.id)}
+                    onToggleFavorite={handleToggleFavorite}
+                    cartLines={cart.filter((i) => Number(i.id) === Number(item.id))}
+                    onIncrement={handleIncrementQty}
+                    onDecrement={handleDecrementQty}
+                  />
+                ))
+              )}
             </div>
           </section>
 
@@ -613,21 +850,27 @@ export default function Home() {
           <section id="about" className="about-section section-padding">
             <div className="about-grid">
               <div className="about-left">
-                <img src="/oats_smoothie.png" alt="Oats Smoothie" className="about-main-img" />
+                <SafeImage
+                  src="/about_oats.png"
+                  alt="THE OH ! Oats Preparation"
+                  category="Oats"
+                  name="About Oats"
+                  className="about-main-img"
+                />
                 <div className="about-img-tag glass-effect">
                   <Award size={18} className="icon-gold" /> Premium Organic Ingredients
                 </div>
               </div>
 
               <div className="about-right">
-                <span className="section-subtitle">OUR HEALTH MANIFESTO</span>
-                <h2 className="about-title">Healthy, delicious meals powered by oats.</h2>
+                <span className="section-subtitle">THE OH ! PHILOSOPHY</span>
+                <h2 className="about-title">Crafted for nourishment. Served with pride.</h2>
                 <div className="about-divider"></div>
                 <p className="about-desc">
-                  At The OH, we believe that healthy eating should never compromise on taste. We've crafted a menu entirely powered by oats to fuel your day.
+                  At <strong>THE OH !</strong>, we believe premium nutrition and extraordinary taste are never in conflict. Every bowl is thoughtfully prepared to fuel your day with natural energy.
                 </p>
                 <p className="about-desc">
-                  Our creations unite the wholesome goodness of premium oats with fresh fruits, vegetables, and natural sweeteners. Every dish is carefully prepared to ensure maximum nutrition and incredible flavor.
+                  We unite the wholesome goodness of carefully selected premium grains with the finest fresh fruits, natural sweeteners, and seasonal ingredients — crafted to deliver honest nutrition in every bite.
                 </p>
 
                 <div className="manifesto-badges-row">
@@ -637,94 +880,54 @@ export default function Home() {
                   </div>
                   <div className="manifesto-badge">
                     <Flame size={14} className="icon-gold" />
-                    <span>Low Carbon Sourcing</span>
+                    <span>Responsibly Sourced</span>
                   </div>
                 </div>
               </div>
             </div>
           </section>
 
-          {/* SECTION 5: FAQS (GOLD ACCORDIONS) */}
-          <section id="faq" className="faq-section section-padding">
-            <div className="section-header">
-              <span className="section-subtitle">GUEST INQUIRIES</span>
-              <h2 className="section-title">Dining FAQ</h2>
-              <div className="header-divider"></div>
-            </div>
-
-            <div className="faq-accordion-container">
-              {[
-                {
-                  q: "How does private suite dining delivery operate?",
-                  a: "Our chauffeurs deploy custom temperature-locked vaults inside electric luxury sedans. The culinary platter arrives in pristine thermal cloches, ready for white-glove assembly by your building's lobby concierge."
-                },
-                {
-                  q: "What is the Starbucks Reserve coffee integration?",
-                  a: "Select dishes and desserts incorporate wood-fired coffee reductions. For example, our A5 Wagyu shoyu dip is infused with barrel-aged cold brew reduction, and our Matcha lava cake utilizes espresso extract."
-                },
-                {
-                  q: "Can I redeem my Reserve loyalty coins at checkouts?",
-                  a: "Yes. Every coin balance can be redeemed in the checkout drawer to reduce total bills (1 coin equals a ₹1 deduction). Points are accrued automatically with every authorized checkout."
-                },
-                {
-                  q: "Is kitchen sanitation and ingredient quality verified?",
-                  a: "Our kitchen implements negative-pressure air filtration and hospital-grade sanitization. We air-freight ingredients from Tokyo's Toyosu Market three times weekly to preserve ocean-to-plate authenticity."
-                }
-              ].map((faq, idx) => (
-                <div 
-                  key={idx} 
-                  className={`faq-accordion-item ${openFaq === idx ? "open" : ""}`}
-                  onClick={() => setOpenFaq(openFaq === idx ? null : idx)}
-                >
-                  <div className="faq-accordion-header">
-                    <h4>{faq.q}</h4>
-                    <ChevronDown size={16} className="faq-arrow-icon" />
-                  </div>
-                  <div className="faq-accordion-body">
-                    <p>{faq.a}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* SECTION 6: RESERVATIONS / CONTACT CONCIERGE */}
+          {/* SECTION 5: RESERVATIONS / CONTACT CONCIERGE */}
           <section id="contact" className="contact-section section-padding">
             <div className="contact-grid">
               
               <div className="contact-details">
-                <span className="section-subtitle">RESERVE DESK</span>
-                <h2 className="contact-title">Contact Concierge</h2>
-                <p className="contact-intro">For bookings, private chef catering, or custom suite deliveries, connect with our desk.</p>
+                <span className="section-subtitle">CONNECT WITH US</span>
+                <h2 className="contact-title">Speak to THE OH !</h2>
+                <p className="contact-intro">For orders, custom catering requests, or any questions — our team is ready to assist you.</p>
                 
                 <div className="contact-info-list">
                   <div className="info-row">
                     <Phone size={18} className="icon-gold" />
-                    <span>+1 (800) 902-1402 (Reserves Hub)</span>
+                    <a href={`tel:${(settings.restaurant_phone || "").replace(/\s/g, "")}`} style={{ color: "inherit", textDecoration: "none" }}>
+                      {settings.restaurant_phone || "+1 (800) 902-1402"}
+                    </a>
                   </div>
                   <div className="info-row">
                     <Mail size={18} className="icon-gold" />
-                    <span>concierge@theohreserve.com</span>
+                    <a href={`mailto:${settings.restaurant_email || ""}`} style={{ color: "inherit", textDecoration: "none" }}>
+                      {settings.restaurant_email || "concierge@theohreserve.com"}
+                    </a>
                   </div>
                   <div className="info-row">
                     <MapPin size={18} className="icon-gold" />
-                    <span>Miyashita Park Upper Deck, Shibuya, Tokyo / NY</span>
+                    <span>{settings.restaurant_address || "Malkam Cheruvu Heritage Rocks, Hyderabad"}</span>
                   </div>
                 </div>
               </div>
 
               <div className="contact-form-box glass-effect">
-                <h4>Private Event Inquiry</h4>
+                <h4>Send Us a Message</h4>
                 {contactSubmitted ? (
                   <div className="form-success-alert">
                     <Sparkles size={20} className="icon-gold" />
-                    <p>Inquiry Transmitted Securely.</p>
-                    <span>Our table concierge will contact you shortly.</span>
+                    <p>Message Received.</p>
+                    <span>We will personally respond to you shortly.</span>
                   </div>
                 ) : (
                   <form onSubmit={handleContactSubmit}>
                     <div className="form-group-contact">
-                      <label>Guest Name</label>
+                      <label>Your Name</label>
                       <input 
                         type="text" 
                         required 
@@ -742,7 +945,7 @@ export default function Home() {
                       />
                     </div>
                     <div className="form-group-contact">
-                      <label>Event Preferences / Notes</label>
+                      <label>Your Message</label>
                       <textarea 
                         rows="3" 
                         value={contactForm.notes}
@@ -750,8 +953,13 @@ export default function Home() {
                       />
                     </div>
                     <button type="submit" className="btn-primary" style={{ width: "100%", justifyContent: "center" }}>
-                      Transmit Request <ArrowRight size={16} />
+                      Send Message <ArrowRight size={16} />
                     </button>
+                    {contactError && (
+                      <p style={{ color: "#ffcdd2", fontSize: "0.85rem", marginTop: "12px", textAlign: "center" }}>
+                        {contactError}
+                      </p>
+                    )}
                   </form>
                 )}
               </div>
@@ -771,6 +979,7 @@ export default function Home() {
         onExploreMenu={() => {
           setCartOpen(false);
           setActiveDashboard(null);
+          setActiveSection("menu");
           setTimeout(() => {
             const menuSection = document.getElementById("menu");
             if (menuSection) {
@@ -784,24 +993,74 @@ export default function Home() {
         cartItems={cart}
         onUpdateQty={handleUpdateQty}
         onRemoveItem={handleRemoveCartItem}
+        menuItems={menuItems}
+        onViewCartItem={(idx) => {
+          const line = cart[idx];
+          const full = menuItems.find((m) => Number(m.id) === Number(line.id)) || line;
+          setCartEditIndex(idx);
+          setSelectedItem(full);
+        }}
         userCoins={userCoins}
-        onCheckoutTrigger={setCheckoutSummary}
+        onCheckoutTrigger={requestCheckout}
         coinDiscountApplied={coinDiscountApplied}
         setCoinDiscountApplied={setCoinDiscountApplied}
-        promoDiscount={promoDiscount}
-        setPromoDiscount={setPromoDiscount}
         settings={settings}
-        activeCoupons={activeCoupons}
-        syncedPhone={syncedPhone}
       />
 
       {/* Quick View Item Details Modal */}
       {selectedItem && (
         <ProductDetailsModal
           item={selectedItem}
-          onClose={() => setSelectedItem(null)}
+          initialSizeLabel={selectedSizeLabel}
+          cartLine={cartEditIndex != null ? cart[cartEditIndex] : null}
+          onClose={() => {
+            setSelectedItem(null);
+            setSelectedSizeLabel(null);
+            setCartEditIndex(null);
+          }}
           onAddToCart={handleAddToCart}
+          onUpdateCartLine={
+            cartEditIndex != null
+              ? (updated) => {
+                  handleReplaceCartItem(cartEditIndex, updated);
+                  setSelectedItem(null);
+                  setCartEditIndex(null);
+                }
+              : null
+          }
         />
+      )}
+
+      <PhoneAccessModal
+        isOpen={showPhoneAccessModal}
+        onClose={() => {
+          setShowPhoneAccessModal(false);
+          setPendingCheckout(null);
+        }}
+        onVerified={handlePhoneAccessVerified}
+        initialPhone={syncedPhone || getStoredPhone()}
+      />
+
+      {appAlert && (
+        <div className="modal-overlay" style={{ zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)' }}>
+          <div className="modal-content glass-effect" style={{ maxWidth: '400px', width: '90%', padding: '25px', borderRadius: '16px', border: '1px solid rgba(255,255,255,0.1)', textAlign: 'center', background: 'rgba(15,30,20,0.95)' }}>
+            <h3 style={{ color: '#fff', marginBottom: '15px', fontFamily: 'var(--font-title)' }}>Notification</h3>
+            <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: '0.9rem', marginBottom: '25px', lineHeight: '1.5' }}>
+              {appAlert.message}
+            </p>
+            <button 
+              onClick={() => {
+                const cb = appAlert.onOk;
+                setAppAlert(null);
+                if (cb) cb();
+              }} 
+              className="btn-primary"
+              style={{ padding: '8px 25px', borderRadius: '8px', border: 'none', background: 'var(--accent-gold)', color: '#fff', fontWeight: '600', cursor: 'pointer' }}
+            >
+              OK
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

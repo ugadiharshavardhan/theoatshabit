@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { X, Trash2, ArrowRight, Ticket, Award, Plus, Minus } from "lucide-react";
+import { X, Trash2, ArrowRight, Award, Plus, Minus, ExternalLink } from "lucide-react";
+import { getItemBaseName } from "../lib/cartDisplay";
+import { getCartLineCalories } from "../lib/productCalories";
+import ItemSizeBadge from "./ItemSizeBadge";
 
 export default function CartDrawer({ 
   isOpen, 
@@ -9,37 +11,14 @@ export default function CartDrawer({
   onExploreMenu,
   cartItems, 
   onUpdateQty, 
-  onRemoveItem, 
+  onRemoveItem,
+  onViewCartItem,
   userCoins, 
   onCheckoutTrigger,
   coinDiscountApplied,
   setCoinDiscountApplied,
-  promoDiscount,
-  setPromoDiscount,
-  settings = {},
-  activeCoupons = [],
-  syncedPhone = ""
+  settings = {}
 }) {
-  const [promoCode, setPromoCode] = useState("");
-  const [promoError, setPromoError] = useState("");
-  const [promoSuccess, setPromoSuccess] = useState("");
-
-  const handleApplyPromo = (e) => {
-    e.preventDefault();
-    const code = promoCode.trim().toUpperCase();
-    if (code === "RESERVE10") {
-      setPromoDiscount(0.10); // 10% off
-      setPromoSuccess("Promo code RESERVE10 applied: 10% Off!");
-      setPromoError("");
-    } else if (code === "WELCOME20") {
-      setPromoDiscount(0.20); // 20% off
-      setPromoSuccess("Promo code WELCOME20 applied: 20% Off!");
-      setPromoError("");
-    } else {
-      setPromoError("Invalid promotional code.");
-      setPromoSuccess("");
-    }
-  };
 
   const calculateSubtotal = () => {
     return cartItems.reduce((total, item) => {
@@ -49,30 +28,24 @@ export default function CartDrawer({
   };
 
   const subtotal = calculateSubtotal();
-  const coinDiscountVal = coinDiscountApplied ? Math.min(subtotal, userCoins * 1) : 0; // 1 coin = ₹1
-  const promoDiscountVal = (subtotal - coinDiscountVal) * promoDiscount;
-  const taxRate = 0.08; // 8% fine dining / service tax
-  const taxableAmount = Math.max(0, subtotal - coinDiscountVal - promoDiscountVal);
+  const coinDiscountVal = coinDiscountApplied ? Math.min(subtotal, userCoins * 1) : 0;
+  const taxRate = 0.08;
+  const taxableAmount = Math.max(0, subtotal - coinDiscountVal);
   const tax = taxableAmount * taxRate;
 
-  const deliveryCharge = parseFloat(settings.delivery_charge || "15.00");
   const packingCharge = parseFloat(settings.packing_charge || "10.00");
-  const grandTotal = taxableAmount + tax + deliveryCharge + packingCharge;
-
-  const availableCoupons = activeCoupons.filter(coupon => {
-    if (!coupon.phone_restriction) return true;
-    return syncedPhone && coupon.phone_restriction.trim() === syncedPhone.trim();
-  });
+  const grandTotal = taxableAmount + tax + packingCharge;
 
   const handleCheckoutClick = () => {
     onCheckoutTrigger({
       subtotal,
       coinDiscount: coinDiscountVal,
-      promoDiscount: promoDiscountVal,
+      promoDiscount: 0,
       tax,
       grandTotal,
-      couponCode: promoCode.trim(),
-      useCoins: coinDiscountApplied
+      couponCode: "",
+      useCoins: coinDiscountApplied,
+      userCoins
     });
     onClose();
   };
@@ -87,7 +60,7 @@ export default function CartDrawer({
         <div className="drawer-header">
           <div className="header-title">
             <span className="star-accent">★</span>
-            <h3>Your Order Selection</h3>
+            <h3>Your Order</h3>
           </div>
           <button className="drawer-close" onClick={onClose}>
             <X size={20} />
@@ -101,36 +74,65 @@ export default function CartDrawer({
               <div className="empty-circle">
                 <span>empty</span>
               </div>
-              <p className="empty-title">Your table is empty</p>
-              <p className="empty-desc">Begin adding luxury selections from our seasonal menu card.</p>
-              <button className="btn-primary" onClick={onExploreMenu || onClose}>Explore Menu</button>
+              <p className="empty-title">Your bowl is waiting</p>
+              <p className="empty-desc">Browse our signature collection and add your first Premium Oat Bowl.</p>
+              <button className="btn-primary" onClick={onExploreMenu || onClose}>Explore Our Menu</button>
             </div>
           ) : (
             <div className="cart-items-container">
               {cartItems.map((item, idx) => {
                 const itemUnitCost = item.price + (item.addonsTotal || 0);
+                const lineCalories = getCartLineCalories(item);
+                const totalLineCalories =
+                  lineCalories != null ? lineCalories * item.quantity : null;
                 return (
                   <div key={`${item.id}-${idx}`} className="cart-item-row">
                     <img src={item.image} alt={item.name} className="cart-item-img" />
                     <div className="cart-item-details">
-                      <h4 className="cart-item-name">{item.name}</h4>
-                      {item.selectedAddons && item.selectedAddons.length > 0 && (
+                      <h4 className="cart-item-name">
+                        {getItemBaseName(item)}
+                        <ItemSizeBadge item={item} className="cart-item-size-badge" />
+                      </h4>
+                      {item.selectedAddons && item.selectedAddons.length > 0 ? (
                         <div className="cart-item-addons">
-                          {item.selectedAddons.map(a => (
-                            <span key={a.id} className="addon-tag">+{a.name}</span>
+                          {item.selectedAddons.map((a) => (
+                            <span key={`${a.name}-${a.price}`} className="addon-tag">
+                              +{a.name} ₹{parseFloat(a.price).toFixed(0)}
+                            </span>
                           ))}
                         </div>
+                      ) : (
+                        <p className="cart-item-no-addons">No add-ons selected</p>
                       )}
                       <div className="cart-item-pricing">
-                        <span>₹{itemUnitCost.toFixed(2)} each</span>
+                        <span>Base ₹{item.price.toFixed(2)}</span>
+                        {(item.addonsTotal || 0) > 0 && (
+                          <span> · Add-ons ₹{item.addonsTotal.toFixed(2)}</span>
+                        )}
+                        <span> · ₹{itemUnitCost.toFixed(2)} each</span>
                       </div>
+                      {lineCalories != null && (
+                        <p className="cart-item-calories">
+                          {lineCalories} kcal per bowl
+                          {(item.selectedAddons?.length || 0) > 0 && " (incl. add-ons)"}
+                          {item.quantity > 1 && ` · ${totalLineCalories} kcal total`}
+                        </p>
+                      )}
+                      {onViewCartItem && (
+                        <button
+                          type="button"
+                          className="cart-view-item-btn"
+                          onClick={() => onViewCartItem(idx)}
+                        >
+                          <ExternalLink size={11} /> View item & add-ons
+                        </button>
+                      )}
                       
                       {/* Quantity buttons & delete icon */}
                       <div className="cart-item-actions">
                         <div className="quantity-stepper">
                           <button 
                             onClick={() => onUpdateQty(idx, item.quantity - 1)}
-                            disabled={item.quantity <= 1}
                             className="qty-btn"
                           >
                             <Minus size={12} />
@@ -174,7 +176,7 @@ export default function CartDrawer({
                   />
                   <div className="coin-toggle-info">
                     <span className="coin-title">
-                      <Award size={14} className="icon-gold" /> Use {userCoins} Reserve Coins
+                      <Award size={14} className="icon-gold" /> Redeem {userCoins} Loyalty Coins
                     </span>
                     <span className="coin-desc">Save up to ₹{(userCoins * 1).toFixed(2)} on this order</span>
                   </div>
@@ -182,57 +184,6 @@ export default function CartDrawer({
                 {coinDiscountApplied && (
                   <span className="coin-discount-val">-₹{coinDiscountVal.toFixed(2)}</span>
                 )}
-              </div>
-            )}
-
-            {/* Promo Code Input */}
-            <form className="promo-code-form" onSubmit={handleApplyPromo}>
-              <div className="promo-input-wrapper">
-                <Ticket size={16} className="icon-promo" />
-                <input
-                  type="text"
-                  placeholder="PROMO CODE (e.g. RESERVE10)"
-                  value={promoCode}
-                  onChange={(e) => setPromoCode(e.target.value)}
-                  className="promo-input"
-                />
-              </div>
-              <button type="submit" className="promo-submit-btn">Apply</button>
-            </form>
-            {promoError && <p className="promo-message error">{promoError}</p>}
-            {promoSuccess && <p className="promo-message success">{promoSuccess}</p>}
-
-            {/* Clickable Available Coupons Options */}
-            {availableCoupons.length > 0 && (
-              <div className="available-coupons-section" style={{ marginTop: "12px", marginBottom: "15px" }}>
-                <span style={{ fontSize: "11px", color: "rgba(255, 255, 255, 0.5)", display: "block", marginBottom: "6px", textTransform: "uppercase", letterSpacing: "0.5px" }}>Available Coupons</span>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-                  {availableCoupons.map((coupon) => (
-                    <button
-                      key={coupon.code}
-                      onClick={() => {
-                        setPromoCode(coupon.code);
-                        setPromoDiscount(parseFloat(coupon.discount_percent) / 100);
-                        setPromoSuccess(`Coupon ${coupon.code} applied: ${coupon.discount_percent}% Off!`);
-                        setPromoError("");
-                      }}
-                      type="button"
-                      style={{
-                        background: promoCode.toUpperCase() === coupon.code.toUpperCase() ? "rgba(46, 125, 50, 0.2)" : "rgba(255, 255, 255, 0.04)",
-                        border: promoCode.toUpperCase() === coupon.code.toUpperCase() ? "1px solid #2E7D32" : "1px solid rgba(255, 255, 255, 0.08)",
-                        borderRadius: "20px",
-                        padding: "4px 10px",
-                        color: promoCode.toUpperCase() === coupon.code.toUpperCase() ? "#2E7D32" : "#fff",
-                        fontSize: "11px",
-                        fontWeight: "600",
-                        cursor: "pointer",
-                        transition: "all 0.2s"
-                      }}
-                    >
-                      🎟️ {coupon.code} ({coupon.discount_percent}%)
-                    </button>
-                  ))}
-                </div>
               </div>
             )}
 
@@ -244,14 +195,8 @@ export default function CartDrawer({
               </div>
               {coinDiscountApplied && (
                 <div className="summary-row saving">
-                  <span>Loyalty Coins Discount</span>
+                  <span>Loyalty Reward Savings</span>
                   <span>-₹{coinDiscountVal.toFixed(2)}</span>
-                </div>
-              )}
-              {promoDiscount > 0 && (
-                <div className="summary-row saving">
-                  <span>Promo Code ({(promoDiscount*100)}%)</span>
-                  <span>-₹{promoDiscountVal.toFixed(2)}</span>
                 </div>
               )}
               <div className="summary-row">
@@ -263,8 +208,8 @@ export default function CartDrawer({
                 <span>₹{packingCharge.toFixed(2)}</span>
               </div>
               <div className="summary-row">
-                <span>Delivery Fee (Estimate)</span>
-                <span>₹{deliveryCharge.toFixed(2)}</span>
+                <span>Delivery Fee (from ₹100 at checkout)</span>
+                <span>—</span>
               </div>
               <div className="divider"></div>
               <div className="summary-row grand-total">
@@ -275,7 +220,7 @@ export default function CartDrawer({
 
             {/* Checkout Button */}
             <button className="cart-checkout-btn btn-primary" onClick={handleCheckoutClick}>
-              Proceed to Table Checkout <ArrowRight size={16} />
+              Start My Order <ArrowRight size={16} />
             </button>
           </div>
         )}

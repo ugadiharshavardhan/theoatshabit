@@ -67,7 +67,7 @@ export default function ProfilePage() {
         activeSection="profile"
         setActiveSection={() => {}}
       />
-      <main className="section-padding" style={{ marginTop: "100px", minHeight: "70vh" }}>
+      <main className="profile-page-main">
         <UserDashboard 
           userCoins={userCoins} 
           orderHistory={orderHistory} 

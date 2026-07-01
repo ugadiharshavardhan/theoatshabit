@@ -1,5 +1,16 @@
 import { NextResponse } from "next/server";
+import { lookupAddonCalories } from "@/app/lib/addonCalories";
+import { formatOrderItemSummary } from "@/app/lib/cartDisplay";
 import { supabase } from "@/app/lib/supabaseClient";
+import {
+  parseDescriptionParts,
+  parseSizePrices,
+  extractSizePricesRaw
+} from "@/app/lib/productSizes";
+import { enrichSizesWithCalories } from "@/app/lib/productCalories";
+import { normalizeProfileAddress } from "@/app/lib/profileAddress";
+import { isAdminAuthenticated } from "@/app/lib/adminAuth";
+import { getSectionFetchNeeds, pickSectionPayload } from "@/app/lib/adminSyncSections";
 import {
   updateOrderStatus,
   getAdminLogs,
@@ -12,9 +23,6 @@ import {
   createAddon,
   updateAddon,
   deleteAddon,
-  createOffer,
-  updateOffer,
-  deleteOffer,
   createCoupon,
   updateCoupon,
   deleteCoupon,
@@ -26,36 +34,50 @@ import {
   createEvent,
   updateEvent,
   deleteEvent,
+  createUpcomingItem,
+  updateUpcomingItem,
+  deleteUpcomingItem,
   getEventRegistrations
 } from "@/app/lib/dbService";
 
-export async function GET() {
+export const dynamic = "force-dynamic";
+
+export async function GET(request) {
   try {
-    // 1. Fetch tables parallelly to compile dashboard stats and CRUD indexes
-    // Fetch user_details safely — table may not exist in all environments
-    let userDetailsMap = {};
-    try {
-      const { data: udRows, error: udError } = await supabase
-        .from("user_details")
-        .select("phone, customer_name, delivery_address");
-      if (!udError && udRows) {
-        udRows.forEach(u => {
-          userDetailsMap[u.phone] = {
-            name: u.customer_name,
-            address: u.delivery_address
-          };
-        });
-      }
-    } catch (_) {
-      // user_details table not available — fall back to PROFILE- rows
+    if (!(await isAdminAuthenticated())) {
+      return NextResponse.json({ success: false, error: "Unauthorized." }, { status: 401 });
     }
+
+    const section = new URL(request.url).searchParams.get("section") || "all";
+    const need = getSectionFetchNeeds(section);
+
+    // Fetch user_details when building customer records
+    let userDetailsMap = {};
+    if (need.userDetails) {
+      try {
+        const { data: udRows, error: udError } = await supabase
+          .from("user_details")
+          .select("phone, customer_name, delivery_address");
+        if (!udError && udRows) {
+          udRows.forEach((u) => {
+            userDetailsMap[u.phone] = {
+              name: u.customer_name,
+              address: normalizeProfileAddress(u.delivery_address)
+            };
+          });
+        }
+      } catch (_) {
+        // user_details table not available — fall back to PROFILE- rows
+      }
+    }
+
+    const empty = { data: [], error: null };
 
     const [
       ordersRes,
       categoriesRes,
       productsRes,
       addonsRes,
-      offersRes,
       couponsRes,
       walletsRes,
       settingsRes,
@@ -63,24 +85,42 @@ export async function GET() {
       updatesRes,
       eventsRes
     ] = await Promise.all([
-      supabase.from("orders").select("*, order_items(*)").order("created_at", { ascending: false }),
-      supabase.from("categories").select("*").order("id", { ascending: true }),
-      supabase.from("products").select("*, categories(name)").order("id", { ascending: true }),
-      supabase.from("product_addons").select("*").order("id", { ascending: true }),
-      supabase.from("offers").select("*").order("created_at", { ascending: false }),
-      supabase.from("coupons").select("*").order("created_at", { ascending: false }),
-      supabase.from("coin_wallet").select("*"),
-      supabase.from("settings").select("*"),
-      supabase.from("admin_order_logs").select("*").order("created_at", { ascending: false }).limit(30),
-      supabase.from("business_updates").select("*").order("created_at", { ascending: false }),
-      supabase.from("events").select("*").order("event_date", { ascending: true })
+      need.orders
+        ? supabase.from("orders").select("*, order_items(*)").order("created_at", { ascending: false })
+        : Promise.resolve(empty),
+      need.categories
+        ? supabase.from("categories").select("*").order("id", { ascending: true })
+        : Promise.resolve(empty),
+      need.products
+        ? supabase.from("products").select("*, categories(name)").order("id", { ascending: true })
+        : Promise.resolve(empty),
+      need.addons
+        ? supabase.from("product_addons").select("*").order("id", { ascending: true })
+        : Promise.resolve(empty),
+      need.coupons
+        ? supabase.from("coupons").select("*").order("created_at", { ascending: false })
+        : Promise.resolve(empty),
+      need.wallets
+        ? supabase.from("coin_wallet").select("*")
+        : Promise.resolve(empty),
+      need.settings
+        ? supabase.from("settings").select("*")
+        : Promise.resolve(empty),
+      need.logs
+        ? supabase.from("admin_order_logs").select("*").order("created_at", { ascending: false }).limit(30)
+        : Promise.resolve(empty),
+      need.updates
+        ? supabase.from("business_updates").select("*").order("created_at", { ascending: false })
+        : Promise.resolve(empty),
+      need.events
+        ? supabase.from("events").select("*").order("event_date", { ascending: true })
+        : Promise.resolve(empty)
     ]);
 
     if (ordersRes.error) throw ordersRes.error;
     if (categoriesRes.error) throw categoriesRes.error;
     if (productsRes.error) throw productsRes.error;
     if (addonsRes.error) throw addonsRes.error;
-    if (offersRes.error) throw offersRes.error;
     if (couponsRes.error) throw couponsRes.error;
     if (walletsRes.error) throw walletsRes.error;
     if (settingsRes.error) throw settingsRes.error;
@@ -91,14 +131,28 @@ export async function GET() {
     const orders = allOrders.filter(o => !o.id.startsWith("PROFILE-"));
     const categories = categoriesRes.data || [];
     
-    // Map products list to display nested categories name
-    const products = (productsRes.data || []).map(p => ({
-      ...p,
-      categoryName: p.categories?.name || "Sushi"
-    }));
+    // Map products list to display nested categories name and parse subCategory
+    const products = (productsRes.data || []).map(p => {
+      const { cleanDescription, subCategory, sizePricesRaw } = parseDescriptionParts(p.description || "");
+      let resolvedSubCategory = subCategory;
+      if (
+        resolvedSubCategory === "regular" &&
+        (p.name === "High Protein Oats Chocolate" || p.name === "All Mix Oats (Fruits & Nuts)")
+      ) {
+        resolvedSubCategory = "oats signature";
+      }
+      const sizes = enrichSizesWithCalories(parseSizePrices(sizePricesRaw, p.price), p.calories);
+      return {
+        ...p,
+        description: cleanDescription,
+        subCategory: resolvedSubCategory,
+        sizePricesRaw: sizePricesRaw || extractSizePricesRaw(p.description || ""),
+        sizes,
+        categoryName: p.categories?.name || "Sushi"
+      };
+    });
     
     const addons = addonsRes.data || [];
-    const offers = offersRes.data || [];
     const coupons = couponsRes.data || [];
     const wallets = walletsRes.data || [];
     const settingsList = settingsRes.data || [];
@@ -127,7 +181,12 @@ export async function GET() {
     const avgOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
     const totalCoinsAwarded = orders.reduce((sum, o) => sum + (o.coins_earned || 0), 0);
 
-    const pendingOrdersCount = orders.filter((o) => o.status === "Pending").length;
+    const isPendingOrderStatus = (status) => {
+      const s = (status || "").toLowerCase();
+      return s !== "delivered & plated" && s !== "delivered" && s !== "cancelled";
+    };
+
+    const pendingOrdersCount = orders.filter((o) => isPendingOrderStatus(o.status)).length;
     const preparingOrdersCount = orders.filter(
       (o) => o.status === "Culinary Preparation" || o.status === "Preparing"
     ).length;
@@ -179,7 +238,7 @@ export async function GET() {
         customerMap[phone] = {
           phone,
           name: ud?.name || prof.customer_name,
-          profileAddress: ud?.address || prof.delivery_address || null,
+          profileAddress: ud?.address || normalizeProfileAddress(prof.delivery_address) || null,
           ordersCount: 0,
           totalSpend: 0,
           coinsBalance: 0,
@@ -189,7 +248,7 @@ export async function GET() {
       } else {
         // user_details wins; only use PROFILE- row if user_details had nothing
         if (!customerMap[phone].profileAddress) {
-          customerMap[phone].profileAddress = prof.delivery_address || null;
+          customerMap[phone].profileAddress = normalizeProfileAddress(prof.delivery_address) || null;
         }
         if (customerMap[phone].name === "Lounge Guest" && prof.customer_name) {
           customerMap[phone].name = ud?.name || prof.customer_name;
@@ -224,7 +283,7 @@ export async function GET() {
 
     const customers = Object.values(customerMap).map((c) => ({
       ...c,
-      address: c.profileAddress || "No profile address saved",
+      address: c.profileAddress || "Not added",
       totalSpend: parseFloat(c.totalSpend.toFixed(2))
     }));
 
@@ -243,7 +302,7 @@ export async function GET() {
     // 5. Format kitchen orders queue list (include items array as well)
     const formattedOrders = orders.map((order) => {
       const itemsString = order.order_items
-        ? order.order_items.map((item) => `${item.name} x${item.quantity}`).join(", ")
+        ? order.order_items.map((item) => formatOrderItemSummary(item)).join(", ")
         : "No items";
 
       return {
@@ -277,35 +336,74 @@ export async function GET() {
     });
 
     let updates = [];
-    if (updatesRes && !updatesRes.error) {
-      updates = updatesRes.data || [];
-    } else {
-      console.warn("Failsafe: business_updates table not available:", updatesRes?.error?.message);
+    if (need.updates) {
+      if (updatesRes && !updatesRes.error) {
+        updates = updatesRes.data || [];
+      } else {
+        console.warn("Failsafe: business_updates table not available:", updatesRes?.error?.message);
+      }
     }
 
     let events = [];
-    if (eventsRes && !eventsRes.error) {
-      events = eventsRes.data || [];
-    } else {
-      console.warn("Failsafe: events table not available:", eventsRes?.error?.message);
+    if (need.events) {
+      if (eventsRes && !eventsRes.error) {
+        events = eventsRes.data || [];
+      } else {
+        console.warn("Failsafe: events table not available:", eventsRes?.error?.message);
+      }
     }
 
-    return NextResponse.json({
+    // Safely fetch upcoming_items with fallback
+    let upcomingItems = [];
+    if (need.upcoming) {
+      try {
+        const { data: upcomingData, error: upcomingError } = await supabase
+          .from("upcoming_items")
+          .select("*")
+          .order("created_at", { ascending: false });
+        if (!upcomingError && upcomingData) {
+          upcomingItems = upcomingData;
+        }
+      } catch (e) {
+        console.warn("Upcoming items failsafe", e);
+      }
+    }
+
+    // Safely fetch contact submissions with fallback
+    let contacts = [];
+    if (need.contacts) {
+      try {
+        const { data: contactsData, error: contactsError } = await supabase
+          .from("contact_submissions")
+          .select("*")
+          .order("created_at", { ascending: false });
+        if (!contactsError && contactsData) {
+          contacts = contactsData;
+        }
+      } catch (e) {
+        console.warn("Contact submissions failsafe", e);
+      }
+    }
+
+    const fullPayload = {
       success: true,
       stats,
       orders: formattedOrders,
       categories,
       products,
       addons,
-      offers,
       coupons,
       customers,
       payments,
       settings,
       logs,
       updates,
-      events
-    });
+      events,
+      upcomingItems,
+      contacts
+    };
+
+    return NextResponse.json(pickSectionPayload(section, fullPayload));
 
   } catch (error) {
     console.error("Error retrieving admin details:", error);
@@ -315,6 +413,10 @@ export async function GET() {
 
 export async function POST(request) {
   try {
+    if (!(await isAdminAuthenticated())) {
+      return NextResponse.json({ success: false, error: "Unauthorized." }, { status: 401 });
+    }
+
     const body = await request.json();
     const { action } = body;
 
@@ -358,10 +460,12 @@ export async function POST(request) {
         if (body.addon.category_id === "all") {
           const { data: allCats, error: catError } = await supabase.from("categories").select("id");
           if (catError) throw catError;
+          const resolvedCalories = body.addon.calories ?? lookupAddonCalories(body.addon.name) ?? null;
           const inserts = allCats.map(c => ({
             category_id: c.id,
             name: body.addon.name,
-            price: body.addon.price
+            price: body.addon.price,
+            calories: resolvedCalories
           }));
           const { error } = await supabase.from("product_addons").insert(inserts);
           if (error) throw error;
@@ -375,7 +479,11 @@ export async function POST(request) {
         if (body.ids && Array.isArray(body.ids)) {
           const { error } = await supabase
             .from("product_addons")
-            .update({ name: body.addon.name, price: body.addon.price })
+            .update({
+              name: body.addon.name,
+              price: body.addon.price,
+              calories: body.addon.calories ?? lookupAddonCalories(body.addon.name) ?? null
+            })
             .in("id", body.ids);
           if (error) throw error;
           result = { success: true };
@@ -395,18 +503,6 @@ export async function POST(request) {
         } else {
           result = await deleteAddon(body.id);
         }
-        break;
-      }
-      case "offer-create": {
-        result = await createOffer(body.offer);
-        break;
-      }
-      case "offer-update": {
-        result = await updateOffer(body.id, body.offer);
-        break;
-      }
-      case "offer-delete": {
-        result = await deleteOffer(body.id);
         break;
       }
       case "coupon-create": {
@@ -452,6 +548,18 @@ export async function POST(request) {
       }
       case "event-delete": {
         result = await deleteEvent(body.id);
+        break;
+      }
+      case "upcoming-create": {
+        result = await createUpcomingItem(body.upcomingItem);
+        break;
+      }
+      case "upcoming-update": {
+        result = await updateUpcomingItem(body.id, body.upcomingItem);
+        break;
+      }
+      case "upcoming-delete": {
+        result = await deleteUpcomingItem(body.id);
         break;
       }
       case "event-registrations-get": {

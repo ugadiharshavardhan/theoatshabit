@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { getMenu, getUpdates, getEvents } from "@/app/lib/dbService";
+export const dynamic = 'force-dynamic';
+import { getMenu, getUpdates, getEvents, getUpcomingItems } from "@/app/lib/dbService";
 import { supabase } from "@/app/lib/supabaseClient";
 
 export async function GET() {
@@ -7,12 +8,11 @@ export async function GET() {
     const menu = await getMenu();
     const updates = await getUpdates();
     const events = await getEvents();
+    const upcomingItems = await getUpcomingItems();
     
-    // Fetch all active coupons
     const { data: couponsData } = await supabase.from("coupons").select("*").eq("is_active", true);
     
-    // Fetch all settings
-    const { data: settingsData } = await supabase.from("settings").select("*");
+    const { data: settingsData } = await supabase.from("settings").select('*');
     const settings = {};
     if (settingsData) {
       settingsData.forEach((s) => {
@@ -26,7 +26,8 @@ export async function GET() {
       coupons: couponsData || [],
       settings,
       updates,
-      events
+      events,
+      upcomingItems
     });
   } catch (error) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
@@ -75,7 +76,7 @@ export async function POST(request) {
         calories,
         rating: rating || 4.8,
         description,
-        image: image || "/hero_sushi_bowl.png",
+        image: image || "/why_us_premium_oats.png",
         in_stock: true
       })
       .select()

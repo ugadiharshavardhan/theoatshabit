@@ -1,6 +1,14 @@
 import { NextResponse } from "next/server";
 import { razorpay } from "@/app/lib/razorpayClient";
 import { getMenu, verifyAndApplyCoupon, getWalletDetails } from "@/app/lib/dbService";
+import {
+  getDeliveryFeeFromCoordsAsync,
+  isTakeawayAddress,
+  resolveDeliveryCoords
+} from "@/app/lib/delivery";
+import { supabase } from "@/app/lib/supabaseClient";
+import { getSettingNumber } from "@/app/lib/settings";
+import { calculateCoinsEarned } from "@/app/lib/coins";
 
 export async function POST(request) {
   try {
@@ -16,7 +24,8 @@ export async function POST(request) {
       deliveryAddress,
       landmark,
       pincode,
-      specialInstructions
+      specialInstructions,
+      deliveryDateTime
     } = body;
 
     if (!cartItems || !Array.isArray(cartItems) || cartItems.length === 0) {
@@ -66,7 +75,7 @@ export async function POST(request) {
         }
       }
 
-      const itemPrice = dbItem.price;
+      const itemPrice = typeof item.price === "number" ? item.price : dbItem.price;
       const unitTotal = itemPrice + addonsTotal;
       calculatedSubtotal += unitTotal * item.quantity;
 
@@ -75,21 +84,22 @@ export async function POST(request) {
         name: dbItem.name,
         price: itemPrice,
         quantity: item.quantity,
+        sizeLabel: item.sizeLabel || null,
         selectedAddons: validatedAddons,
         addonsTotal
       });
     }
 
-    // 2. Validate Coupon Code
+    // 2. Validate Coupon Code (after subtotal is known)
     let promoDiscountVal = 0;
     let validatedCouponCode = null;
     if (couponCode) {
-      const couponCheck = await verifyAndApplyCoupon(couponCode, customerPhone);
-      if (couponCheck.valid) {
-        validatedCouponCode = couponCheck.code;
-        // Discount is percentage of the subtotal
-        promoDiscountVal = parseFloat(((calculatedSubtotal * couponCheck.discount_percent) / 100).toFixed(2));
+      const couponCheck = await verifyAndApplyCoupon(couponCode, customerPhone, calculatedSubtotal);
+      if (!couponCheck.valid) {
+        return NextResponse.json({ success: false, error: couponCheck.message }, { status: 400 });
       }
+      validatedCouponCode = couponCheck.code;
+      promoDiscountVal = parseFloat(((calculatedSubtotal * couponCheck.discount_percent) / 100).toFixed(2));
     }
 
     // 3. Validate Coins Redemption & Retrieve Wallet Details
@@ -112,31 +122,30 @@ export async function POST(request) {
       });
     }
 
-    const deliveryCharge = parseFloat(settings.delivery_charge || "15.00");
-    const packingCharge = parseFloat(settings.packing_charge || "10.00");
+    const packingCharge = getSettingNumber(settings, "packing_charge") ?? 0;
+    const taxRate = (getSettingNumber(settings, "gst_percent") ?? 0) / 100;
 
-    // Check if takeaway order based on deliveryAddress string
-    const isTakeaway = deliveryAddress && (deliveryAddress.startsWith("Takeaway") || deliveryAddress.includes("Pickup:"));
-    const activeDeliveryFee = isTakeaway ? 0 : deliveryCharge;
+    const isTakeaway = isTakeawayAddress(deliveryAddress);
+    let activeDeliveryFee = 0;
+
+    if (!isTakeaway && deliveryAddress) {
+      const coords = await resolveDeliveryCoords(deliveryAddress);
+      if (coords) {
+        activeDeliveryFee = (await getDeliveryFeeFromCoordsAsync(coords.lat, coords.lng)).deliveryFee;
+      } else {
+        activeDeliveryFee = 100;
+      }
+    }
+
     const activePackingFee = packingCharge;
 
     // 4. Calculate Final Pricing
     const promoAndCoinDiscount = parseFloat((promoDiscountVal + coinDiscountVal).toFixed(2));
     const taxableAmount = Math.max(0, calculatedSubtotal - promoAndCoinDiscount);
-    const taxVal = parseFloat((taxableAmount * 0.08).toFixed(2));
+    const taxVal = parseFloat((taxableAmount * taxRate).toFixed(2));
     const grandTotalVal = parseFloat((taxableAmount + taxVal + activePackingFee + activeDeliveryFee).toFixed(2));
 
-    // Calculate loyalty coins to earn:
-    // This loyalty offer applies only if the grand total is ₹300 or above. Otherwise, 0 coins are earned.
-    let coinsEarned = 0;
-    if (grandTotalVal >= 300) {
-      if (!wallet || wallet.order_count === 0) {
-        coinsEarned = 30;
-      } else {
-        const roundedAmount = Math.floor(grandTotalVal / 100) * 100;
-        coinsEarned = Math.floor(roundedAmount * 0.10);
-      }
-    }
+    const coinsEarned = calculateCoinsEarned(calculatedSubtotal);
 
     // 5. Create Razorpay Order
     // Amount in cents / smallest currency unit (multiply by 100 and round)
@@ -159,16 +168,19 @@ export async function POST(request) {
         coinDiscount: coinDiscountVal.toString(),
         promoDiscount: promoDiscountVal.toString(),
         tax: taxVal.toString(),
+        packingFee: activePackingFee.toString(),
+        deliveryFee: activeDeliveryFee.toString(),
+        gstPercent: (getSettingNumber(settings, "gst_percent") ?? 8).toString(),
         grandTotal: grandTotalVal.toString(),
         coinsEarned: coinsEarned.toString(),
         couponCode: validatedCouponCode || "",
-        cartItemsJson: JSON.stringify(validatedItems)
+        deliveryDateTime: deliveryDateTime || ""
       }
     };
 
     const keyId = process.env.RAZORPAY_KEY_ID;
     const keySecret = process.env.RAZORPAY_KEY_SECRET;
-    const isMock = !keyId || keyId === "your_razorpay_key" || !keySecret || keySecret === "your_razorpay_secret";
+    const isMock = !keyId || keyId === "your_razorpay_key" || !keySecret || keySecret === "your_razorpay_secret" || razorpayAmount < 100;
 
     let orderId = `order_mock_${Date.now()}`;
     let amount = razorpayAmount;
@@ -195,11 +207,13 @@ export async function POST(request) {
         tax: taxVal,
         grandTotal: grandTotalVal,
         coinsEarned
-      }
+      },
+      validatedItems
     });
 
   } catch (error) {
     console.error("Error creating Razorpay order:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    const errorMsg = error.error?.description || error.description || error.message || "Unknown payment creation error.";
+    return NextResponse.json({ success: false, error: errorMsg }, { status: 500 });
   }
 }

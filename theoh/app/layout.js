@@ -45,8 +45,8 @@ const cinzel = Cinzel({
 });
 
 export const metadata = {
-  title: "The OH | Premium Modern Japanese Dining",
-  description: "Starbucks Reserve × Fine Dining × Modern Japanese UI. A premium cloud kitchen experience.",
+  title: "THE OH ! | Artisan Premium Oat Bowls",
+  description: "THE OH ! crafts signature Premium Oat Bowls from the finest ingredients — thoughtfully prepared, honestly nutritious, and delivered fresh to your door."
 };
 
 export default function RootLayout({ children }) {
