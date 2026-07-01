@@ -267,13 +267,25 @@ export default function CheckoutStepper({
     });
   }, [allSelectableCodes, addressData.phone]);
 
-  const getCouponEligibilityMessage = (coupon) => {
+  const getCouponMinAmount = (coupon) => {
     const code = coupon.code.toUpperCase();
     const minAmount = parseFloat(coupon.min_order_amount || 0);
-    const effectiveMin = minAmount > 0 ? minAmount : code === "RESERVE10" ? RESERVE10_MIN : 0;
+    if (minAmount > 0) return minAmount;
+    if (code === "RESERVE10") return RESERVE10_MIN;
+    return 0;
+  };
+
+  const getCouponEligibilityMessage = (coupon) => {
+    const code = coupon.code.toUpperCase();
+    const effectiveMin = getCouponMinAmount(coupon);
+    const minNote =
+      effectiveMin > 0 ? ` Minimum order ₹${effectiveMin.toFixed(0)}.` : "";
 
     if (code.includes("WELCOME") && userOrderCount > 0) {
-      return { eligible: false, message: "Not eligible — welcome offer is for first-time customers only." };
+      return {
+        eligible: false,
+        message: `Not eligible — first-time customers only.${minNote}`
+      };
     }
     if (code.includes("RESERVE") && code !== "RESERVE10" && userOrderCount === 0) {
       return { eligible: false, message: "Not eligible — returning customers only." };
@@ -282,15 +294,25 @@ export default function CheckoutStepper({
       return { eligible: false, message: "Not eligible — you have already used this coupon." };
     }
     if (effectiveMin > 0 && liveSubtotal < effectiveMin) {
+      const welcomeLead = code.includes("WELCOME") ? "first-time offer, " : "";
       return {
         eligible: false,
-        message: `Not eligible — minimum item total ₹${effectiveMin.toFixed(0)} required (current: ₹${liveSubtotal.toFixed(2)}).`
+        message: `Not eligible — ${welcomeLead}minimum item total ₹${effectiveMin.toFixed(0)} required (current: ₹${liveSubtotal.toFixed(2)}).`
       };
     }
     if (effectiveMin > 0) {
       return {
         eligible: true,
-        message: `Eligible — item total meets the ₹${effectiveMin.toFixed(0)} minimum.`
+        message:
+          code.includes("WELCOME")
+            ? `Eligible — first-time offer, min order ₹${effectiveMin.toFixed(0)}.`
+            : `Eligible — item total meets the ₹${effectiveMin.toFixed(0)} minimum.`
+      };
+    }
+    if (code.includes("WELCOME")) {
+      return {
+        eligible: true,
+        message: "Eligible — first-time customer offer, no minimum order."
       };
     }
     return { eligible: true, message: "Eligible — no minimum order amount required." };
@@ -298,7 +320,18 @@ export default function CheckoutStepper({
 
   const getCouponDropdownHint = (coupon) => {
     const { eligible, message } = getCouponEligibilityMessage(coupon);
+    const effectiveMin = getCouponMinAmount(coupon);
+    const isWelcome = coupon.code.toUpperCase().includes("WELCOME");
+
     if (eligible) {
+      if (effectiveMin > 0) {
+        return isWelcome
+          ? `Available — first-time only, min ₹${effectiveMin.toFixed(0)}`
+          : `Available — min order ₹${effectiveMin.toFixed(0)}`;
+      }
+      if (isWelcome) {
+        return "Available — first-time customers only";
+      }
       return "Available — select to apply";
     }
     return message.replace(/^Not eligible —\s*/i, "Need: ");
