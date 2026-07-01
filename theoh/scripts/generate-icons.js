@@ -4,10 +4,28 @@
  */
 const sharp = require("sharp");
 const { join } = require("path");
-const { mkdirSync } = require("fs");
+const { mkdirSync, existsSync } = require("fs");
 
 const ROOT = join(__dirname, "..");
-const SOURCE = join(ROOT, "public", "theoh-admin-logo.png");
+const SOURCE_CANDIDATES = [
+  join(ROOT, "public", "theoh-admin-logo.png"),
+  join(ROOT, "public", "theoh!.jpg"),
+  join(ROOT, "public", "favicon.png"),
+];
+
+function resolveSourceImage() {
+  for (const candidate of SOURCE_CANDIDATES) {
+    if (existsSync(candidate)) {
+      return candidate;
+    }
+  }
+
+  throw new Error(
+    `No icon source image found. Expected one of: ${SOURCE_CANDIDATES.join(", ")}`
+  );
+}
+
+const SOURCE = resolveSourceImage();
 
 function circleMask(size) {
   return Buffer.from(
@@ -35,6 +53,7 @@ async function makeRoundIcon(size, outputPath) {
 }
 
 async function main() {
+  console.log(`Using icon source: ${SOURCE}`);
   mkdirSync(join(ROOT, "app"), { recursive: true });
   await makeRoundIcon(32, join(ROOT, "app", "icon.png"));
   await makeRoundIcon(180, join(ROOT, "app", "apple-icon.png"));

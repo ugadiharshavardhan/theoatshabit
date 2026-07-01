@@ -189,7 +189,7 @@ export default function ProductDetailsModal({
             {/* Customization Addons */}
             {item.category !== "Butter" && addonsList.length > 0 && (
               <div className="details-section customization-section">
-                <h4 className="section-title">Fill Your Bowl With</h4>
+                <h4 className="section-title">Extra Addons</h4>
                 <div className="addons-grid">
                   {addonsList.map((addon) => {
                     const isChecked = selectedAddons.some(a => a.name === addon.name);
