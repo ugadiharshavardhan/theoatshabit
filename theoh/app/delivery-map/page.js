@@ -4,16 +4,17 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, MapPin } from "lucide-react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
-
-const MAP_EMBED_SRC =
-  "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d2176.759046307852!2d78.3829686878301!3d17.415276817617045!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3bcb97ce8c1bc02d%3A0x142c743f6aa4fd7b!2sMalkam%20Cheruvu%20Heritage%20Rocks!5e1!3m2!1sen!2sin!4v1782739271257!5m2!1sen!2sin";
-
-const MAP_LINK =
-  "https://www.google.com/maps/place/Malkam+Cheruvu+Heritage+Rocks";
+import {
+  DEFAULT_RESTAURANT_MAP_EMBED,
+  DEFAULT_RESTAURANT_MAP_LINK,
+  getRestaurantMapEmbedUrl,
+  getRestaurantMapLink
+} from "../lib/restaurantLocation";
 
 export default function DeliveryMapPage() {
   const [userCoins, setUserCoins] = useState(0);
-  const [deskAddress, setDeskAddress] = useState("Malkam Cheruvu Heritage Rocks, Hyderabad, Telangana, India");
+  const [deskSettings, setDeskSettings] = useState(null);
+  const [settingsLoading, setSettingsLoading] = useState(true);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -24,12 +25,17 @@ export default function DeliveryMapPage() {
     fetch("/api/menu")
       .then((res) => res.json())
       .then((data) => {
-        if (data.success && data.settings?.restaurant_address) {
-          setDeskAddress(data.settings.restaurant_address);
+        if (data.success && data.settings) {
+          setDeskSettings(data.settings);
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setSettingsLoading(false));
   }, []);
+
+  const deskAddress = deskSettings?.restaurant_address || "";
+  const mapLink = deskSettings ? getRestaurantMapLink(deskSettings) : DEFAULT_RESTAURANT_MAP_LINK;
+  const mapEmbedSrc = deskSettings ? getRestaurantMapEmbedUrl(deskSettings) : DEFAULT_RESTAURANT_MAP_EMBED;
 
   return (
     <div style={{ background: "#FAF8F5", minHeight: "100vh", color: "#011E02" }}>
@@ -86,13 +92,30 @@ export default function DeliveryMapPage() {
           >
             Delivery Map
           </h1>
-          <p style={{ color: "#1b4332", fontSize: "1rem", maxWidth: "560px", lineHeight: 1.6, margin: 0 }}>
-            Pickup and delivery dispatch from our kitchen at{" "}
-            <strong style={{ color: "#011E02" }}>{deskAddress}</strong>.
-          </p>
-          <p style={{ color: "#2d5a3d", fontSize: "0.85rem", marginTop: "10px", maxWidth: "560px" }}>
-            Delivery charges: ₹100 for up to 3 km from this location, then ₹15 for each additional km.
-          </p>
+          {settingsLoading ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: "10px", maxWidth: "560px" }}>
+              <div className="skeleton" style={{ height: "16px", width: "90%" }} />
+              <div className="skeleton" style={{ height: "14px", width: "75%" }} />
+            </div>
+          ) : (
+            <>
+              <p style={{ color: "#1b4332", fontSize: "1rem", maxWidth: "560px", lineHeight: 1.6, margin: 0 }}>
+                Pickup and delivery dispatch from our kitchen at{" "}
+                <a
+                  href={mapLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: "#011E02", fontWeight: 700 }}
+                >
+                  {deskAddress || "our main location"}
+                </a>
+                .
+              </p>
+              <p style={{ color: "#2d5a3d", fontSize: "0.85rem", marginTop: "10px", maxWidth: "560px" }}>
+                Delivery charges: ₹100 for up to 3 km from this location, then ₹15 for each additional km.
+              </p>
+            </>
+          )}
         </div>
 
         <div
@@ -105,20 +128,24 @@ export default function DeliveryMapPage() {
             overflow: "hidden"
           }}
         >
-          <iframe
-            src={MAP_EMBED_SRC}
-            width="100%"
-            height="480"
-            style={{ border: 0 }}
-            allowFullScreen
-            loading="lazy"
-            referrerPolicy="strict-origin-when-cross-origin"
-            title="THE OH ! Kitchen Location - Malkam Cheruvu Heritage Rocks"
-          />
+          {settingsLoading ? (
+            <div className="skeleton" style={{ height: "480px", width: "100%" }} />
+          ) : (
+            <iframe
+              src={mapEmbedSrc}
+              width="100%"
+              height="480"
+              style={{ border: 0 }}
+              allowFullScreen
+              loading="lazy"
+              referrerPolicy="strict-origin-when-cross-origin"
+              title={`THE OH ! Kitchen Location${deskAddress ? ` - ${deskAddress}` : ""}`}
+            />
+          )}
         </div>
 
         <a
-          href={MAP_LINK}
+          href={mapLink}
           target="_blank"
           rel="noopener noreferrer"
           style={{

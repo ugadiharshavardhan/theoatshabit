@@ -216,6 +216,9 @@ export default function AdminDashboard({
     restaurant_phone: "+1 (800) 902-1402",
     restaurant_email: "concierge@theohreserve.com",
     restaurant_address: "Shibuya / NY",
+    restaurant_map_link: "https://maps.app.goo.gl/iYGBPfd8wGH1RgMf7",
+    restaurant_map_embed:
+      "https://www.google.com/maps/embed?pb=!1m17!1m12!1m3!1d3619.155609450031!2d78.37295999999999!3d17.385372999999998!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m2!1m1!2zMTfCsDIzJzA3LjMiTiA3OMKwMjInMjIuNyJF!5e1!3m2!1sen!2sin!4v1782893765574!5m2!1sen!2sin",
     packing_charge: "",
     gst_percent: "",
     open_time: "12:00",
@@ -271,6 +274,8 @@ export default function AdminDashboard({
         restaurant_phone: settings.restaurant_phone ?? prev.restaurant_phone,
         restaurant_email: settings.restaurant_email ?? prev.restaurant_email,
         restaurant_address: settings.restaurant_address ?? prev.restaurant_address,
+        restaurant_map_link: settings.restaurant_map_link ?? prev.restaurant_map_link,
+        restaurant_map_embed: settings.restaurant_map_embed ?? prev.restaurant_map_embed,
         packing_charge: settings.packing_charge ?? prev.packing_charge,
         gst_percent: settings.gst_percent ?? prev.gst_percent,
         open_time: settings.open_time ?? prev.open_time,
@@ -2837,6 +2842,29 @@ export default function AdminDashboard({
                 <div className="input-group">
                   <label>Miyashita Address</label>
                   <input type="text" value={settingsState.restaurant_address} onChange={(e) => updateSettingsField("restaurant_address", e.target.value)} required />
+                </div>
+              </div>
+
+              <div className="form-row" style={{ display: "grid", gridTemplateColumns: "1fr", gap: "20px", marginBottom: "20px" }}>
+                <div className="input-group">
+                  <label>Main Location Map Link</label>
+                  <input
+                    type="url"
+                    value={settingsState.restaurant_map_link}
+                    onChange={(e) => updateSettingsField("restaurant_map_link", e.target.value)}
+                    placeholder="https://maps.app.goo.gl/..."
+                    required
+                  />
+                </div>
+                <div className="input-group">
+                  <label>Main Location Map Embed URL</label>
+                  <input
+                    type="url"
+                    value={settingsState.restaurant_map_embed}
+                    onChange={(e) => updateSettingsField("restaurant_map_embed", e.target.value)}
+                    placeholder="https://www.google.com/maps/embed?pb=..."
+                    required
+                  />
                 </div>
               </div>
 

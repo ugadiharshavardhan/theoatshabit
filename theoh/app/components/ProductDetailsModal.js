@@ -302,7 +302,7 @@ export default function ProductDetailsModal({
                 disabled={!inStock}
                 style={!inStock ? { opacity: 0.5, cursor: "not-allowed" } : undefined}
               >
-                {!inStock ? "Currently Unavailable" : isEditing ? "Update My Bowl" : "Add to Order"} • ₹{finalPrice.toFixed(2)}
+                {!inStock ? "Currently Unavailable" : isEditing ? "Update My Bowl" : "Add to Cart"} • ₹{finalPrice.toFixed(2)}
               </button>
             </div>
 

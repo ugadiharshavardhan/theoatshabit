@@ -189,6 +189,8 @@ INSERT INTO settings (key, value) VALUES
 ('restaurant_phone', '+91 9876543210'),
 ('restaurant_email', 'concierge@theohreserve.com'),
 ('restaurant_address', 'Malkam Cheruvu Heritage Rocks, Hyderabad'),
+('restaurant_map_link', 'https://maps.app.goo.gl/iYGBPfd8wGH1RgMf7'),
+('restaurant_map_embed', 'https://www.google.com/maps/embed?pb=!1m17!1m12!1m3!1d3619.155609450031!2d78.37295999999999!3d17.385372999999998!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m2!1m1!2zMTfCsDIzJzA3LjMiTiA3OMKwMjInMjIuNyJF!5e1!3m2!1sen!2sin!4v1782893765574!5m2!1sen!2sin'),
 ('delivery_charge', '15.00'),
 ('packing_charge', '10.00'),
 ('gst_percent', '8.0'),

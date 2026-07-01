@@ -2,7 +2,6 @@ import crypto from "crypto";
 import { cookies } from "next/headers";
 
 export const ADMIN_EMAILS = [
-  "theoh2026hyd@gmail.com",
   "ugadiharshavardhan@gmail.com"
 ];
 

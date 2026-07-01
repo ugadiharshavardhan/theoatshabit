@@ -4285,6 +4285,27 @@
   border-bottom: 1px solid rgba(255,255,255,0.1);
 }
 
+.upcoming-marquee-title {
+  color: #fff;
+  font-family: var(--font-title);
+  font-size: 2.2rem;
+  letter-spacing: 0.05em;
+  margin: 0;
+}
+
+@media (max-width: 768px) {
+  .upcoming-marquee-title {
+    font-size: 1.5rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .upcoming-marquee-title {
+    font-size: 1.25rem;
+    letter-spacing: 0.03em;
+  }
+}
+
 .marquee-container {
   display: flex;
   width: 100%;

@@ -13,6 +13,7 @@ import PhoneAccessModal from "./components/PhoneAccessModal";
 import { isValidPhone, getStoredPhone } from "./lib/phone";
 import { DEFAULT_SIZE_LABEL } from "./lib/productSizes";
 import { getCaloriesForSize } from "./lib/productCalories";
+import { getRestaurantMapLink } from "./lib/restaurantLocation";
 import { resolveProductImage, BRAND_LOGO, HERO_FALLBACK_IMAGE } from "./lib/productImages";
 import SafeImage from "./components/SafeImage";
 
@@ -52,7 +53,8 @@ export default function Home() {
   const [userCoins, setUserCoins] = useState(0);
   const [orderHistory, setOrderHistory] = useState([]);
   const [syncedPhone, setSyncedPhone] = useState("");
-  const [settings, setSettings] = useState({});
+  const [settings, setSettings] = useState(null);
+  const [settingsLoading, setSettingsLoading] = useState(true);
   const [activeCoupons, setActiveCoupons] = useState([]);
   const [showPhoneAccessModal, setShowPhoneAccessModal] = useState(false);
   const [pendingCheckout, setPendingCheckout] = useState(null);
@@ -71,6 +73,8 @@ export default function Home() {
         }
       } catch (err) {
         console.error("Failed to load catalog menu:", err);
+      } finally {
+        setSettingsLoading(false);
       }
     }
     fetchMenu();
@@ -672,7 +676,7 @@ export default function Home() {
               handleCheckoutClose();
               window.location.href = target === "history" ? "/profile" : "/?section=menu";
             }}
-            settings={settings}
+            settings={settings || {}}
             syncedPhone={syncedPhone}
             activeCoupons={activeCoupons}
             menuItems={menuItems}
@@ -752,7 +756,7 @@ export default function Home() {
           {upcomingItems && upcomingItems.length > 0 && (
             <section className="upcoming-marquee-section" style={{ marginTop: '0', paddingBottom: '30px' }}>
               <div style={{ textAlign: 'center', marginBottom: '25px' }}>
-                <h3 style={{ color: '#fff', fontFamily: 'var(--font-title)', fontSize: '2.2rem', letterSpacing: '0.05em' }}>Coming Soon to THE OH !</h3>
+                <h3 className="upcoming-marquee-title">Coming Soon to THE OH !</h3>
                 <div style={{ width: '60px', height: '3px', background: 'var(--accent-gold)', margin: '10px auto 0' }}></div>
               </div>
               <div className="marquee-container">
@@ -897,22 +901,49 @@ export default function Home() {
                 <p className="contact-intro">For orders, custom catering requests, or any questions — our team is ready to assist you.</p>
                 
                 <div className="contact-info-list">
-                  <div className="info-row">
-                    <Phone size={18} className="icon-gold" />
-                    <a href={`tel:${(settings.restaurant_phone || "").replace(/\s/g, "")}`} style={{ color: "inherit", textDecoration: "none" }}>
-                      {settings.restaurant_phone || "+1 (800) 902-1402"}
-                    </a>
-                  </div>
-                  <div className="info-row">
-                    <Mail size={18} className="icon-gold" />
-                    <a href={`mailto:${settings.restaurant_email || ""}`} style={{ color: "inherit", textDecoration: "none" }}>
-                      {settings.restaurant_email || "concierge@theohreserve.com"}
-                    </a>
-                  </div>
-                  <div className="info-row">
-                    <MapPin size={18} className="icon-gold" />
-                    <span>{settings.restaurant_address || "Malkam Cheruvu Heritage Rocks, Hyderabad"}</span>
-                  </div>
+                  {settingsLoading ? (
+                    <>
+                      <div className="skeleton" style={{ height: "18px", width: "65%" }} />
+                      <div className="skeleton" style={{ height: "18px", width: "80%" }} />
+                      <div className="skeleton" style={{ height: "18px", width: "75%" }} />
+                    </>
+                  ) : settings ? (
+                    <>
+                      {settings.restaurant_phone && (
+                        <div className="info-row">
+                          <Phone size={18} className="icon-gold" />
+                          <a href={`tel:${settings.restaurant_phone.replace(/\s/g, "")}`} style={{ color: "inherit", textDecoration: "none" }}>
+                            {settings.restaurant_phone}
+                          </a>
+                        </div>
+                      )}
+                      {settings.restaurant_email && (
+                        <div className="info-row">
+                          <Mail size={18} className="icon-gold" />
+                          <a href={`mailto:${settings.restaurant_email}`} style={{ color: "inherit", textDecoration: "none" }}>
+                            {settings.restaurant_email}
+                          </a>
+                        </div>
+                      )}
+                      {settings.restaurant_address && (
+                        <div className="info-row">
+                          <MapPin size={18} className="icon-gold" />
+                          <a
+                            href={getRestaurantMapLink(settings)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{ color: "inherit", textDecoration: "none" }}
+                          >
+                            {settings.restaurant_address}
+                          </a>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <p style={{ fontSize: "0.95rem", color: "rgba(255,255,255,0.75)", margin: 0 }}>
+                      Contact details are temporarily unavailable.
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -1004,7 +1035,7 @@ export default function Home() {
         onCheckoutTrigger={requestCheckout}
         coinDiscountApplied={coinDiscountApplied}
         setCoinDiscountApplied={setCoinDiscountApplied}
-        settings={settings}
+        settings={settings || {}}
       />
 
       {/* Quick View Item Details Modal */}
