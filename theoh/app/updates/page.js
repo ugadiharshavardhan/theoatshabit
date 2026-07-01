@@ -127,13 +127,13 @@ export default function UpdatesPage() {
               transition: "var(--transition-fast)"
             }}
           >
-            <ArrowLeft size={16} /> Back to Lounge Home
+                        <ArrowLeft size={16} /> Back to THE OH !
           </button>
 
           {/* Page Header */}
           <div style={{ textAlign: "left", marginBottom: "40px" }}>
-            <span style={{ color: "var(--accent-gold)", letterSpacing: "2px", fontWeight: "700", fontSize: "0.8rem", display: "block", marginBottom: "8px", textTransform: "uppercase" }}>THE OH ! Pop up</span>
-            <h1 style={{ color: "var(--primary-brand)", fontFamily: "var(--font-title)", fontSize: "2.8rem", fontWeight: "700", margin: "0" }}>Updates & Stall Events</h1>
+            <span style={{ color: "var(--accent-gold)", letterSpacing: "2px", fontWeight: "700", fontSize: "0.8rem", display: "block", marginBottom: "8px", textTransform: "uppercase" }}>THE OH ! Live</span>
+            <h1 style={{ color: "var(--primary-brand)", fontFamily: "var(--font-title)", fontSize: "2.8rem", fontWeight: "700", margin: "0" }}>Latest News &amp; Events</h1>
             <div style={{ width: "60px", height: "3px", background: "var(--accent-gold)", marginTop: "15px" }}></div>
           </div>
 
@@ -147,12 +147,12 @@ export default function UpdatesPage() {
               
               {/* SECTION: BRAND ANNOUNCEMENTS */}
               <div>
-                <h2 style={{ color: "var(--primary-brand)", fontFamily: "var(--font-title)", fontSize: "2rem", marginBottom: "20px" }}>Brand Announcements</h2>
+                <h2 style={{ color: "var(--primary-brand)", fontFamily: "var(--font-title)", fontSize: "2rem", marginBottom: "20px" }}>Notes from the Atelier</h2>
                 {updates.length === 0 ? (
                   <div style={{ textAlign: "center", padding: "80px 40px", color: "var(--text-gray)", background: "var(--card-bg)", borderRadius: "20px", border: "1px solid var(--border-color)", boxShadow: "var(--shadow-soft)", maxWidth: "550px", margin: "0 auto" }}>
                     <Sparkles size={28} style={{ color: "var(--accent-gold)", marginBottom: "20px" }} />
-                    <h3 style={{ fontFamily: "var(--font-title)", color: "var(--primary-brand)", fontSize: "1.4rem", marginBottom: "10px" }}>Stay Tuned for News</h3>
-                    <p style={{ margin: "0", fontSize: "0.95rem", lineHeight: "1.6" }}>New store expansion announcements and updates from the owners are coming soon.</p>
+                    <h3 style={{ fontFamily: "var(--font-title)", color: "var(--primary-brand)", fontSize: "1.4rem", marginBottom: "10px" }}>A Bespoke Reveal Awaits</h3>
+                    <p style={{ margin: "0", fontSize: "0.95rem", lineHeight: "1.6" }}>We are currently perfecting our latest creations. Please return shortly to discover the next chapter of the THE OH ! narrative.</p>
                   </div>
                 ) : (
                   <div className="updates-timeline" style={{ display: "flex", flexDirection: "column", gap: "35px" }}>
@@ -196,12 +196,12 @@ export default function UpdatesPage() {
 
               {/* SECTION: STALL EVENTS & MEETUPS */}
               <div>
-                <h2 style={{ color: "var(--primary-brand)", fontFamily: "var(--font-title)", fontSize: "2rem", marginBottom: "20px" }}>Upcoming Stall Events</h2>
+                <h2 style={{ color: "var(--primary-brand)", fontFamily: "var(--font-title)", fontSize: "2rem", marginBottom: "20px" }}>Curated Experiences</h2>
                 {events.length === 0 ? (
                   <div style={{ textAlign: "center", padding: "80px 40px", color: "var(--text-gray)", background: "var(--card-bg)", borderRadius: "20px", border: "1px solid var(--border-color)", boxShadow: "var(--shadow-soft)", maxWidth: "550px", margin: "0 auto" }}>
                     <Store size={32} style={{ color: "var(--accent-gold)", marginBottom: "20px" }} />
-                    <h3 style={{ fontFamily: "var(--font-title)", color: "var(--primary-brand)", fontSize: "1.4rem", marginBottom: "10px" }}>No Events Scheduled</h3>
-                    <p style={{ margin: "0", fontSize: "0.95rem", lineHeight: "1.6" }}>There are no upcoming pop-up kitchen stalls or startup meetup events scheduled at this moment. Stay tuned!</p>
+                    <h3 style={{ fontFamily: "var(--font-title)", color: "var(--primary-brand)", fontSize: "1.4rem", marginBottom: "10px" }}>Future Engagements</h3>
+                    <p style={{ margin: "0", fontSize: "0.95rem", lineHeight: "1.6" }}>We are currently orchestrating our next immersive pop-up. Join our inner circle to receive priority notification regarding our upcoming locations.</p>
                   </div>
                 ) : (
                   <div className="events-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "30px" }}>
@@ -255,7 +255,7 @@ export default function UpdatesPage() {
                           justifyContent: "center",
                           gap: "8px"
                         }}>
-                          <CheckCircle size={16} /> Registered
+                          <CheckCircle size={16} /> Confirmed
                         </div>
                       ) : evt.requires_registration ? (
                         <button 
@@ -278,11 +278,11 @@ export default function UpdatesPage() {
                           }}
                           className="hover-gold-button"
                         >
-                          <FileText size={16} /> Register to Attend
+                          <FileText size={16} /> Reserve Your Invitation
                         </button>
                       ) : (
                         <div style={{ textAlign: "center", padding: "10px", border: "1px solid rgba(46, 125, 50, 0.2)", borderRadius: "10px", background: "rgba(46, 125, 50, 0.03)", color: "var(--primary-brand)", fontSize: "13px", fontWeight: "600" }}>
-                          Free Entry • Open Stall
+                          Open Entry • All Guests Welcome
                         </div>
                       )}
                     </div>
@@ -304,13 +304,13 @@ export default function UpdatesPage() {
             {regSuccess ? (
               <div style={{ textAlign: "center", padding: "20px 0" }}>
                 <CheckCircle size={56} style={{ color: "var(--success-color)", marginBottom: "20px" }} />
-                <h3 style={{ fontFamily: "var(--font-title)", color: "var(--primary-brand)", fontSize: "1.5rem", marginBottom: "10px" }}>Registration Confirmed!</h3>
-                <p style={{ color: "var(--text-gray)", fontSize: "0.95rem" }}>We have locked in your spot for <strong>{registerEvent.title}</strong>. See you at the stall!</p>
+                <h3 style={{ fontFamily: "var(--font-title)", color: "var(--primary-brand)", fontSize: "1.5rem", marginBottom: "10px" }}>Invitation Confirmed</h3>
+                <p style={{ color: "var(--text-gray)", fontSize: "0.95rem" }}>Your presence has been secured for <strong>{registerEvent.title}</strong>. We look forward to hosting you.</p>
               </div>
             ) : (
               <>
-                <h3 style={{ fontFamily: "var(--font-title)", color: "var(--primary-brand)", fontSize: "1.6rem", marginTop: "0", marginBottom: "10px" }}>Register Guest Seat</h3>
-                <p style={{ color: "var(--text-gray)", fontSize: "0.9rem", marginBottom: "25px", lineHeight: "1.5" }}>Register your details below to attend <strong>{registerEvent.title}</strong> at {registerEvent.location}.</p>
+                <h3 style={{ fontFamily: "var(--font-title)", color: "var(--primary-brand)", fontSize: "1.6rem", marginTop: "0", marginBottom: "10px" }}>Secure Your Attendance</h3>
+                <p style={{ color: "var(--text-gray)", fontSize: "0.9rem", marginBottom: "25px", lineHeight: "1.5" }}>Kindly provide your credentials to join us for <strong>{registerEvent.title}</strong> at {registerEvent.location}.</p>
                 
                 <form onSubmit={handleRegisterSubmit} style={{ display: "flex", flexDirection: "column", gap: "15px" }}>
                   <div className="input-group" style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
@@ -320,7 +320,7 @@ export default function UpdatesPage() {
                       required 
                       value={regForm.name} 
                       onChange={(e) => setRegForm({...regForm, name: e.target.value})} 
-                      placeholder="e.g. Guest Attendee"
+                      placeholder="e.g. Guest Name"
                       style={{ padding: "10px 14px", border: "1px solid var(--border-color)", borderRadius: "8px", outline: "none", fontSize: "14px" }}
                     />
                   </div>
@@ -361,7 +361,7 @@ export default function UpdatesPage() {
                       disabled={submitting}
                       style={{ flex: 2, padding: "12px", background: "var(--primary-brand)", border: "none", borderRadius: "8px", color: "#fff", cursor: "pointer", fontWeight: "700", fontSize: "14px", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px" }}
                     >
-                      {submitting ? "Registering..." : <>Submit Registration <Send size={14} /></>}
+                      {submitting ? "Reserving..." : <><Send size={14} /> Confirm Registration</>}
                     </button>
                   </div>
                 </form>

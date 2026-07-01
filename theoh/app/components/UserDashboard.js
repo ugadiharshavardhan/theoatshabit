@@ -281,11 +281,11 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
   return (
     <div className="dashboard-wrapper">
       <div className="dashboard-header">
-        <span className="dashboard-subtitle">GUEST ACCOUNT</span>
+        <span className="dashboard-subtitle">MY ACCOUNT</span>
         <h2 className="dashboard-title">
-          {syncedProfile ? `Welcome back, ${syncedProfile.customerName}` : "Lounge Member Suite"}
+          {syncedProfile ? `Welcome back, ${syncedProfile.customerName}` : "Your THE OH ! Profile"}
         </h2>
-        <p className="dashboard-welcome">Access your private suite records and loyalty benefits by entering your phone number.</p>
+        <p className="dashboard-welcome">Enter your phone number to access your loyalty rewards, order history, and saved delivery address.</p>
         
         <div className="dashboard-phone-sync">
           <div className="dashboard-phone-row">
@@ -297,7 +297,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
               onChange={(e) => setPhoneInput(e.target.value)}
             />
             <button onClick={handleSync} className="user-panel-btn dashboard-sync-btn">
-              Access Suite
+              Access My Profile
             </button>
           </div>
           {errorMsg && <p className="dashboard-msg dashboard-msg-error">{errorMsg}</p>}
@@ -310,15 +310,15 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
         <div className="dashboard-card reward-card glass-effect">
           <div className="card-header-icon">
             <Award className="icon-gold" size={20} />
-            <h4>Reserve Club Membership</h4>
+            <h4>Loyalty Rewards</h4>
           </div>
           <div className="reward-content">
             <p className="coins-value">{userCoins}</p>
-            <p className="coins-label">Reserve Loyalty Coins</p>
+            <p className="coins-label">Loyalty Coins Balance</p>
             <div className="reward-progress-track">
               <div className="reward-progress-fill" style={{ width: `${Math.min(100, (userCoins/1000)*100)}%` }}></div>
             </div>
-            <p className="reward-footer-desc">Earn 2% of item total as Reserve Coins on every order. Redeem 1 Coin for ₹1.</p>
+            <p className="reward-footer-desc">Earn 2% of your order total as Loyalty Coins. Redeem 1 Coin for ₹1 on your next order.</p>
           </div>
         </div>
 
@@ -326,7 +326,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
         <div className="dashboard-card glass-effect">
           <div className="card-header-icon">
             <Phone size={20} className="icon-primary" />
-            <h4>Reserve Desk</h4>
+            <h4>Contact Us</h4>
           </div>
           <div className="address-content" style={{ marginTop: "10px" }}>
             <p style={{ fontWeight: 600, fontSize: "14px", color: "#111", margin: "0 0 12px" }}>
@@ -362,7 +362,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
         <div className="dashboard-card address-card glass-effect">
           <div className="card-header-icon">
             <MapPin size={20} className="icon-primary" />
-            <h4>Primary Residence Suite</h4>
+            <h4>My Delivery Address</h4>
           </div>
           
           {isEditing ? (
@@ -457,7 +457,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
               <p className="resident-phone" style={{ marginBottom: "10px" }}>
                 Phone: {syncedProfile ? syncedProfile.phone : "+91 9876543210"}
               </p>
-              <button onClick={startEditing} className="edit-address-btn">Update Residence Suite</button>
+              <button onClick={startEditing} className="edit-address-btn">Update Delivery Address</button>
             </div>
           )}
         </div>
@@ -466,7 +466,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
         <div className="dashboard-card orders-card span-2 glass-effect">
           <div className="card-header-icon">
             <Package size={20} className="icon-primary" />
-            <h4>Order History & Trackers</h4>
+            <h4>Order History</h4>
           </div>
           
           <div className="orders-table-wrapper">
@@ -475,7 +475,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
                 <Package size={28} strokeWidth={1.5} className="orders-empty-icon" />
                 <p className="orders-empty-title">No orders</p>
                 <p className="orders-empty-desc">
-                  Enter your mobile number and tap Access Suite to load your order history.
+                  Enter your mobile number and tap Access My Profile to view your order history.
                 </p>
               </div>
             ) : displayHistory.length === 0 ? (
@@ -483,7 +483,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
                 <Package size={28} strokeWidth={1.5} className="orders-empty-icon" />
                 <p className="orders-empty-title">No orders</p>
                 <p className="orders-empty-desc">
-                  You have not placed any orders yet. Your order history will appear here after your first checkout.
+                  You haven’t placed an order yet. Your history will appear here after your first bowl.
                 </p>
               </div>
             ) : (

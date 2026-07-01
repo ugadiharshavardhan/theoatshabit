@@ -51,7 +51,7 @@ export default function Footer({ onDashboardToggle, setActiveSection }) {
             <span className="logo-telugu-text footer-telugu-text">!!ఓట్స్ హాబిట్!!</span>
           </div>
           <p className="brand-desc">
-            A premium oats kitchen serving wholesome, delicious meals made with fresh ingredients and honest nutrition.
+            THE OH ! crafts signature Premium Oat Bowls from the finest ingredients — thoughtfully prepared, honestly nutritious, and delivered fresh to your door.
           </p>
           <div className="social-links">
             <a href="https://www.instagram.com/theoh.hyd" className="social-icon" aria-label="Instagram">
@@ -63,29 +63,29 @@ export default function Footer({ onDashboardToggle, setActiveSection }) {
 
         {/* Quick Links Column */}
         <div className="footer-column">
-          <h4 className="footer-heading">Quick Links</h4>
+          <h4 className="footer-heading">Explore</h4>
           <ul className="footer-links">
-            <li><button onClick={() => handleLinkClick("menu")} className="footer-btn">Seasonal Menu</button></li>
-            <li><button onClick={() => { if (typeof window !== "undefined") window.location.href = "/why-us"; }} className="footer-btn">Why Us</button></li>
-            <li><button onClick={() => handleLinkClick("about")} className="footer-btn">Chef's Story</button></li>
+            <li><button onClick={() => handleLinkClick("menu")} className="footer-btn">Our Menu</button></li>
+            <li><button onClick={() => { if (typeof window !== "undefined") window.location.href = "/why-us"; }} className="footer-btn">Why THE OH !</button></li>
+            <li><button onClick={() => handleLinkClick("about")} className="footer-btn">Our Craft</button></li>
           </ul>
         </div>
 
         {/* Support Links Column */}
         <div className="footer-column">
-          <h4 className="footer-heading">Experience</h4>
+          <h4 className="footer-heading">Our Experience</h4>
           <ul className="footer-links">
-            <li><button onClick={() => handleLinkClick("contact")} className="footer-btn">Contact Concierge</button></li>
-            <li><button onClick={() => { if (typeof window !== "undefined") window.location.href = "/delivery-map"; }} className="footer-btn">Delivery Map</button></li>
+            <li><button onClick={() => handleLinkClick("contact")} className="footer-btn">Contact Us</button></li>
+            <li><button onClick={() => { if (typeof window !== "undefined") window.location.href = "/delivery-map"; }} className="footer-btn">Delivery Coverage</button></li>
             <li><button type="button" onClick={() => { if (typeof window !== "undefined") window.location.href = "/terms"; }} className="footer-btn">Terms of Service</button></li>
           </ul>
         </div>
 
         {/* Newsletter Column */}
         <div className="footer-column newsletter-column">
-          <h4 className="footer-heading">The Reserve Club</h4>
+          <h4 className="footer-heading">Stay in the Loop</h4>
           <p className="newsletter-desc">
-            Subscribe to receive invitation-only access to chef tastings, seasonal releases, and private dining events.
+            Be the first to know about new flavours, seasonal drops, and exclusive THE OH ! moments.
           </p>
           <form className="newsletter-form" onSubmit={handleSubscribe}>
             <input
@@ -100,7 +100,7 @@ export default function Footer({ onDashboardToggle, setActiveSection }) {
               <Send size={16} />
             </button>
           </form>
-          {subscribed && <span className="newsletter-success">Welcome to the Club. Verification sent.</span>}
+          {subscribed && <span className="newsletter-success">You’re in. Welcome to THE OH !</span>}
         </div>
 
       </div>

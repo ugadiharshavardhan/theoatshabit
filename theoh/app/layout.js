@@ -45,8 +45,8 @@ const cinzel = Cinzel({
 });
 
 export const metadata = {
-  title: "THE OH ! | Premium Oats Kitchen",
-  description: "Healthy, delicious meals powered by oats. Order fresh bowls, breads, cookies, and more."
+  title: "THE OH ! | Artisan Premium Oat Bowls",
+  description: "THE OH ! crafts signature Premium Oat Bowls from the finest ingredients — thoughtfully prepared, honestly nutritious, and delivered fresh to your door."
 };
 
 export default function RootLayout({ children }) {

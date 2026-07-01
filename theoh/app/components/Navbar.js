@@ -34,11 +34,11 @@ export default function Navbar({
 
   const navLinks = [
     { name: "Home", id: "home" },
-    { name: "Menu", id: "menu" },
-    { name: "About", id: "about" },
-    { name: "Contact", id: "contact" },
+    { name: "Our Menu", id: "menu" },
+    { name: "Our Craft", id: "about" },
+    { name: "Connect", id: "contact" },
     { name: "Updates", id: "updates" },
-    { name: "Why Us", id: "why-us" }
+    { name: "Why THE OH !", id: "why-us" }
   ];
 
   const handleLinkClick = (id) => {
@@ -168,7 +168,7 @@ export default function Navbar({
               }
             }}
           >
-            <User size={18} /> My Account
+            <User size={18} /> My Profile
           </button>
 
         </nav>

@@ -343,15 +343,16 @@ button {
 
 .hero-brand-logo {
   position: absolute;
-  bottom: 30px;
-  right: 7%;
-  width: 80px;
-  height: 80px;
+  bottom: 18px;
+  right: 18px;
+  width: 110px;
+  height: 110px;
   border-radius: 50%;
   object-fit: cover;
   z-index: 10;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
   border: 2px solid var(--accent-gold);
+  background: rgba(0,0,0,0.55);
 }
 
 .hero-video-bg {
@@ -487,10 +488,10 @@ button {
     letter-spacing: 0.04em;
   }
   .hero-brand-logo {
-    width: 58px;
-    height: 58px;
-    bottom: 18px;
-    right: 5%;
+    width: 90px;
+    height: 90px;
+    bottom: 14px;
+    right: 14px;
   }
   .hero-section {
     padding: 0 5% 72px 5%;
@@ -526,9 +527,10 @@ button {
     font-size: 0.58rem;
   }
   .hero-brand-logo {
-    width: 48px;
-    height: 48px;
-    bottom: 14px;
+    width: 80px;
+    height: 80px;
+    bottom: 12px;
+    right: 12px;
   }
 }
 

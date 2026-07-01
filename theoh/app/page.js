@@ -693,7 +693,7 @@ export default function Home() {
               aria-hidden="true"
             />
             <video autoPlay loop muted playsInline className="hero-video-bg" poster={HERO_FALLBACK_IMAGE}>
-              <source src="https://res.cloudinary.com/dcttatiuj/video/upload/v1782756501/WhatsApp_Video_2026-06-29_at_10.07.41_PM_nudkbz.mp4" type="video/mp4" />
+              <source src="https://res.cloudinary.com/dcttatiuj/video/upload/v1782890638/theoh_br8mxl.mp4" type="video/mp4" />
             </video>
 
             <SafeImage
@@ -707,11 +707,11 @@ export default function Home() {
               
               <div className="hero-left">
                 <span className="hero-mini-tag">
-                  <Sparkles size={12} className="icon-gold" /> The Perfect Oats Habit
+                  <Sparkles size={12} className="icon-gold" /> Crafted with Intention. Served with Excellence.
                 </span>
                 <h1 className="hero-title" style={{ color: "#ffffff" }}>
-                  Healthy, delicious <br />
-                  <span style={{ color: "#ffffff" }}>meals powered by oats.</span>
+                  Premium Oat Bowls, <br />
+                  <span style={{ color: "#ffffff" }}>crafted for your finest mornings.</span>
                 </h1>
 
                 <div className="hero-ctas">
@@ -724,7 +724,7 @@ export default function Home() {
                       }
                     }}
                   >
-                    Order Selection <ArrowRight size={14} />
+                    Explore Our Menu <ArrowRight size={14} />
                   </button>
                   <button 
                     className="btn-secondary"
@@ -736,7 +736,7 @@ export default function Home() {
                       }
                     }}
                   >
-                    Explore Chef's Story
+                    Discover Our Craft
                   </button>
                 </div>
               </div>
@@ -752,7 +752,7 @@ export default function Home() {
           {upcomingItems && upcomingItems.length > 0 && (
             <section className="upcoming-marquee-section" style={{ marginTop: '0', paddingBottom: '30px' }}>
               <div style={{ textAlign: 'center', marginBottom: '25px' }}>
-                <h3 style={{ color: '#fff', fontFamily: 'var(--font-title)', fontSize: '2.2rem', letterSpacing: '0.05em' }}>Upcoming Items</h3>
+                <h3 style={{ color: '#fff', fontFamily: 'var(--font-title)', fontSize: '2.2rem', letterSpacing: '0.05em' }}>Coming Soon to THE OH !</h3>
                 <div style={{ width: '60px', height: '3px', background: 'var(--accent-gold)', margin: '10px auto 0' }}></div>
               </div>
               <div className="marquee-container">
@@ -780,7 +780,7 @@ export default function Home() {
           {/* SECTION 3: MENU FILTER & PRODUCTS CATALOG */}
           <section id="menu" className="menu-section section-padding">
             <div className="section-header catalog-section-header" style={{ textAlign: "left", alignItems: "flex-start", marginBottom: "30px" }}>
-              <h2 className="catalog-title">Order Items</h2>
+              <h2 className="catalog-title">Our Signature Collection</h2>
             </div>
 
             {/* Category selection tabs */}
@@ -805,14 +805,14 @@ export default function Home() {
                   onClick={() => setSelectedOatsSub("regular")}
                 >
                   <Leaf size={14} className="sub-icon" />
-                  Regular Oats
+                  Artisan Oat Bowls
                 </button>
                 <button
                   className={`oats-sub-tab-btn signature ${selectedOatsSub === "oats signature" ? "active" : ""}`}
                   onClick={() => setSelectedOatsSub("oats signature")}
                 >
                   <Sparkles size={14} className="sub-icon" />
-                  Oats Signature
+                  Signature Collection
                 </button>
               </div>
             )}
@@ -821,7 +821,7 @@ export default function Home() {
             <div className={`catalog-products-grid ${selectedCategory === "Oats" ? "animate-fade-in" : ""}`}>
               {displayMenuItems.length === 0 ? (
                 <div className="catalog-empty-state">
-                  <p className="catalog-empty-title">No items found</p>
+                  <p className="catalog-empty-title">Nothing here yet</p>
                   <p className="catalog-empty-desc">{getCatalogEmptyMessage()}</p>
                 </div>
               ) : (
@@ -863,14 +863,14 @@ export default function Home() {
               </div>
 
               <div className="about-right">
-                <span className="section-subtitle">OUR HEALTH MANIFESTO</span>
-                <h2 className="about-title">Healthy, delicious meals powered by oats.</h2>
+                <span className="section-subtitle">THE OH ! PHILOSOPHY</span>
+                <h2 className="about-title">Crafted for nourishment. Served with pride.</h2>
                 <div className="about-divider"></div>
                 <p className="about-desc">
-                  At <strong>THE OH !</strong>, we believe that healthy eating should never compromise on taste. We've crafted a menu entirely powered by oats to fuel your day.
+                  At <strong>THE OH !</strong>, we believe premium nutrition and extraordinary taste are never in conflict. Every bowl is thoughtfully prepared to fuel your day with natural energy.
                 </p>
                 <p className="about-desc">
-                  Our creations unite the wholesome goodness of premium oats with fresh fruits, vegetables, and natural sweeteners. Every dish is carefully prepared to ensure maximum nutrition and incredible flavor.
+                  We unite the wholesome goodness of carefully selected premium grains with the finest fresh fruits, natural sweeteners, and seasonal ingredients — crafted to deliver honest nutrition in every bite.
                 </p>
 
                 <div className="manifesto-badges-row">
@@ -880,7 +880,7 @@ export default function Home() {
                   </div>
                   <div className="manifesto-badge">
                     <Flame size={14} className="icon-gold" />
-                    <span>Low Carbon Sourcing</span>
+                    <span>Responsibly Sourced</span>
                   </div>
                 </div>
               </div>
@@ -892,9 +892,9 @@ export default function Home() {
             <div className="contact-grid">
               
               <div className="contact-details">
-                <span className="section-subtitle">RESERVE DESK</span>
-                <h2 className="contact-title">Contact Concierge</h2>
-                <p className="contact-intro">For bookings, private chef catering, or custom suite deliveries, connect with our desk.</p>
+                <span className="section-subtitle">CONNECT WITH US</span>
+                <h2 className="contact-title">Speak to THE OH !</h2>
+                <p className="contact-intro">For orders, custom catering requests, or any questions — our team is ready to assist you.</p>
                 
                 <div className="contact-info-list">
                   <div className="info-row">
@@ -917,17 +917,17 @@ export default function Home() {
               </div>
 
               <div className="contact-form-box glass-effect">
-                <h4>Private Event Inquiry</h4>
+                <h4>Send Us a Message</h4>
                 {contactSubmitted ? (
                   <div className="form-success-alert">
                     <Sparkles size={20} className="icon-gold" />
-                    <p>Inquiry Transmitted Securely.</p>
-                    <span>Our table concierge will contact you shortly.</span>
+                    <p>Message Received.</p>
+                    <span>We will personally respond to you shortly.</span>
                   </div>
                 ) : (
                   <form onSubmit={handleContactSubmit}>
                     <div className="form-group-contact">
-                      <label>Guest Name</label>
+                      <label>Your Name</label>
                       <input 
                         type="text" 
                         required 
@@ -945,7 +945,7 @@ export default function Home() {
                       />
                     </div>
                     <div className="form-group-contact">
-                      <label>Event Preferences / Notes</label>
+                      <label>Your Message</label>
                       <textarea 
                         rows="3" 
                         value={contactForm.notes}
@@ -953,7 +953,7 @@ export default function Home() {
                       />
                     </div>
                     <button type="submit" className="btn-primary" style={{ width: "100%", justifyContent: "center" }}>
-                      Transmit Request <ArrowRight size={16} />
+                      Send Message <ArrowRight size={16} />
                     </button>
                     {contactError && (
                       <p style={{ color: "#ffcdd2", fontSize: "0.85rem", marginTop: "12px", textAlign: "center" }}>

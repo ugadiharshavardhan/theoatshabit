@@ -54,7 +54,7 @@ export default function PhoneAccessModal({ isOpen, onClose, onVerified, initialP
       <div className="phone-access-panel glass-effect" onClick={(e) => e.stopPropagation()}>
         <div className="phone-access-header">
           <h3>
-            <Phone size={20} /> Access Mobile Number Suite
+            <Phone size={20} /> Your Phone Number
           </h3>
           <button type="button" className="phone-access-close" onClick={onClose} aria-label="Close">
             <X size={20} />
@@ -62,7 +62,7 @@ export default function PhoneAccessModal({ isOpen, onClose, onVerified, initialP
         </div>
 
         <p className="phone-access-hint">
-          Enter your mobile number and tap Access Suite before checkout. This links your coupons, coins, and order history to your account.
+          Enter your mobile number to link your loyalty coins, order history, and exclusive rewards to your THE OH ! account.
         </p>
 
         <div className="phone-access-form">
@@ -87,7 +87,7 @@ export default function PhoneAccessModal({ isOpen, onClose, onVerified, initialP
             disabled={loading}
           >
             <ShieldCheck size={16} />
-            {loading ? "Verifying…" : "Access Suite"}
+            {loading ? "Verifying…" : "Continue"}
           </button>
         </div>
 

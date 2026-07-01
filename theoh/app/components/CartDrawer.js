@@ -60,7 +60,7 @@ export default function CartDrawer({
         <div className="drawer-header">
           <div className="header-title">
             <span className="star-accent">★</span>
-            <h3>Your Order Selection</h3>
+            <h3>Your Order</h3>
           </div>
           <button className="drawer-close" onClick={onClose}>
             <X size={20} />
@@ -74,9 +74,9 @@ export default function CartDrawer({
               <div className="empty-circle">
                 <span>empty</span>
               </div>
-              <p className="empty-title">Your table is empty</p>
-              <p className="empty-desc">Begin adding luxury selections from our seasonal menu card.</p>
-              <button className="btn-primary" onClick={onExploreMenu || onClose}>Explore Menu</button>
+              <p className="empty-title">Your bowl is waiting</p>
+              <p className="empty-desc">Browse our signature collection and add your first Premium Oat Bowl.</p>
+              <button className="btn-primary" onClick={onExploreMenu || onClose}>Explore Our Menu</button>
             </div>
           ) : (
             <div className="cart-items-container">
@@ -176,7 +176,7 @@ export default function CartDrawer({
                   />
                   <div className="coin-toggle-info">
                     <span className="coin-title">
-                      <Award size={14} className="icon-gold" /> Use {userCoins} Reserve Coins
+                      <Award size={14} className="icon-gold" /> Redeem {userCoins} Loyalty Coins
                     </span>
                     <span className="coin-desc">Save up to ₹{(userCoins * 1).toFixed(2)} on this order</span>
                   </div>
@@ -195,7 +195,7 @@ export default function CartDrawer({
               </div>
               {coinDiscountApplied && (
                 <div className="summary-row saving">
-                  <span>Loyalty Coins Discount</span>
+                  <span>Loyalty Reward Savings</span>
                   <span>-₹{coinDiscountVal.toFixed(2)}</span>
                 </div>
               )}
@@ -220,7 +220,7 @@ export default function CartDrawer({
 
             {/* Checkout Button */}
             <button className="cart-checkout-btn btn-primary" onClick={handleCheckoutClick}>
-              Proceed to Table Checkout <ArrowRight size={16} />
+              Start My Order <ArrowRight size={16} />
             </button>
           </div>
         )}

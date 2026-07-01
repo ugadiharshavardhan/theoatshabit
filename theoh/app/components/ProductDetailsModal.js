@@ -138,7 +138,7 @@ export default function ProductDetailsModal({
           {/* Details & Actions Section */}
           <div className="modal-details">
             <div className="details-header">
-              <span className="details-tag">Seasonal Reserve</span>
+              <span className="details-tag">Signature Selection</span>
               <h2 className="details-title">{item.name}</h2>
               
               <div className="details-meta">
@@ -189,7 +189,7 @@ export default function ProductDetailsModal({
             {/* Customization Addons */}
             {item.category !== "Butter" && addonsList.length > 0 && (
               <div className="details-section customization-section">
-                <h4 className="section-title">Extra Addons</h4>
+                <h4 className="section-title">Craft Your Bowl</h4>
                 <div className="addons-grid">
                   {addonsList.map((addon) => {
                     const isChecked = selectedAddons.some(a => a.name === addon.name);
@@ -302,7 +302,7 @@ export default function ProductDetailsModal({
                 disabled={!inStock}
                 style={!inStock ? { opacity: 0.5, cursor: "not-allowed" } : undefined}
               >
-                {!inStock ? "Out of Stock" : isEditing ? "Update Item" : "Add to Cart"} • ₹{finalPrice.toFixed(2)}
+                {!inStock ? "Currently Unavailable" : isEditing ? "Update My Bowl" : "Add to Order"} • ₹{finalPrice.toFixed(2)}
               </button>
             </div>
 

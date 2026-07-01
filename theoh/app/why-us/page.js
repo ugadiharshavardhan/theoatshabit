@@ -38,13 +38,13 @@ export default function WhyUsPage() {
           <a href="/" className="why-us-back-link">
             <ArrowLeft size={16} /> Back to Menu
           </a>
-          <h1 className="why-us-page-title">Why THE OH !?</h1>
+          <h1 className="why-us-page-title">Why THE OH ! ?</h1>
         </section>
 
         <section className="why-us-section">
           <div className="why-us-section-header">
-            <span className="why-us-eyebrow">Why Choose THE OH !</span>
-            <h2 className="why-us-section-title">Pure Health, Premium Craftsmanship</h2>
+            <span className="why-us-eyebrow">The THE OH ! Difference</span>
+            <h2 className="why-us-section-title">An Uncompromising Commitment to Excellence.</h2>
             <div className="why-us-divider"></div>
           </div>
 
@@ -57,15 +57,15 @@ export default function WhyUsPage() {
                   className="why-us-image"
                 />
                 <div className="why-us-image-caption">
-                  <p className="why-us-caption-label">Chefs Selection</p>
-                  <p className="why-us-caption-text">Air-freighted organic berries & hand-selected stone-ground oats.</p>
+                  <p className="why-us-caption-label">The Art of Selection</p>
+                  <p className="why-us-caption-text">Curated, heritage-grade grains and the season's finest botanicals, refined for the discerning palate.</p>
                 </div>
               </div>
             </div>
 
             <div className="why-us-text-col">
               <p className="why-us-intro">
-                At <strong>THE OH !</strong>, we hold an uncompromising standard for what enters your body. We believe true luxury is found in clean, premium-grade nutrition that fuels your vitality and promotes lasting wellness.
+                At <strong>THE OH !</strong>, we believe true luxury is found in clean, elevated nutrition that honors your body's potential. We don't just prepare food; we curate vitality.
               </p>
 
               <div className="why-us-features">
@@ -74,9 +74,9 @@ export default function WhyUsPage() {
                     <Leaf size={20} color="#2E7D32" />
                   </div>
                   <div className="why-us-feature-body">
-                    <h4>100% Organic & Gluten-Free</h4>
+                    <h4>100% Organic & Gluten-Friendly</h4>
                     <p>
-                      Our products are constructed strictly from premium organic, gluten-free rolled oats and stone-milled grains. No cheap fillers, synthetic processing, or hidden sugars.
+                      Every ingredient is carefully selected from premium organic sources. No artificial fillers, no synthetic processing, no hidden sugars — just honest, wholesome nutrition.
                     </p>
                   </div>
                 </div>
@@ -86,9 +86,9 @@ export default function WhyUsPage() {
                     <Award size={20} color="#2E7D32" />
                   </div>
                   <div className="why-us-feature-body">
-                    <h4>Good Health & Natural Vitality</h4>
+                    <h4>Nutritionist-Crafted Recipes</h4>
                     <p>
-                      Every recipe is meticulously planned by dieticians and chefs to offer a balanced profile of slow-release carbohydrates, high dietary fiber, and pure proteins. Excellent for your heart, digestion, and muscles.
+                      Every recipe is planned by nutrition experts to deliver slow-release energy, high dietary fibre, and pure protein. Ideal for your heart, digestion, and daily performance.
                     </p>
                   </div>
                 </div>
@@ -98,9 +98,9 @@ export default function WhyUsPage() {
                     <Sparkles size={20} color="#2E7D32" />
                   </div>
                   <div className="why-us-feature-body">
-                    <h4>A Proud Culinary Legacy</h4>
+                    <h4>A Legacy of Honest Food</h4>
                     <p>
-                      We take immense pride in crafting wholesome oats meals with fresh ingredients, honest nutrition, and flavors that honor your body.
+                      We take immense pride in crafting every Premium Oat Bowl with fresh ingredients, transparent nutrition, and flavours that respect both your palate and your body.
                     </p>
                   </div>
                 </div>
