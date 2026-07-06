@@ -3,6 +3,7 @@
 import { X } from "lucide-react";
 import OrderEnjoyDetails from "./OrderEnjoyDetails";
 import { isDeliveredOrderStatus } from "../lib/orderStatus";
+import { getOrderDisplayId } from "../lib/orderNumber";
 
 export default function OrderDetailsModal({ order, onClose, settings = {} }) {
   if (!order) return null;
@@ -14,7 +15,7 @@ export default function OrderDetailsModal({ order, onClose, settings = {} }) {
           <div>
             <span className="order-details-eyebrow">Order Details</span>
             <h3 className="order-details-title">
-              Order #{String(order.id || "").slice(-8).toUpperCase()}
+              {getOrderDisplayId(order) || "Order"}
             </h3>
             <p className="order-details-meta">{order.date}</p>
           </div>

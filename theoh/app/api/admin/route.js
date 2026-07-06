@@ -11,6 +11,7 @@ import { enrichSizesWithCalories } from "@/app/lib/productCalories";
 import { normalizeProfileAddress } from "@/app/lib/profileAddress";
 import { isAdminAuthenticated } from "@/app/lib/adminAuth";
 import { getSectionFetchNeeds, pickSectionPayload } from "@/app/lib/adminSyncSections";
+import { formatOrderNumber } from "@/app/lib/orderNumber";
 import {
   updateOrderStatus,
   getAdminLogs,
@@ -290,7 +291,7 @@ export async function GET(request) {
     // 4. Consolidated Payments Table
     const payments = orders.map((ord) => ({
       paymentId: ord.razorpay_payment_id || `MOCK_PAY_${ord.id}`,
-      orderId: ord.id,
+      orderId: formatOrderNumber(ord.order_number) || ord.id,
       amount: parseFloat(ord.grand_total || 0),
       method: "Razorpay Gateway",
       status: ord.razorpay_signature ? "Paid" : "Pending",
@@ -307,6 +308,8 @@ export async function GET(request) {
 
       return {
         id: order.id,
+        orderNumber: order.order_number ?? null,
+        displayOrderId: formatOrderNumber(order.order_number),
         customerName: order.customer_name,
         customerPhone: order.customer_phone,
         receiverName: order.receiver_name,

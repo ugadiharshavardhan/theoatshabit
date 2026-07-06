@@ -7,7 +7,7 @@ import {
   resolveDeliveryCoords
 } from "@/app/lib/delivery";
 import { supabase } from "@/app/lib/supabaseClient";
-import { getSettingNumber } from "@/app/lib/settings";
+import { getSettingNumber, canRedeemCoins } from "@/app/lib/settings";
 import { calculateCoinsEarned } from "@/app/lib/coins";
 
 export async function POST(request) {
@@ -90,6 +90,15 @@ export async function POST(request) {
       });
     }
 
+    // Fetch settings early for fees and coin redemption rules
+    const { data: settingsData } = await supabase.from("settings").select("*");
+    const settings = {};
+    if (settingsData) {
+      settingsData.forEach((s) => {
+        settings[s.key] = s.value;
+      });
+    }
+
     // 2. Validate Coupon Code (after subtotal is known)
     let promoDiscountVal = 0;
     let validatedCouponCode = null;
@@ -105,21 +114,21 @@ export async function POST(request) {
     // 3. Validate Coins Redemption & Retrieve Wallet Details
     const wallet = await getWalletDetails(customerPhone);
     let coinDiscountVal = 0;
-    if (useCoins && wallet) {
-      if (wallet.balance > 0) {
-        // 1 coin = ₹1 discount. Max discount is the subtotal.
+    if (useCoins) {
+      if (!canRedeemCoins(settings, calculatedSubtotal)) {
+        const minAmount = getSettingNumber(settings, "coins_min_order_amount") ?? 1000;
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Coins can only be used when item total is ₹${minAmount.toFixed(0)} or more.`
+          },
+          { status: 400 }
+        );
+      }
+      if (wallet && wallet.balance > 0) {
         coinDiscountVal = Math.min(calculatedSubtotal, wallet.balance * 1.0);
         coinDiscountVal = parseFloat(coinDiscountVal.toFixed(2));
       }
-    }
-
-    // Fetch all settings to retrieve delivery and packing charges
-    const { data: settingsData } = await supabase.from("settings").select("*");
-    const settings = {};
-    if (settingsData) {
-      settingsData.forEach((s) => {
-        settings[s.key] = s.value;
-      });
     }
 
     const packingCharge = getSettingNumber(settings, "packing_charge") ?? 0;

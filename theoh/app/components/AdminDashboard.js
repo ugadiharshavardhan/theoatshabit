@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import Image from "next/image";
 import { parseJsonResponse } from "../lib/fetchJson";
 import { lookupAddonCalories } from "../lib/addonCalories";
@@ -9,6 +9,13 @@ import { getCaloriesForSize } from "../lib/productCalories";
 import { normalizeSizePricesInput, extractSizePricesRaw, sanitizeSizePricesInput } from "../lib/productSizes";
 import { toLocalDateKey } from "../lib/dates";
 import { getItemBaseName } from "../lib/cartDisplay";
+import { formatOrderNumber } from "../lib/orderNumber";
+import {
+  DEFAULT_DELIVERY_TIME_SLOTS,
+  parseDeliveryTimeSlots,
+  serializeDeliveryTimeSlots
+} from "../lib/deliveryTimeSlots";
+import { DEFAULT_HERO_VIDEO_URL } from "../lib/heroMedia";
 import ItemSizeBadge from "./ItemSizeBadge";
 import ProductImageUpload from "./ProductImageUpload";
 import { 
@@ -169,7 +176,6 @@ export default function AdminDashboard({
 
   // Search and Filter States
   const [orderFilter, setOrderFilter] = useState("All"); // All, Pending, Delivered, Cancelled
-  const [revealedOrderIds, setRevealedOrderIds] = useState(() => new Set());
   const [orderDateFilter, setOrderDateFilter] = useState("");
   const [orderSearch, setOrderSearch] = useState("");
   const [productSearch, setProductSearch] = useState("");
@@ -200,6 +206,7 @@ export default function AdminDashboard({
   const [updateForm, setUpdateForm] = useState(null); // null or { mode: 'create'|'edit', id?: number, title, subtitle, content, tag, image_url }
   const [eventForm, setEventForm] = useState(null); // null or { mode: 'create'|'edit', id?: number, title, location, event_date, description, requires_registration, image_url }
   const [upcomingItemForm, setUpcomingItemForm] = useState(null); // null or { mode: 'create'|'edit', id?: number, name, description, image }
+  const [upcomingImageUploading, setUpcomingImageUploading] = useState(false);
   const [selectedEventRegs, setSelectedEventRegs] = useState(null); // null or { eventTitle, list: [] }
 
   // Local copy of products for optimistic stock toggle (instant UI update)
@@ -216,16 +223,56 @@ export default function AdminDashboard({
     restaurant_phone: "+1 (800) 902-1402",
     restaurant_email: "concierge@theohreserve.com",
     restaurant_address: "Shibuya / NY",
+    restaurant_map_link: "https://maps.app.goo.gl/iYGBPfd8wGH1RgMf7",
+    restaurant_map_embed:
+      "https://www.google.com/maps/embed?pb=!1m17!1m12!1m3!1d3619.155609450031!2d78.37295999999999!3d17.385372999999998!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m2!1m1!2zMTfCsDIzJzA3LjMiTiA3OMKwMjInMjIuNyJF!5e1!3m2!1sen!2sin!4v1782893765574!5m2!1sen!2sin",
     packing_charge: "",
     gst_percent: "",
     open_time: "12:00",
-    close_time: "23:00"
+    close_time: "23:00",
+    delivery_time_slots: serializeDeliveryTimeSlots(DEFAULT_DELIVERY_TIME_SLOTS),
+    coins_redemption_enabled: "true",
+    coins_min_order_amount: "1000",
+    hero_video_url: DEFAULT_HERO_VIDEO_URL
   });
   const settingsDirtyRef = useRef(false);
+
+  const configuredTimeSlots = useMemo(
+    () => parseDeliveryTimeSlots(settingsState.delivery_time_slots),
+    [settingsState.delivery_time_slots]
+  );
 
   const updateSettingsField = (key, value) => {
     settingsDirtyRef.current = true;
     setSettingsState((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const getStatusSelectStyle = (enabled) => ({
+    padding: "8px 12px",
+    borderRadius: "6px",
+    fontSize: "12px",
+    fontWeight: 600,
+    cursor: "pointer",
+    outline: "none",
+    minWidth: "120px",
+    ...(enabled
+      ? {
+          background: "rgba(46, 125, 50, 0.28)",
+          color: "#A5D6A7",
+          border: "1px solid #43A047"
+        }
+      : {
+          background: "rgba(198, 40, 40, 0.22)",
+          color: "#EF9A9A",
+          border: "1px solid #E53935"
+        })
+  });
+
+  const setDeliveryTimeSlotEnabled = (index, enabled) => {
+    const updated = configuredTimeSlots.map((slot, slotIndex) =>
+      slotIndex === index ? { ...slot, enabled } : slot
+    );
+    updateSettingsField("delivery_time_slots", serializeDeliveryTimeSlots(updated));
   };
 
   const handleSyncLiveData = async () => {
@@ -271,10 +318,16 @@ export default function AdminDashboard({
         restaurant_phone: settings.restaurant_phone ?? prev.restaurant_phone,
         restaurant_email: settings.restaurant_email ?? prev.restaurant_email,
         restaurant_address: settings.restaurant_address ?? prev.restaurant_address,
+        restaurant_map_link: settings.restaurant_map_link ?? prev.restaurant_map_link,
+        restaurant_map_embed: settings.restaurant_map_embed ?? prev.restaurant_map_embed,
         packing_charge: settings.packing_charge ?? prev.packing_charge,
         gst_percent: settings.gst_percent ?? prev.gst_percent,
         open_time: settings.open_time ?? prev.open_time,
-        close_time: settings.close_time ?? prev.close_time
+        close_time: settings.close_time ?? prev.close_time,
+        delivery_time_slots: settings.delivery_time_slots ?? prev.delivery_time_slots,
+        coins_redemption_enabled: settings.coins_redemption_enabled ?? prev.coins_redemption_enabled,
+        coins_min_order_amount: settings.coins_min_order_amount ?? prev.coins_min_order_amount,
+        hero_video_url: settings.hero_video_url ?? prev.hero_video_url
       }));
     }
   }, [settings]);
@@ -392,6 +445,13 @@ export default function AdminDashboard({
 
   const DELIVERED_STATUS = "Delivered & Plated";
   const DELIVERED_CLASS = "delivered";
+  const PENDING_STATUS = "Pending";
+  const PENDING_CLASS = "accepted";
+
+  const isOrderDelivered = (status) => {
+    const s = (status || "").toLowerCase();
+    return s === "delivered & plated" || s === "delivered";
+  };
 
   const isOrderCompleted = (status) => {
     const s = (status || "").toLowerCase();
@@ -402,6 +462,15 @@ export default function AdminDashboard({
 
   const markOrderDelivered = async (orderId) => {
     await triggerStatusUpdate(orderId, DELIVERED_STATUS, DELIVERED_CLASS);
+  };
+
+  const markOrderPending = (orderId) => {
+    setAppConfirm({
+      message: "Revert this order back to Pending?",
+      onConfirm: async () => {
+        await triggerStatusUpdate(orderId, PENDING_STATUS, PENDING_CLASS);
+      }
+    });
   };
 
   const triggerStatusUpdate = async (orderId, nextStatus, nextClass) => {
@@ -599,14 +668,16 @@ export default function AdminDashboard({
   const handleCouponSubmit = async (e) => {
     e.preventDefault();
     const action = couponForm.mode === "create" ? "coupon-create" : "coupon-update";
+    const normalizedCode = couponForm.code.trim().toUpperCase();
     const payload = {
       action,
-      code: couponForm.code,
+      code: couponForm.mode === "edit" ? (couponForm.originalCode || normalizedCode) : normalizedCode,
       coupon: {
-        code: couponForm.code,
+        code: normalizedCode,
         discount_percent: parseFloat(couponForm.discount_percent),
         is_active: couponForm.is_active,
-        phone_restriction: couponForm.phone_restriction || null
+        phone_restriction: couponForm.phone_restriction || null,
+        min_order_amount: parseFloat(couponForm.min_order_amount || 0)
       }
     };
     const res = await executeAction(payload);
@@ -681,7 +752,7 @@ export default function AdminDashboard({
     });
   };
 
-  // Stall Events CRUD
+  // Pop-up Events CRUD
   const handleEventSubmit = async (e) => {
     e.preventDefault();
     const action = eventForm.mode === "create" ? "event-create" : "event-update";
@@ -714,6 +785,17 @@ export default function AdminDashboard({
 
   const handleUpcomingItemSubmit = async (e) => {
     e.preventDefault();
+
+    if (upcomingImageUploading) {
+      alert("Please wait for the image upload to finish.");
+      return;
+    }
+
+    if (!upcomingItemForm.image) {
+      alert("Please upload an item image before saving.");
+      return;
+    }
+
     const action = upcomingItemForm.mode === "create" ? "upcoming-create" : "upcoming-update";
     const payload = {
       action,
@@ -721,11 +803,12 @@ export default function AdminDashboard({
       upcomingItem: {
         name: upcomingItemForm.name,
         description: upcomingItemForm.description,
-        image: upcomingItemForm.image || "/theoh-admin-logo.png"
+        image: upcomingItemForm.image
       }
     };
     const res = await executeAction(payload);
     if (res.success) {
+      setUpcomingImageUploading(false);
       setUpcomingItemForm(null);
     }
   };
@@ -1160,31 +1243,12 @@ export default function AdminDashboard({
     </div>
   );
 
-  const toggleOrderIdReveal = (orderId) => {
-    setRevealedOrderIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(orderId)) next.delete(orderId);
-      else next.add(orderId);
-      return next;
-    });
-  };
-
-  const renderOrderIdCell = (orderId) => {
-    const revealed = revealedOrderIds.has(orderId);
+  const renderOrderIdCell = (order) => {
+    const displayId = order.displayOrderId || formatOrderNumber(order.orderNumber);
     return (
-      <div className="order-id-cell">
-        <span className={`order-id-text font-gold ${revealed ? "revealed" : "masked"}`}>
-          {revealed ? orderId : "••••••"}
-        </span>
-        <button
-          type="button"
-          className="icon-action-btn order-id-toggle"
-          onClick={() => toggleOrderIdReveal(orderId)}
-          title={revealed ? "Hide order ID" : "Show order ID"}
-        >
-          {revealed ? <EyeOff size={13} /> : <Eye size={13} />}
-        </button>
-      </div>
+      <span className="order-id-text font-gold">
+        {displayId || "—"}
+      </span>
     );
   };
 
@@ -1328,7 +1392,7 @@ export default function AdminDashboard({
   };
   const filteredUpdatesList = getFilteredUpdates();
 
-  // Filters for Stall Events
+  // Filters for Pop-up Events
   const getFilteredEvents = () => {
     let list = events || [];
     if (eventSearch.trim()) {
@@ -1368,7 +1432,7 @@ export default function AdminDashboard({
             { id: "customers", label: "Customers", icon: <Users size={16} /> },
             { id: "payments", label: "Payments", icon: <IndianRupee size={16} /> },
             { id: "updates", label: "Business Updates", icon: <Calendar size={16} /> },
-            { id: "events", label: "Stall Events", icon: <Calendar size={16} /> },
+            { id: "events", label: "Pop-up Events", icon: <Calendar size={16} /> },
             { id: "upcoming", label: "Upcoming Items", icon: <Calendar size={16} /> },
             { id: "contacts", label: `Inquiries (${contacts.length})`, icon: <MessageSquare size={16} /> },
             { id: "settings", label: "Console Settings", icon: <Settings size={16} /> }
@@ -1624,7 +1688,7 @@ export default function AdminDashboard({
                   <tbody>
                     {filteredOrdersList.map(order => (
                       <tr key={order.id}>
-                        <td>{renderOrderIdCell(order.id)}</td>
+                        <td>{renderOrderIdCell(order)}</td>
                         <td>{order.customerName}</td>
                         <td>{order.customerPhone}</td>
                         <td className="truncate-text" style={{ maxWidth: "200px" }}>
@@ -1650,6 +1714,15 @@ export default function AdminDashboard({
                                 title="Mark order as delivered"
                               >
                                 Mark Delivered
+                              </button>
+                            )}
+                            {isOrderDelivered(order.status) && (
+                              <button
+                                className="btn-status-transition preparing"
+                                onClick={() => markOrderPending(order.id)}
+                                title="Revert order to pending"
+                              >
+                                Revert to Pending
                               </button>
                             )}
                           </div>
@@ -2084,7 +2157,7 @@ export default function AdminDashboard({
                   />
                 </div>
               </div>
-              <button className="btn-primary" onClick={() => setCouponForm({ mode: "create", code: "", discount_percent: "10.0", is_active: true, phone_restriction: "" })}>
+              <button className="btn-primary" onClick={() => setCouponForm({ mode: "create", code: "", discount_percent: "10.0", min_order_amount: "0", is_active: true, phone_restriction: "" })}>
                 <Plus size={16} /> Create Coupon
               </button>
             </div>
@@ -2096,8 +2169,9 @@ export default function AdminDashboard({
                 <table className="console-custom-table">
                   <thead>
                     <tr>
-                      <th>Coupon Code</th>
+                      <th>Coupon Name / Code</th>
                       <th>Discount value</th>
+                      <th>Min. Order (₹)</th>
                       <th>Status</th>
                       <th>Phone Restriction</th>
                       <th>Actions</th>
@@ -2108,11 +2182,12 @@ export default function AdminDashboard({
                       <tr key={cop.code}>
                         <td><strong className="font-gold">{cop.code}</strong></td>
                         <td>{parseFloat(cop.discount_percent)}% OFF</td>
+                        <td>{parseFloat(cop.min_order_amount || 0) > 0 ? `₹${parseFloat(cop.min_order_amount).toFixed(0)}` : "No minimum"}</td>
                         <td><span className={`status-pill ${cop.is_active ? "delivered" : "cancelled"}`}>{cop.is_active ? "Active" : "Disabled"}</span></td>
                         <td>{cop.phone_restriction ? <code>{cop.phone_restriction}</code> : <span className="text-muted">Global (No restriction)</span>}</td>
                         <td>
                           <div style={{ display: "flex", gap: "8px" }}>
-                            <button className="icon-action-btn edit" onClick={() => setCouponForm({ mode: "edit", code: cop.code, ...cop })}>Edit</button>
+                            <button className="icon-action-btn edit" onClick={() => setCouponForm({ mode: "edit", originalCode: cop.code, ...cop })}>Edit</button>
                             <button className="icon-action-btn delete" onClick={() => handleCouponDelete(cop.code)}><Trash2 size={12} /></button>
                           </div>
                         </td>
@@ -2131,13 +2206,24 @@ export default function AdminDashboard({
                   <form onSubmit={handleCouponSubmit}>
                     <div className="form-row">
                       <div className="input-group">
-                        <label>Coupon Code</label>
-                        <input type="text" value={couponForm.code} onChange={(e)=>setCouponForm({...couponForm, code: e.target.value})} disabled={couponForm.mode === "edit"} required />
+                        <label>Coupon Name / Code</label>
+                        <input type="text" value={couponForm.code} onChange={(e)=>setCouponForm({...couponForm, code: e.target.value.toUpperCase()})} required />
                       </div>
                       <div className="input-group">
                         <label>Discount (%)</label>
                         <input type="number" step="0.1" value={couponForm.discount_percent} onChange={(e)=>setCouponForm({...couponForm, discount_percent: e.target.value})} required />
                       </div>
+                    </div>
+                    <div className="input-group" style={{ marginTop: "15px" }}>
+                      <label>Minimum Order Amount (₹)</label>
+                      <input
+                        type="number"
+                        step="1"
+                        min="0"
+                        value={couponForm.min_order_amount ?? "0"}
+                        onChange={(e) => setCouponForm({ ...couponForm, min_order_amount: e.target.value })}
+                        placeholder="0 = no minimum"
+                      />
                     </div>
                     <div className="input-group" style={{ marginTop: "15px" }}>
                       <label>Restrict to phone (e.g. +15551234567)</label>
@@ -2165,6 +2251,52 @@ export default function AdminDashboard({
             ======================================================== */}
         {activeTab === "coins" && (
           <div className="console-tab-pane">
+            <div className="glass-effect" style={{ borderRadius: "8px", padding: "20px", marginBottom: "24px" }}>
+              <h4 style={{ marginBottom: "6px" }}>Coins Redemption Rules</h4>
+              <p style={{ fontSize: "12px", color: "rgba(255,255,255,0.6)", marginBottom: "18px" }}>
+                Control when customers can redeem loyalty coins at checkout.
+              </p>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginBottom: "16px" }}>
+                <div className="input-group">
+                  <label>Minimum Order Amount for Coins (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={settingsState.coins_min_order_amount ?? "1000"}
+                    onChange={(e) => updateSettingsField("coins_min_order_amount", e.target.value)}
+                  />
+                </div>
+                <div className="input-group">
+                  <label>Coins Redemption</label>
+                  <select
+                    value={settingsState.coins_redemption_enabled === "false" ? "false" : "true"}
+                    onChange={(e) => updateSettingsField("coins_redemption_enabled", e.target.value)}
+                    style={getStatusSelectStyle(settingsState.coins_redemption_enabled !== "false")}
+                  >
+                    <option value="true" style={{ background: "#1B5E20", color: "#fff" }}>Enabled — customers can use coins</option>
+                    <option value="false" style={{ background: "#B71C1C", color: "#fff" }}>Disabled — coins cannot be used</option>
+                  </select>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={async () => {
+                  const res = await executeAction({
+                    action: "settings-update",
+                    settings: {
+                      coins_redemption_enabled: settingsState.coins_redemption_enabled ?? "true",
+                      coins_min_order_amount: settingsState.coins_min_order_amount ?? "1000"
+                    }
+                  });
+                  if (res.success) alert("Coins redemption settings saved.");
+                }}
+              >
+                Save Coins Settings
+              </button>
+            </div>
+
             <div className="tab-actions-bar" style={{ display: "flex", justifyContent: "space-between", marginBottom: "20px", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
               <h4>Loyalty Wallet Coin Balances</h4>
               <div className="search-box-wrapper" style={{ display: "flex", alignItems: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "6px", padding: "5px 12px", width: "250px" }}>
@@ -2650,7 +2782,7 @@ export default function AdminDashboard({
         )}
 
         {/* ========================================================
-            TAB: STALL EVENTS CRUD
+            TAB: POP-UP EVENTS CRUD
             ======================================================== */}
         {activeTab === "events" && (
           <div className="console-tab-pane">
@@ -2671,7 +2803,7 @@ export default function AdminDashboard({
             </div>
 
             {filteredEventsList.length === 0 ? (
-              renderEmptyState("No stall events found matching search query")
+              renderEmptyState("No pop-up events found matching search query")
             ) : (
               <div className="table-responsive glass-effect" style={{ borderRadius: "8px" }}>
                 <table className="console-custom-table">
@@ -2741,7 +2873,7 @@ export default function AdminDashboard({
           <div className="console-tab-pane">
             <div className="tab-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
               <h3 className="admin-title">Upcoming Items Preview</h3>
-              <button className="btn-primary" onClick={() => setUpcomingItemForm({ mode: "create", name: "", description: "", image: "/upcoming_sushi.png" })}>
+              <button className="btn-primary" onClick={() => { setUpcomingImageUploading(false); setUpcomingItemForm({ mode: "create", name: "", description: "", image: "" }); }}>
                 <Plus size={16} /> Add Item
               </button>
             </div>
@@ -2754,7 +2886,7 @@ export default function AdminDashboard({
                       <h4 style={{ fontSize: '1.25rem', color: '#fff', marginBottom: '10px', fontFamily: 'var(--font-title)' }}>{item.name}</h4>
                       <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: '0.9rem', marginBottom: '20px', flex: 1, lineHeight: '1.5' }}>{item.description}</p>
                       <div style={{ display: 'flex', gap: '10px' }}>
-                        <button className="btn-secondary" style={{ flex: 1, borderColor: 'rgba(255,255,255,0.3)' }} onClick={() => setUpcomingItemForm({ mode: "edit", ...item })}>Edit</button>
+                        <button className="btn-secondary" style={{ flex: 1, borderColor: 'rgba(255,255,255,0.3)' }} onClick={() => { setUpcomingImageUploading(false); setUpcomingItemForm({ mode: "edit", ...item }); }}>Edit</button>
                         <button className="btn-secondary" style={{ flex: 1, color: '#ff4d4f', borderColor: 'rgba(255, 77, 79, 0.4)' }} onClick={() => handleUpcomingItemDelete(item.id)}>Delete</button>
                       </div>
                     </div>
@@ -2817,6 +2949,21 @@ export default function AdminDashboard({
           <div className="console-tab-pane">
             <form onSubmit={handleSettingsSubmit} className="glass-effect" style={{ padding: "30px", borderRadius: "8px", maxWidth: "800px" }}>
               <h4 style={{ borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: "10px", marginBottom: "20px" }}>Operational Settings parameters</h4>
+
+              <h5 style={{ margin: "0 0 15px 0", color: "#ffffff", fontSize: "14px" }}>Hero Section Video</h5>
+              <div className="input-group" style={{ marginBottom: "24px" }}>
+                <label>Hero Background Video URL</label>
+                <input
+                  type="url"
+                  value={settingsState.hero_video_url ?? DEFAULT_HERO_VIDEO_URL}
+                  onChange={(e) => updateSettingsField("hero_video_url", e.target.value)}
+                  placeholder="https://res.cloudinary.com/.../video.mp4"
+                  required
+                />
+                <p style={{ fontSize: "11px", color: "rgba(255,255,255,0.55)", marginTop: "8px", lineHeight: 1.5 }}>
+                  Paste any direct MP4 video link (Cloudinary or other host). This video plays in the homepage hero section.
+                </p>
+              </div>
               
               <div className="form-row-three" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px", marginBottom: "20px" }}>
                 <div className="input-group">
@@ -2840,6 +2987,29 @@ export default function AdminDashboard({
                 </div>
               </div>
 
+              <div className="form-row" style={{ display: "grid", gridTemplateColumns: "1fr", gap: "20px", marginBottom: "20px" }}>
+                <div className="input-group">
+                  <label>Main Location Map Link</label>
+                  <input
+                    type="url"
+                    value={settingsState.restaurant_map_link}
+                    onChange={(e) => updateSettingsField("restaurant_map_link", e.target.value)}
+                    placeholder="https://maps.app.goo.gl/..."
+                    required
+                  />
+                </div>
+                <div className="input-group">
+                  <label>Main Location Map Embed URL</label>
+                  <input
+                    type="url"
+                    value={settingsState.restaurant_map_embed}
+                    onChange={(e) => updateSettingsField("restaurant_map_embed", e.target.value)}
+                    placeholder="https://www.google.com/maps/embed?pb=..."
+                    required
+                  />
+                </div>
+              </div>
+
               <h5 style={{ margin: "25px 0 15px 0", color: "#ffffff", fontSize: "14px" }}>Logistics fees & Taxation (INR)</h5>
               <div className="form-row-four" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "15px", marginBottom: "20px" }}>
                 <div className="input-group">
@@ -2850,6 +3020,49 @@ export default function AdminDashboard({
                   <label>Service Tax / GST (%)</label>
                   <input type="text" inputMode="decimal" className="decimal-input" value={settingsState.gst_percent} onChange={(e) => updateSettingsField("gst_percent", sanitizeDecimalInput(e.target.value))} required />
                 </div>
+              </div>
+
+              <h5 style={{ margin: "25px 0 15px 0", color: "#ffffff", fontSize: "14px" }}>Delivery / Pickup Time Slots</h5>
+              <div style={{ marginBottom: "20px" }}>
+                {configuredTimeSlots.length === 0 ? (
+                  <p style={{ color: "rgba(255,255,255,0.6)", fontSize: "13px" }}>No time slots configured.</p>
+                ) : (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "16px" }}>
+                    {configuredTimeSlots.map((slot, index) => (
+                      <div
+                        key={`${slot.label}-${slot.startHour}-${index}`}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "12px",
+                          padding: "10px 12px",
+                          borderRadius: "8px",
+                          background: slot.enabled !== false ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.02)",
+                          border: slot.enabled !== false ? "1px solid rgba(255,255,255,0.08)" : "1px solid rgba(255,255,255,0.04)",
+                          opacity: slot.enabled !== false ? 1 : 0.65
+                        }}
+                      >
+                        <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                          <span style={{ color: "#fff", fontSize: "13px" }}>{slot.label}</span>
+                          <span style={{ color: "rgba(255,255,255,0.5)", fontSize: "11px" }}>
+                            {slot.enabled !== false ? "Visible to customers" : "Hidden from customers"}
+                          </span>
+                        </div>
+                        <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                          <select
+                            value={slot.enabled !== false ? "enabled" : "disabled"}
+                            onChange={(e) => setDeliveryTimeSlotEnabled(index, e.target.value === "enabled")}
+                            style={getStatusSelectStyle(slot.enabled !== false)}
+                          >
+                            <option value="enabled" style={{ background: "#1B5E20", color: "#fff" }}>Enabled</option>
+                            <option value="disabled" style={{ background: "#B71C1C", color: "#fff" }}>Disabled</option>
+                          </select>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <h5 style={{ margin: "25px 0 15px 0", color: "#ffffff", fontSize: "14px" }}>Restaurant Timings</h5>
@@ -2885,7 +3098,7 @@ export default function AdminDashboard({
             <div className="drawer-body">
               <div className="drawer-section">
                 <span className="section-label">ORDER METADATA</span>
-                <p><strong>Order ID:</strong> {selectedOrder.id}</p>
+                <p><strong>Order ID:</strong> {selectedOrder.displayOrderId || formatOrderNumber(selectedOrder.orderNumber) || selectedOrder.id}</p>
                 <p><strong>Created At:</strong> {new Date(selectedOrder.createdAt).toLocaleString()}</p>
                 <p><strong>Status:</strong> <span className={`status-pill ${selectedOrder.statusClass}`}>{selectedOrder.status}</span></p>
               </div>
@@ -2974,6 +3187,19 @@ export default function AdminDashboard({
                   </button>
                 </div>
               )}
+
+              {isOrderDelivered(selectedOrder.status) && (
+                <div style={{ marginTop: "20px", paddingTop: "16px", borderTop: "1px solid rgba(255,255,255,0.1)" }}>
+                  <button
+                    type="button"
+                    className="btn-status-transition preparing"
+                    style={{ width: "100%", justifyContent: "center", padding: "10px 16px" }}
+                    onClick={() => markOrderPending(selectedOrder.id)}
+                  >
+                    Revert to Pending
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -3057,7 +3283,7 @@ export default function AdminDashboard({
       {eventForm && (
         <div className="details-overlay-backdrop" style={{ display: "flex", justifyContent: "center", alignItems: "center" }}>
           <div className="form-modal-box glass-dark-effect" style={{ background: "rgba(10, 15, 12, 0.95)", border: "1px solid rgba(212, 175, 55, 0.2)", backdropFilter: "blur(20px)" }}>
-            <h4 style={{ fontFamily: "var(--font-display)" }}>{eventForm.mode === "create" ? "Create Stall Event" : "Modify Stall Event"}</h4>
+            <h4 style={{ fontFamily: "var(--font-display)" }}>{eventForm.mode === "create" ? "Create Pop-up Event" : "Modify Pop-up Event"}</h4>
             <form onSubmit={handleEventSubmit}>
               <div className="input-group" style={{ marginBottom: "15px" }}>
                 <label>Event Title</label>
@@ -3065,7 +3291,7 @@ export default function AdminDashboard({
                   type="text" 
                   value={eventForm.title} 
                   onChange={(e) => setEventForm({...eventForm, title: e.target.value})} 
-                  placeholder="e.g. Startup Expo Kitchen Stall"
+                  placeholder="e.g. Startup Expo Kitchen Pop-up"
                   required 
                 />
               </div>
@@ -3076,7 +3302,7 @@ export default function AdminDashboard({
                   type="text" 
                   value={eventForm.location} 
                   onChange={(e) => setEventForm({...eventForm, location: e.target.value})} 
-                  placeholder="e.g. T-Hub Stall #12, Gachibowli"
+                  placeholder="e.g. T-Hub Pop-up #12, Gachibowli"
                   required
                 />
               </div>
@@ -3120,7 +3346,7 @@ export default function AdminDashboard({
                   rows="4" 
                   value={eventForm.description} 
                   onChange={(e) => setEventForm({...eventForm, description: e.target.value})} 
-                  placeholder="Write details about the pop-up stall, registration benefits, startup hubs, free tastings..."
+                  placeholder="Write details about the pop-up, registration benefits, startup hubs, free tastings..."
                   required
                 />
               </div>
@@ -3138,7 +3364,7 @@ export default function AdminDashboard({
       {upcomingItemForm && (
         <div className="modal-overlay">
           <div className="modal-content glass-effect" style={{ maxWidth: '800px', width: '100%', padding: '30px', position: 'relative' }}>
-            <button className="btn-close" onClick={() => setUpcomingItemForm(null)} style={{ position: 'absolute', top: '20px', right: '20px' }}>×</button>
+            <button className="btn-close" onClick={() => { setUpcomingImageUploading(false); setUpcomingItemForm(null); }} style={{ position: 'absolute', top: '20px', right: '20px' }}>×</button>
             <h3 className="admin-title" style={{ marginBottom: '25px' }}>{upcomingItemForm.mode === "create" ? "Add Upcoming Item" : "Edit Upcoming Item"}</h3>
             <div style={{ display: 'flex', gap: '30px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
               <form onSubmit={handleUpcomingItemSubmit} style={{ flex: '1 1 100%' }}>
@@ -3152,16 +3378,13 @@ export default function AdminDashboard({
                   />
                 </div>
 
-                <div className="input-group" style={{ marginBottom: "20px" }}>
-                  <label>Image URL</label>
-                  <input 
-                    type="text" 
-                    value={upcomingItemForm.image} 
-                    onChange={(e) => setUpcomingItemForm({...upcomingItemForm, image: e.target.value})} 
-                    placeholder="e.g. /upcoming_sushi.png"
-                    required
-                  />
-                </div>
+                <ProductImageUpload
+                  label="Item Image"
+                  inputId="upcoming-item-image-file-input"
+                  imageUrl={upcomingItemForm.image || ""}
+                  onImageUrlChange={(url) => setUpcomingItemForm({ ...upcomingItemForm, image: url })}
+                  onUploadingChange={setUpcomingImageUploading}
+                />
 
                 <div className="input-group" style={{ marginBottom: "25px" }}>
                   <label>Description</label>
@@ -3175,7 +3398,7 @@ export default function AdminDashboard({
 
                 <div className="form-actions" style={{ justifyContent: 'flex-start', gap: '15px' }}>
                   <button type="submit" className="btn-primary">{upcomingItemForm.mode === "create" ? "Save Item" : "Save Changes"}</button>
-                  <button type="button" className="btn-secondary" onClick={() => setUpcomingItemForm(null)}>Cancel</button>
+                  <button type="button" className="btn-secondary" onClick={() => { setUpcomingImageUploading(false); setUpcomingItemForm(null); }}>Cancel</button>
                 </div>
               </form>
             </div>

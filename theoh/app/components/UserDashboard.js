@@ -4,8 +4,10 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { Award, Package, MapPin, Coins, Phone, Mail } from "lucide-react";
 import LocationVerifierModal from "./LocationVerifierModal";
 import OrderDetailsModal from "./OrderDetailsModal";
+import { getOrderDisplayId } from "../lib/orderNumber";
 import { normalizeProfileAddress } from "../lib/profileAddress";
 import { hasMapLinkInAddress } from "../lib/delivery";
+import { getRestaurantMapLink } from "../lib/restaurantLocation";
 import { isActiveOrderStatus, isPreviousOrderStatus } from "../lib/orderStatus";
 
 function getDisplayAddress(addr) {
@@ -19,26 +21,19 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
   const [successMsg, setSuccessMsg] = useState("");
   const [isLocationVerifierOpen, setIsLocationVerifierOpen] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState(null);
-  const [deskSettings, setDeskSettings] = useState({
-    restaurant_name: "THE OH !",
-    restaurant_phone: "+1 (800) 902-1402",
-    restaurant_email: "concierge@theohreserve.com",
-    restaurant_address: "Malkam Cheruvu Heritage Rocks, Hyderabad",
-    packing_charge: "10.00",
-    gst_percent: "8",
-    open_time: "10:00",
-    close_time: "23:00"
-  });
+  const [deskSettings, setDeskSettings] = useState(null);
+  const [deskSettingsLoading, setDeskSettingsLoading] = useState(true);
 
   useEffect(() => {
     fetch("/api/menu")
       .then((res) => res.json())
       .then((data) => {
         if (data.success && data.settings) {
-          setDeskSettings((prev) => ({ ...prev, ...data.settings }));
+          setDeskSettings(data.settings);
         }
       })
-      .catch((err) => console.error("Failed to load desk settings:", err));
+      .catch((err) => console.error("Failed to load desk settings:", err))
+      .finally(() => setDeskSettingsLoading(false));
   }, []);
 
   const onFetchProfileRef = useRef(onFetchProfile);
@@ -235,7 +230,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
 
   const renderOrderRow = (order, idx) => (
     <div key={order.id || idx} className="order-row">
-      <span className="order-id">{order.id ? `#${String(order.id).slice(-8).toUpperCase()}` : "Confirmed"}</span>
+      <span className="order-id">{getOrderDisplayId(order) || "Confirmed"}</span>
       <span className="order-date">{order.date}</span>
       <span className="order-items" title={order.items}>{order.items}</span>
       <span className="order-total">₹{Number(order.total || order.grandTotal || 0).toFixed(2)}</span>
@@ -329,31 +324,58 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
             <h4>Contact Us</h4>
           </div>
           <div className="address-content" style={{ marginTop: "10px" }}>
-            <p style={{ fontWeight: 600, fontSize: "14px", color: "#111", margin: "0 0 12px" }}>
-              {deskSettings.restaurant_name || "THE OH !"}
-            </p>
-            <div style={{ display: "flex", flexDirection: "column", gap: "10px", fontSize: "13px", color: "#444" }}>
-              <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
-                <Phone size={14} style={{ marginTop: "2px", flexShrink: 0, color: "var(--primary-brand)" }} />
-                <a href={`tel:${(deskSettings.restaurant_phone || "").replace(/\s/g, "")}`} style={{ color: "#111", textDecoration: "none" }}>
-                  {deskSettings.restaurant_phone || "—"}
-                </a>
+            {deskSettingsLoading ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                <div className="skeleton" style={{ height: "16px", width: "45%", marginBottom: "4px" }} />
+                <div className="skeleton" style={{ height: "14px", width: "70%" }} />
+                <div className="skeleton" style={{ height: "14px", width: "85%" }} />
+                <div className="skeleton" style={{ height: "14px", width: "90%" }} />
+                <div className="skeleton" style={{ height: "12px", width: "50%", marginTop: "4px" }} />
               </div>
-              <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
-                <Mail size={14} style={{ marginTop: "2px", flexShrink: 0, color: "var(--primary-brand)" }} />
-                <a href={`mailto:${deskSettings.restaurant_email || ""}`} style={{ color: "#111", textDecoration: "none" }}>
-                  {deskSettings.restaurant_email || "—"}
-                </a>
-              </div>
-              <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
-                <MapPin size={14} style={{ marginTop: "2px", flexShrink: 0, color: "var(--primary-brand)" }} />
-                <span>{deskSettings.restaurant_address || "—"}</span>
-              </div>
-            </div>
-            {(deskSettings.open_time || deskSettings.close_time) && (
-              <p style={{ fontSize: "12px", color: "#666", marginTop: "12px", marginBottom: 0 }}>
-                Hours: {deskSettings.open_time || "10:00"} – {deskSettings.close_time || "23:00"}
-              </p>
+            ) : deskSettings ? (
+              <>
+                <p style={{ fontWeight: 600, fontSize: "14px", color: "#111", margin: "0 0 12px" }}>
+                  {deskSettings.restaurant_name || "THE OH !"}
+                </p>
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px", fontSize: "13px", color: "#444" }}>
+                  {deskSettings.restaurant_phone && (
+                    <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
+                      <Phone size={14} style={{ marginTop: "2px", flexShrink: 0, color: "var(--primary-brand)" }} />
+                      <a href={`tel:${deskSettings.restaurant_phone.replace(/\s/g, "")}`} style={{ color: "#111", textDecoration: "none" }}>
+                        {deskSettings.restaurant_phone}
+                      </a>
+                    </div>
+                  )}
+                  {deskSettings.restaurant_email && (
+                    <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
+                      <Mail size={14} style={{ marginTop: "2px", flexShrink: 0, color: "var(--primary-brand)" }} />
+                      <a href={`mailto:${deskSettings.restaurant_email}`} style={{ color: "#111", textDecoration: "none" }}>
+                        {deskSettings.restaurant_email}
+                      </a>
+                    </div>
+                  )}
+                  {deskSettings.restaurant_address && (
+                    <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
+                      <MapPin size={14} style={{ marginTop: "2px", flexShrink: 0, color: "var(--primary-brand)" }} />
+                      <a
+                        href={getRestaurantMapLink(deskSettings)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ color: "#111", textDecoration: "none" }}
+                      >
+                        {deskSettings.restaurant_address}
+                      </a>
+                    </div>
+                  )}
+                </div>
+                {(deskSettings.open_time || deskSettings.close_time) && (
+                  <p style={{ fontSize: "12px", color: "#666", marginTop: "12px", marginBottom: 0 }}>
+                    Hours: {deskSettings.open_time || "—"} – {deskSettings.close_time || "—"}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p style={{ fontSize: "13px", color: "#666", margin: 0 }}>Contact details are temporarily unavailable.</p>
             )}
           </div>
         </div>
@@ -515,7 +537,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
       {selectedOrder && (
         <OrderDetailsModal
           order={selectedOrder}
-          settings={deskSettings}
+          settings={deskSettings || {}}
           onClose={() => setSelectedOrder(null)}
         />
       )}

@@ -2,10 +2,6 @@ import crypto from "crypto";
 import { cookies } from "next/headers";
 
 export const ADMIN_EMAILS = [
-  "theoh2026hyd@gmail.com",
-  "ugadiharshavardhan@gmail.com",
-  "videshthota889@gmail.com"
-];
 
 /** Primary admin inbox (legacy export) */
 export const ADMIN_EMAIL = ADMIN_EMAILS[0];

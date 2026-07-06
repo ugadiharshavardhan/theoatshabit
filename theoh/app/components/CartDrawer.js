@@ -3,6 +3,7 @@
 import { X, Trash2, ArrowRight, Award, Plus, Minus, ExternalLink } from "lucide-react";
 import { getItemBaseName } from "../lib/cartDisplay";
 import { getCartLineCalories } from "../lib/productCalories";
+import { canRedeemCoins, getCoinsRedemptionSettings } from "../lib/settings";
 import ItemSizeBadge from "./ItemSizeBadge";
 
 export default function CartDrawer({ 
@@ -28,8 +29,12 @@ export default function CartDrawer({
   };
 
   const subtotal = calculateSubtotal();
-  const coinDiscountVal = coinDiscountApplied ? Math.min(subtotal, userCoins * 1) : 0;
-  const taxRate = 0.08;
+  const coinsRedemptionSettings = getCoinsRedemptionSettings(settings);
+  const coinsCanRedeem = canRedeemCoins(settings, subtotal);
+  const coinDiscountVal =
+    coinDiscountApplied && coinsCanRedeem ? Math.min(subtotal, userCoins * 1) : 0;
+  const gstPercent = parseFloat(settings.gst_percent);
+  const taxRate = !Number.isNaN(gstPercent) ? gstPercent / 100 : 0.08;
   const taxableAmount = Math.max(0, subtotal - coinDiscountVal);
   const tax = taxableAmount * taxRate;
 
@@ -44,7 +49,7 @@ export default function CartDrawer({
       tax,
       grandTotal,
       couponCode: "",
-      useCoins: coinDiscountApplied,
+      useCoins: coinDiscountApplied && coinsCanRedeem,
       userCoins
     });
     onClose();
@@ -165,12 +170,13 @@ export default function CartDrawer({
           <div className="drawer-footer">
             
             {/* Coin reward checkbox */}
-            {userCoins > 0 && (
+            {userCoins > 0 && coinsRedemptionSettings.enabled && (
               <div className="coin-reward-toggle">
-                <label className="coin-label">
+                <label className="coin-label" style={{ opacity: coinsCanRedeem ? 1 : 0.75 }}>
                   <input
                     type="checkbox"
-                    checked={coinDiscountApplied}
+                    checked={coinDiscountApplied && coinsCanRedeem}
+                    disabled={!coinsCanRedeem}
                     onChange={(e) => setCoinDiscountApplied(e.target.checked)}
                     className="coin-checkbox"
                   />
@@ -178,13 +184,22 @@ export default function CartDrawer({
                     <span className="coin-title">
                       <Award size={14} className="icon-gold" /> Redeem {userCoins} Loyalty Coins
                     </span>
-                    <span className="coin-desc">Save up to ₹{(userCoins * 1).toFixed(2)} on this order</span>
+                    <span className="coin-desc">
+                      {coinsCanRedeem
+                        ? `Save up to ₹${(userCoins * 1).toFixed(2)} on this order`
+                        : `Available when item total is ₹${coinsRedemptionSettings.minOrderAmount.toFixed(0)} or more (current: ₹${subtotal.toFixed(2)})`}
+                    </span>
                   </div>
                 </label>
-                {coinDiscountApplied && (
+                {coinDiscountApplied && coinsCanRedeem && (
                   <span className="coin-discount-val">-₹{coinDiscountVal.toFixed(2)}</span>
                 )}
               </div>
+            )}
+            {userCoins > 0 && !coinsRedemptionSettings.enabled && (
+              <p style={{ fontSize: "11px", color: "rgba(255,255,255,0.55)", marginBottom: "12px" }}>
+                Coin redemption is currently disabled.
+              </p>
             )}
 
             {/* Pricing Details */}
@@ -193,14 +208,14 @@ export default function CartDrawer({
                 <span>Subtotal</span>
                 <span>₹{subtotal.toFixed(2)}</span>
               </div>
-              {coinDiscountApplied && (
+              {coinDiscountApplied && coinsCanRedeem && (
                 <div className="summary-row saving">
                   <span>Loyalty Reward Savings</span>
                   <span>-₹{coinDiscountVal.toFixed(2)}</span>
                 </div>
               )}
               <div className="summary-row">
-                <span>Taxes & Luxury Levy (8%)</span>
+                <span>GST{!Number.isNaN(gstPercent) ? ` (${gstPercent}%)` : ""}</span>
                 <span>₹{tax.toFixed(2)}</span>
               </div>
               <div className="summary-row">

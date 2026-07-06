@@ -7,13 +7,15 @@ import ProductDetailsModal from "./ProductDetailsModal";
 import TermsOfServiceBlock from "./TermsOfServiceBlock";
 import { hasMapLinkInAddress, getDeliveryRouteMapEmbedUrl, getDeliveryRouteMapLink } from "../lib/delivery";
 import { calculateCoinsEarned } from "../lib/coins";
-import { getSettingNumber, hasSettingsLoaded } from "../lib/settings";
+import { getSettingNumber, hasSettingsLoaded, canRedeemCoins, getCoinsRedemptionSettings } from "../lib/settings";
+import { getDeliveryTimeSlots, filterAvailableTimeSlots } from "../lib/deliveryTimeSlots";
 
 export default function CheckoutStepper({ 
   orderSummary, 
   cartItems, 
   onOrderSuccess, 
   onClose,
+  onAddMoreItems,
   addUserCoins,
   onViewDashboard,
   onNavigateAfterSuccess,
@@ -197,6 +199,18 @@ export default function CheckoutStepper({
   }, [addressData.location, addressData.diningMode]);
 
   const RESERVE10_MIN = 350;
+  const deliveryTimeSlots = useMemo(() => getDeliveryTimeSlots(settings), [settings]);
+  const availableTimeSlots = useMemo(
+    () => filterAvailableTimeSlots(deliveryTimeSlots, addressData.deliveryDate),
+    [deliveryTimeSlots, addressData.deliveryDate]
+  );
+
+  const couponMeetsMinimum = (coupon, subtotal) => {
+    const minAmount = parseFloat(coupon.min_order_amount || 0);
+    if (minAmount > 0) return subtotal >= minAmount;
+    if (coupon.code?.toUpperCase() === "RESERVE10") return subtotal >= RESERVE10_MIN;
+    return true;
+  };
 
   const liveSubtotal = useMemo(
     () =>
@@ -209,13 +223,17 @@ export default function CheckoutStepper({
 
   const gstRate = gstPercent !== null ? gstPercent / 100 : 0;
   const availableCoins = userCoins || orderSummary.userCoins || 0;
+  const coinsRedemptionSettings = useMemo(() => getCoinsRedemptionSettings(settings), [settings]);
+  const coinsCanRedeem = useMemo(
+    () => canRedeemCoins(settings, liveSubtotal),
+    [settings, liveSubtotal]
+  );
 
   // Coins discount: 1 coin = ₹1, capped at subtotal
-  const localCoinDiscount = useCoinsLocal
-    ? Math.min(liveSubtotal, availableCoins * 1)
-    : orderSummary.useCoins
-    ? Math.min(liveSubtotal, availableCoins * 1)
-    : 0;
+  const localCoinDiscount =
+    coinsCanRedeem && (useCoinsLocal || orderSummary.useCoins)
+      ? Math.min(liveSubtotal, availableCoins * 1)
+      : 0;
 
   const appliedPromoVal =
     localPromoPercent > 0
@@ -233,10 +251,91 @@ export default function CheckoutStepper({
     if (coupon.phone_restriction && coupon.phone_restriction.trim() !== addressData.phone.trim()) return false;
     if (code.includes("WELCOME") && userOrderCount > 0) return false;
     if (code.includes("RESERVE") && code !== "RESERVE10" && userOrderCount === 0) return false;
-    if (code === "RESERVE10" && liveSubtotal < RESERVE10_MIN) return false;
+    if (code === "RESERVE10" && !couponMeetsMinimum({ code, min_order_amount: RESERVE10_MIN }, liveSubtotal)) return false;
+    if (!couponMeetsMinimum(coupon, liveSubtotal)) return false;
     if (code !== "RESERVE10" && usedCouponCodes.includes(code)) return false;
     return true;
   }), [allSelectableCodes, addressData.phone, userOrderCount, usedCouponCodes, liveSubtotal]);
+
+  const visibleCoupons = useMemo(() => {
+    const cleanPhone = addressData.phone.replace(/[^0-9]/g, "");
+    return allSelectableCodes.filter((coupon) => {
+      if (coupon.phone_restriction && coupon.phone_restriction.trim() !== addressData.phone.trim()) {
+        return false;
+      }
+      return cleanPhone.length >= 10 || !coupon.phone_restriction;
+    });
+  }, [allSelectableCodes, addressData.phone]);
+
+  const getCouponMinAmount = (coupon) => {
+    const code = coupon.code.toUpperCase();
+    const minAmount = parseFloat(coupon.min_order_amount || 0);
+    if (minAmount > 0) return minAmount;
+    if (code === "RESERVE10") return RESERVE10_MIN;
+    return 0;
+  };
+
+  const getCouponEligibilityMessage = (coupon) => {
+    const code = coupon.code.toUpperCase();
+    const effectiveMin = getCouponMinAmount(coupon);
+    const minNote =
+      effectiveMin > 0 ? ` Minimum order ₹${effectiveMin.toFixed(0)}.` : "";
+
+    if (code.includes("WELCOME") && userOrderCount > 0) {
+      return {
+        eligible: false,
+        message: `Not eligible — first-time customers only.${minNote}`
+      };
+    }
+    if (code.includes("RESERVE") && code !== "RESERVE10" && userOrderCount === 0) {
+      return { eligible: false, message: "Not eligible — returning customers only." };
+    }
+    if (code !== "RESERVE10" && usedCouponCodes.includes(code)) {
+      return { eligible: false, message: "Not eligible — you have already used this coupon." };
+    }
+    if (effectiveMin > 0 && liveSubtotal < effectiveMin) {
+      const welcomeLead = code.includes("WELCOME") ? "first-time offer, " : "";
+      return {
+        eligible: false,
+        message: `Not eligible — ${welcomeLead}minimum item total ₹${effectiveMin.toFixed(0)} required (current: ₹${liveSubtotal.toFixed(2)}).`
+      };
+    }
+    if (effectiveMin > 0) {
+      return {
+        eligible: true,
+        message:
+          code.includes("WELCOME")
+            ? `Eligible — first-time offer, min order ₹${effectiveMin.toFixed(0)}.`
+            : `Eligible — item total meets the ₹${effectiveMin.toFixed(0)} minimum.`
+      };
+    }
+    if (code.includes("WELCOME")) {
+      return {
+        eligible: true,
+        message: "Eligible — first-time customer offer, no minimum order."
+      };
+    }
+    return { eligible: true, message: "Eligible — no minimum order amount required." };
+  };
+
+  const getCouponDropdownHint = (coupon) => {
+    const { eligible, message } = getCouponEligibilityMessage(coupon);
+    const effectiveMin = getCouponMinAmount(coupon);
+    const isWelcome = coupon.code.toUpperCase().includes("WELCOME");
+
+    if (eligible) {
+      if (effectiveMin > 0) {
+        return isWelcome
+          ? `Available — first-time only, min ₹${effectiveMin.toFixed(0)}`
+          : `Available — min order ₹${effectiveMin.toFixed(0)}`;
+      }
+      if (isWelcome) {
+        return "Available — first-time customers only";
+      }
+      return "Available — select to apply";
+    }
+    return message.replace(/^Not eligible —\s*/i, "Need: ");
+  };
 
   const handleOfferSelect = (selectedCode) => {
     if (!selectedCode) {
@@ -251,8 +350,12 @@ export default function CheckoutStepper({
     if (!selected) {
       setLocalPromoCode("");
       setLocalPromoPercent(0);
-      if (selectedCode.toUpperCase() === "RESERVE10" && liveSubtotal < RESERVE10_MIN) {
+      const fallback = allSelectableCodes.find((c) => c.code.toUpperCase() === selectedCode.toUpperCase());
+      const minAmount = parseFloat(fallback?.min_order_amount || 0);
+      if (selectedCode.toUpperCase() === "RESERVE10" && !couponMeetsMinimum({ code: "RESERVE10", min_order_amount: RESERVE10_MIN }, liveSubtotal)) {
         setCouponError(`RESERVE10 requires item total of ₹${RESERVE10_MIN} or more (current: ₹${liveSubtotal.toFixed(2)}).`);
+      } else if (minAmount > 0 && liveSubtotal < minAmount) {
+        setCouponError(`${selectedCode} requires a minimum order amount of ₹${minAmount.toFixed(0)} (current: ₹${liveSubtotal.toFixed(2)}).`);
       } else {
         setCouponError("This offer or coupon is not available for your account.");
       }
@@ -276,20 +379,42 @@ export default function CheckoutStepper({
     if (!stillValid) {
       setLocalPromoCode("");
       setLocalPromoPercent(0);
-      if (code === "RESERVE10" && liveSubtotal < RESERVE10_MIN) {
+      if (code === "RESERVE10" && !couponMeetsMinimum({ code, min_order_amount: RESERVE10_MIN }, liveSubtotal)) {
         setCouponError(`RESERVE10 requires item total of ₹${RESERVE10_MIN} or more. Add more items to use this coupon.`);
-      } else if (code.includes("WELCOME") && userOrderCount > 0) {
-        setCouponError("Welcome coupon is not applicable for returning customers.");
-      } else if (code.includes("RESERVE") && code !== "RESERVE10" && userOrderCount === 0) {
-        setCouponError("This reserve coupon is only for returning customers.");
-      } else if (usedCouponCodes.includes(code) && code !== "RESERVE10") {
-        setCouponError("You have already used this offer or coupon.");
       } else {
-        setCouponError("Selected offer or coupon is no longer available.");
+        const selected = allSelectableCodes.find((c) => c.code.toUpperCase() === code);
+        const minAmount = parseFloat(selected?.min_order_amount || 0);
+        if (minAmount > 0 && liveSubtotal < minAmount) {
+          setCouponError(`${code} requires a minimum order amount of ₹${minAmount.toFixed(0)}. Add more items to use this coupon.`);
+        } else if (code.includes("WELCOME") && userOrderCount > 0) {
+          setCouponError("Welcome coupon is not applicable for returning customers.");
+        } else if (code.includes("RESERVE") && code !== "RESERVE10" && userOrderCount === 0) {
+          setCouponError("This reserve coupon is only for returning customers.");
+        } else if (usedCouponCodes.includes(code) && code !== "RESERVE10") {
+          setCouponError("You have already used this offer or coupon.");
+        } else {
+          setCouponError("Selected offer or coupon is no longer available.");
+        }
       }
       setCouponSuccess("");
     }
-  }, [userOrderCount, usedCouponCodes, localPromoCode, applicableCoupons, liveSubtotal]);
+  }, [userOrderCount, usedCouponCodes, localPromoCode, applicableCoupons, liveSubtotal, allSelectableCodes]);
+
+  useEffect(() => {
+    if (!coinsCanRedeem && useCoinsLocal) {
+      setUseCoinsLocal(false);
+    }
+  }, [coinsCanRedeem, useCoinsLocal]);
+
+  useEffect(() => {
+    if (!addressData.deliveryTimeSlot) return;
+    const stillAvailable = availableTimeSlots.some(
+      (slot) => slot.label === addressData.deliveryTimeSlot
+    );
+    if (!stillAvailable) {
+      setAddressData((prev) => ({ ...prev, deliveryTimeSlot: "" }));
+    }
+  }, [availableTimeSlots, addressData.deliveryTimeSlot]);
 
   useEffect(() => {
     if (!syncedPhone) return;
@@ -428,6 +553,14 @@ export default function CheckoutStepper({
 
   const handleLeaveCheckout = () => {
     if (onClose) onClose();
+  };
+
+  const handleAddMoreItems = () => {
+    if (onAddMoreItems) {
+      onAddMoreItems();
+      return;
+    }
+    handleLeaveCheckout();
   };
 
   const handleSuccessNavigate = (target) => {
@@ -618,7 +751,7 @@ export default function CheckoutStepper({
           cartItems,
           customerPhone: addressData.phone,
           couponCode: localPromoCode || orderSummary.couponCode,
-          useCoins: useCoinsLocal || orderSummary.useCoins,
+          useCoins: coinsCanRedeem && (useCoinsLocal || orderSummary.useCoins),
           customerName: addressData.name,
           receiverName: addressData.name,
           receiverPhone: addressData.phone,
@@ -871,55 +1004,76 @@ export default function CheckoutStepper({
               ))}
             </div>
 
+            <div style={{ marginBottom: "20px", textAlign: "left" }}>
+              <button
+                type="button"
+                className="btn-secondary btn-compact"
+                onClick={handleAddMoreItems}
+                style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+              >
+                <ShoppingCart size={14} /> Add more items
+              </button>
+            </div>
+
             <div className="checkout-math-summary">
               {/* Discounts Section */}
               <div style={{ width: "100%", textAlign: "left", marginBottom: "20px" }}>
                 <h5 style={{ color: "var(--accent-gold)", marginBottom: "10px", fontSize: "13px", textTransform: "uppercase", letterSpacing: "1px" }}>Discounts & Offers</h5>
                 
                 {/* Coins Toggle */}
-                {availableCoins > 0 && (
+                {availableCoins > 0 && coinsRedemptionSettings.enabled && (
                   <div style={{
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "space-between",
-                    background: useCoinsLocal ? "rgba(46, 125, 50, 0.08)" : "rgba(0, 0, 0, 0.02)",
-                    border: useCoinsLocal ? "1px solid #2E7D32" : "1px solid rgba(0,0,0,0.08)",
+                    background: useCoinsLocal && coinsCanRedeem ? "rgba(46, 125, 50, 0.08)" : "rgba(0, 0, 0, 0.02)",
+                    border: useCoinsLocal && coinsCanRedeem ? "1px solid #2E7D32" : "1px solid rgba(0,0,0,0.08)",
                     borderRadius: "10px",
                     padding: "12px 16px",
                     marginBottom: "15px",
-                    cursor: "pointer",
-                    transition: "all 0.2s"
-                  }} onClick={() => setUseCoinsLocal(!useCoinsLocal)}>
+                    cursor: coinsCanRedeem ? "pointer" : "default",
+                    transition: "all 0.2s",
+                    opacity: coinsCanRedeem ? 1 : 0.75
+                  }} onClick={() => coinsCanRedeem && setUseCoinsLocal(!useCoinsLocal)}>
                     <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                      <Award size={18} color={useCoinsLocal ? "#2E7D32" : "var(--accent-gold)"} />
+                      <Award size={18} color={useCoinsLocal && coinsCanRedeem ? "#2E7D32" : "var(--accent-gold)"} />
                       <div>
                         <p style={{ fontSize: "13px", fontWeight: 600, margin: 0, color: "var(--text-charcoal)" }}>
                           Use {availableCoins} Coins (₹{availableCoins} off)
                         </p>
                         <p style={{ fontSize: "11px", color: "var(--text-muted)", margin: "2px 0 0 0" }}>
-                          1 Coin = ₹1 • You earn {coinsToEarn} coins (2% of item total)
+                          {coinsCanRedeem
+                            ? `1 Coin = ₹1 • You earn ${coinsToEarn} coins (2% of item total)`
+                            : `Coins can be used when item total is ₹${coinsRedemptionSettings.minOrderAmount.toFixed(0)} or more (current: ₹${liveSubtotal.toFixed(2)}).`}
                         </p>
                       </div>
                     </div>
-                    <div style={{
-                      width: "40px", height: "22px",
-                      borderRadius: "11px",
-                      background: useCoinsLocal ? "#2E7D32" : "rgba(0,0,0,0.15)",
-                      position: "relative",
-                      transition: "all 0.2s"
-                    }}>
+                    {coinsCanRedeem && (
                       <div style={{
-                        width: "18px", height: "18px",
-                        borderRadius: "50%",
-                        background: "#fff",
-                        position: "absolute",
-                        top: "2px",
-                        left: useCoinsLocal ? "20px" : "2px",
-                        transition: "all 0.2s",
-                        boxShadow: "0 1px 3px rgba(0,0,0,0.2)"
-                      }} />
-                    </div>
+                        width: "40px", height: "22px",
+                        borderRadius: "11px",
+                        background: useCoinsLocal ? "#2E7D32" : "rgba(0,0,0,0.15)",
+                        position: "relative",
+                        transition: "all 0.2s"
+                      }}>
+                        <div style={{
+                          width: "18px", height: "18px",
+                          borderRadius: "50%",
+                          background: "#fff",
+                          position: "absolute",
+                          top: "2px",
+                          left: useCoinsLocal ? "20px" : "2px",
+                          transition: "all 0.2s",
+                          boxShadow: "0 1px 3px rgba(0,0,0,0.2)"
+                        }} />
+                      </div>
+                    )}
                   </div>
+                )}
+                {availableCoins > 0 && !coinsRedemptionSettings.enabled && (
+                  <p style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "15px" }}>
+                    Coin redemption is currently disabled by the restaurant.
+                  </p>
                 )}
 
                 {/* Offer / Coupon Dropdown */}
@@ -940,24 +1094,34 @@ export default function CheckoutStepper({
                     marginBottom: "10px"
                   }}
                 >
-                  <option value="">Coupons</option>
-                  {applicableCoupons.map((coupon) => (
-                    <option key={coupon.code} value={coupon.code}>
-                      {coupon.label ? `${coupon.label} — ` : ""}{coupon.code} ({coupon.discount_percent}% off)
+                  <option value="">Select a coupon</option>
+                  {addressData.phone.replace(/[^0-9]/g, "").length >= 10 ? (
+                    visibleCoupons.map((coupon) => {
+                      const eligible = applicableCoupons.some(
+                        (c) => c.code.toUpperCase() === coupon.code.toUpperCase()
+                      );
+                      const hint = getCouponDropdownHint(coupon);
+                      return (
+                        <option key={coupon.code} value={coupon.code} disabled={!eligible}>
+                          {coupon.label ? `${coupon.label} — ` : ""}
+                          {coupon.code} ({parseFloat(coupon.discount_percent)}% off) — {hint}
+                        </option>
+                      );
+                    })
+                  ) : (
+                    <option value="" disabled>
+                      Enter phone in Dining step to view coupons
                     </option>
-                  ))}
+                  )}
                 </select>
-                {liveSubtotal < RESERVE10_MIN &&
-                  allSelectableCodes.some((c) => c.code.toUpperCase() === "RESERVE10") && (
-                  <p style={{ fontSize: "11px", color: "#b45309", marginBottom: "10px" }}>
-                    RESERVE10 — 10% off when item total is ₹{RESERVE10_MIN} or more (current: ₹{liveSubtotal.toFixed(2)})
+                {addressData.phone.replace(/[^0-9]/g, "").length >= 10 && visibleCoupons.length === 0 && (
+                  <p style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "15px" }}>
+                    No coupons are available for your account.
                   </p>
                 )}
-                {applicableCoupons.length === 0 && (
+                {addressData.phone.replace(/[^0-9]/g, "").length < 10 && (
                   <p style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "15px" }}>
-                    {addressData.phone.replace(/[^0-9]/g, "").length >= 10
-                      ? "No coupons are available for this order."
-                      : "Enter your phone in the Dining step to see personalized coupons."}
+                    Enter your phone in the Dining step to see personalized coupons.
                   </p>
                 )}
                 {couponSuccess && <p style={{ fontSize: "12px", color: "#4CAF50", marginTop: "10px" }}>{couponSuccess}</p>}
@@ -1198,34 +1362,16 @@ export default function CheckoutStepper({
                     }}
                   >
                     <option value="">Select Time</option>
-                    {[
-                      { label: "10:00 AM - 11:00 AM", startHour: 10 },
-                      { label: "11:00 AM - 12:00 PM", startHour: 11 },
-                      { label: "12:00 PM - 1:00 PM", startHour: 12 },
-                      { label: "1:00 PM - 2:00 PM", startHour: 13 },
-                      { label: "2:00 PM - 3:00 PM", startHour: 14 },
-                      { label: "3:00 PM - 4:00 PM", startHour: 15 },
-                      { label: "4:00 PM - 5:00 PM", startHour: 16 },
-                      { label: "5:00 PM - 6:00 PM", startHour: 17 },
-                      { label: "6:00 PM - 7:00 PM", startHour: 18 },
-                      { label: "7:00 PM - 8:00 PM", startHour: 19 },
-                      { label: "8:00 PM - 9:00 PM", startHour: 20 },
-                      { label: "9:00 PM - 10:00 PM", startHour: 21 },
-                      { label: "10:00 PM - 11:00 PM", startHour: 22 }
-                    ].filter(slot => {
-                      if (!addressData.deliveryDate) return true;
-                      const today = new Date();
-                      const [year, month, day] = addressData.deliveryDate.split("-").map(Number);
-                      const selectedDate = new Date(year, month - 1, day);
-                      if (selectedDate.toDateString() === today.toDateString()) {
-                        return slot.startHour >= today.getHours() + 2;
-                      }
-                      return true;
-                    }).map(slot => (
-                      <option key={slot.startHour} value={slot.label}>{slot.label}</option>
+                    {availableTimeSlots.map((slot) => (
+                      <option key={`${slot.startHour}-${slot.label}`} value={slot.label}>{slot.label}</option>
                     ))}
                   </select>
                 </div>
+                {addressData.deliveryDate && availableTimeSlots.length === 0 && (
+                  <p style={{ fontSize: "11px", color: "#b45309", marginTop: "8px" }}>
+                    No delivery time slots are available for this date. Choose another date or contact the restaurant.
+                  </p>
+                )}
               </div>
 
               <div className="input-group span-2">

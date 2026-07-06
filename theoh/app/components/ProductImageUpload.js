@@ -9,14 +9,18 @@ import { validateProductImageFile } from "../lib/productImageValidation";
  *   imageUrl: string,
  *   onImageUrlChange: (url: string) => void,
  *   onUploadingChange?: (uploading: boolean) => void,
- *   disabled?: boolean
+ *   disabled?: boolean,
+ *   label?: string,
+ *   inputId?: string
  * }} props
  */
 export default function ProductImageUpload({
   imageUrl,
   onImageUrlChange,
   onUploadingChange,
-  disabled = false
+  disabled = false,
+  label = "Product Image",
+  inputId = "product-image-file-input"
 }) {
   const fileInputRef = useRef(null);
   const previewObjectUrlRef = useRef(null);
@@ -110,12 +114,12 @@ export default function ProductImageUpload({
 
   return (
     <div className="product-image-upload input-group">
-      <span className="product-image-upload__label">Product Image</span>
+      <span className="product-image-upload__label">{label}</span>
 
       <div className="product-image-upload__picker">
         <input
           ref={fileInputRef}
-          id="product-image-file-input"
+          id={inputId}
           className="product-image-upload__input"
           type="file"
           accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"

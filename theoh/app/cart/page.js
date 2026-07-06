@@ -7,7 +7,7 @@ import CheckoutStepper from "../components/CheckoutStepper";
 import ProductDetailsModal from "../components/ProductDetailsModal";
 import PhoneAccessModal from "../components/PhoneAccessModal";
 import { ShoppingBag, ArrowRight, ExternalLink } from "lucide-react";
-import { getSettingNumber, hasSettingsLoaded } from "../lib/settings";
+import { getSettingNumber, hasSettingsLoaded, canRedeemCoins } from "../lib/settings";
 import { isValidPhone, getStoredPhone } from "../lib/phone";
 import { DEFAULT_SIZE_LABEL } from "../lib/productSizes";
 import { getCaloriesForSize, getCartLineCalories } from "../lib/productCalories";
@@ -185,9 +185,17 @@ export default function CartPage() {
     setCheckoutSummary(null);
   };
 
+  const handleAddMoreItems = () => {
+    setCheckoutSummary(null);
+    setCoinDiscountApplied(false);
+    setPromoDiscount(0);
+    window.location.href = "/?section=menu";
+  };
+
   // Compute pricing totals
   const subtotal = cart.reduce((sum, item) => sum + (item.price + (item.addonsTotal || 0)) * item.quantity, 0);
-  const coinDiscountVal = coinDiscountApplied ? Math.min(subtotal, userCoins * 1) : 0;
+  const coinsCanRedeem = canRedeemCoins(settings, subtotal);
+  const coinDiscountVal = coinDiscountApplied && coinsCanRedeem ? Math.min(subtotal, userCoins * 1) : 0;
   const promoDiscountVal = (subtotal - coinDiscountVal) * (promoDiscount / 100);
   const totalDiscount = coinDiscountVal + promoDiscountVal;
   const taxableAmount = Math.max(0, subtotal - totalDiscount);
@@ -207,7 +215,7 @@ export default function CartPage() {
       grandTotal,
       couponCode: "",
       userCoins: userCoins,
-      useCoins: coinDiscountApplied
+      useCoins: coinDiscountApplied && coinsCanRedeem
     };
 
     const phone = syncedPhone || getStoredPhone();
@@ -250,6 +258,7 @@ export default function CartPage() {
             cartItems={cart}
             onOrderSuccess={handleOrderConfirmed}
             onClose={handleCheckoutClose}
+            onAddMoreItems={handleAddMoreItems}
             addUserCoins={(coins) => {
               const updatedCoins = userCoins + coins;
               setUserCoins(updatedCoins);
@@ -357,7 +366,7 @@ export default function CartPage() {
                     <span>₹{subtotal.toFixed(2)}</span>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: "14px", color: "var(--accent-gold)" }}>
-                    <span>Tax{gstPercent !== null ? ` (${gstPercent}%)` : ""}:</span>
+                    <span>GST{gstPercent !== null ? ` (${gstPercent}%)` : ""}:</span>
                     <span>{settingsReady ? `₹${tax.toFixed(2)}` : "—"}</span>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: "18px", fontWeight: "700", borderTop: "1px solid rgba(255,255,255,0.1)", paddingTop: "15px", marginTop: "5px" }}>
@@ -365,7 +374,7 @@ export default function CartPage() {
                     <span style={{ color: "var(--accent-gold)" }}>{settingsReady ? `₹${grandTotal.toFixed(2)}` : "—"}</span>
                   </div>
                   {!settingsReady && (
-                    <p style={{ fontSize: "12px", color: "rgba(0,0,0,0.45)", margin: 0 }}>Loading tax from kitchen settings…</p>
+                    <p style={{ fontSize: "12px", color: "rgba(0,0,0,0.45)", margin: 0 }}>Loading GST from kitchen settings…</p>
                   )}
                   <button 
                     onClick={triggerCheckout}

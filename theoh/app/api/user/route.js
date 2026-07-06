@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { formatOrderItemSummary } from "@/app/lib/cartDisplay";
 import { buildOrderEnjoyDetails, parseScheduleFromInstructions } from "@/app/lib/orderEnjoyDetails";
+import { formatOrderNumber } from "@/app/lib/orderNumber";
 import { resolveProductImage } from "@/app/lib/productImages";
 import { getPhoneLast10 } from "@/app/lib/phone";
 import { supabase } from "@/app/lib/supabaseClient";
@@ -160,6 +161,8 @@ export async function GET(request) {
 
       const baseOrder = {
         id: order.id,
+        orderNumber: order.order_number ?? null,
+        displayOrderId: formatOrderNumber(order.order_number),
         date: new Date(order.created_at).toLocaleDateString("en-US", {
           month: "long",
           day: "numeric",

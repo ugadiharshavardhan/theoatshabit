@@ -13,8 +13,11 @@ import PhoneAccessModal from "./components/PhoneAccessModal";
 import { isValidPhone, getStoredPhone } from "./lib/phone";
 import { DEFAULT_SIZE_LABEL } from "./lib/productSizes";
 import { getCaloriesForSize } from "./lib/productCalories";
+import { getRestaurantMapLink } from "./lib/restaurantLocation";
+import { getHeroVideoUrl } from "./lib/heroMedia";
 import { resolveProductImage, BRAND_LOGO, HERO_FALLBACK_IMAGE } from "./lib/productImages";
 import SafeImage from "./components/SafeImage";
+import HeroInteractiveText from "./components/HeroInteractiveText";
 
 const INITIAL_MENU = [
   { id: 1, name: "All Mix Oats (Fruits & Nuts)", price: 180.00, calories: 350, rating: 4.8, category: "Oats", subCategory: "oats signature", description: "Premium oats packed with a healthy mix of dry nuts and delicious fresh seasonal fruits.", image: resolveProductImage("/all_mix_oats.png", "Oats", "All Mix Oats (Fruits & Nuts)"), inStock: true },
@@ -52,10 +55,13 @@ export default function Home() {
   const [userCoins, setUserCoins] = useState(0);
   const [orderHistory, setOrderHistory] = useState([]);
   const [syncedPhone, setSyncedPhone] = useState("");
-  const [settings, setSettings] = useState({});
+  const [settings, setSettings] = useState(null);
+  const [settingsLoading, setSettingsLoading] = useState(true);
   const [activeCoupons, setActiveCoupons] = useState([]);
   const [showPhoneAccessModal, setShowPhoneAccessModal] = useState(false);
   const [pendingCheckout, setPendingCheckout] = useState(null);
+
+  const heroVideoUrl = getHeroVideoUrl(settings || {});
 
   // Fetch initial dynamic menu catalog from database and sync localStorage on mount
   useEffect(() => {
@@ -71,6 +77,8 @@ export default function Home() {
         }
       } catch (err) {
         console.error("Failed to load catalog menu:", err);
+      } finally {
+        setSettingsLoading(false);
       }
     }
     fetchMenu();
@@ -346,6 +354,31 @@ export default function Home() {
   const cartLineKey = (line) =>
     `${Number(line.id)}|${line.sizeLabel || DEFAULT_SIZE_LABEL}|${normalizeAddonKey(line.selectedAddons)}`;
 
+  const findCartLineIndexBySize = (cart, itemId, sizeLabel, selectedAddons = []) => {
+    const normalizedSize = sizeLabel || DEFAULT_SIZE_LABEL;
+    const probe = {
+      id: Number(itemId),
+      sizeLabel: normalizedSize,
+      selectedAddons: selectedAddons ?? []
+    };
+    const exactIdx = cart.findIndex((line) => cartLineKey(line) === cartLineKey(probe));
+    if (exactIdx > -1) return exactIdx;
+
+    const plainIdx = cart.findIndex(
+      (line) =>
+        Number(line.id) === Number(itemId) &&
+        (line.sizeLabel || DEFAULT_SIZE_LABEL) === normalizedSize &&
+        (!line.selectedAddons || line.selectedAddons.length === 0)
+    );
+    if (plainIdx > -1) return plainIdx;
+
+    return cart.findIndex(
+      (line) =>
+        Number(line.id) === Number(itemId) &&
+        (line.sizeLabel || DEFAULT_SIZE_LABEL) === normalizedSize
+    );
+  };
+
   const handleAddToCart = (item, details = null) => {
     const source = details || item;
     if (source.inStock === false || source.in_stock === false) return;
@@ -406,13 +439,7 @@ export default function Home() {
   const handleIncrementQty = (item, sizeLabel = DEFAULT_SIZE_LABEL, price = null, selectedAddons = []) => {
     if (item.inStock === false || item.in_stock === false) return;
     setCart((prevCart) => {
-      const line = buildCartLine(item, {
-        sizeLabel,
-        price: price ?? item.price,
-        selectedAddons: selectedAddons ?? [],
-        quantity: 1
-      });
-      const idx = prevCart.findIndex((i) => cartLineKey(i) === cartLineKey(line));
+      const idx = findCartLineIndexBySize(prevCart, item.id, sizeLabel, selectedAddons);
       if (idx > -1) {
         const updated = [...prevCart];
         updated[idx] = {
@@ -421,19 +448,20 @@ export default function Home() {
         };
         return updated;
       }
-      return [...prevCart, line];
-    });
-  };
 
-  const handleDecrementQty = (item, sizeLabel = DEFAULT_SIZE_LABEL, price = null, selectedAddons = []) => {
-    setCart((prevCart) => {
       const line = buildCartLine(item, {
         sizeLabel,
         price: price ?? item.price,
         selectedAddons: selectedAddons ?? [],
         quantity: 1
       });
-      const idx = prevCart.findIndex((i) => cartLineKey(i) === cartLineKey(line));
+      return [...prevCart, line];
+    });
+  };
+
+  const handleDecrementQty = (item, sizeLabel = DEFAULT_SIZE_LABEL, price = null, selectedAddons = []) => {
+    setCart((prevCart) => {
+      const idx = findCartLineIndexBySize(prevCart, item.id, sizeLabel, selectedAddons);
       if (idx > -1) {
         const updated = [...prevCart];
         if (updated[idx].quantity > 1) {
@@ -498,6 +526,17 @@ export default function Home() {
   const handleCheckoutClose = () => {
     setCheckoutSummary(null);
     setCoinDiscountApplied(false);
+  };
+
+  const handleAddMoreItems = () => {
+    setCheckoutSummary(null);
+    setCoinDiscountApplied(false);
+    requestAnimationFrame(() => {
+      const menuSection = document.getElementById("menu");
+      if (menuSection) {
+        window.scrollTo({ top: menuSection.offsetTop - 80, behavior: "smooth" });
+      }
+    });
   };
 
   const requestCheckout = (summary) => {
@@ -669,13 +708,14 @@ export default function Home() {
             cartItems={cart}
             onOrderSuccess={handleOrderConfirmed}
             onClose={handleCheckoutClose}
+            onAddMoreItems={handleAddMoreItems}
             addUserCoins={(coins) => setUserCoins(prev => prev + coins)}
             onViewDashboard={() => setActiveDashboard("user")}
             onNavigateAfterSuccess={(target) => {
               handleCheckoutClose();
               window.location.href = target === "history" ? "/profile" : "/?section=menu";
             }}
-            settings={settings}
+            settings={settings || {}}
             syncedPhone={syncedPhone}
             activeCoupons={activeCoupons}
             menuItems={menuItems}
@@ -695,8 +735,16 @@ export default function Home() {
               style={{ backgroundImage: `url(${HERO_FALLBACK_IMAGE})` }}
               aria-hidden="true"
             />
-            <video autoPlay loop muted playsInline className="hero-video-bg" poster={HERO_FALLBACK_IMAGE}>
-              <source src="https://res.cloudinary.com/dcttatiuj/video/upload/v1782890638/theoh_br8mxl.mp4" type="video/mp4" />
+            <video
+              key={heroVideoUrl}
+              autoPlay
+              loop
+              muted
+              playsInline
+              className="hero-video-bg"
+              poster={HERO_FALLBACK_IMAGE}
+            >
+              <source src={heroVideoUrl} type="video/mp4" />
             </video>
 
             <SafeImage
@@ -707,47 +755,22 @@ export default function Home() {
             />
             
             <div className="hero-grid">
-              
-              <div className="hero-left">
-                <span className="hero-mini-tag">
-                  <Sparkles size={12} className="icon-gold" /> Crafted with Intention. Served with Excellence.
-                </span>
-                <h1 className="hero-title" style={{ color: "#ffffff" }}>
-                  Premium Oat Bowls, <br />
-                  <span style={{ color: "#ffffff" }}>crafted for your finest mornings.</span>
-                </h1>
+              <HeroInteractiveText
+                onExploreMenu={() => {
+                  const element = document.getElementById("menu");
+                  if (element) {
+                    window.scrollTo({ top: element.offsetTop - 80, behavior: "smooth" });
+                  }
+                }}
+                onDiscoverCraft={() => {
+                  const element = document.getElementById("about");
+                  if (element) {
+                    window.scrollTo({ top: element.offsetTop - 80, behavior: "smooth" });
+                  }
+                }}
+              />
 
-                <div className="hero-ctas">
-                  <button 
-                    className="btn-primary"
-                    onClick={() => {
-                      const element = document.getElementById("menu");
-                      if (element) {
-                        window.scrollTo({ top: element.offsetTop - 80, behavior: "smooth" });
-                      }
-                    }}
-                  >
-                    Explore Our Menu <ArrowRight size={14} />
-                  </button>
-                  <button 
-                    className="btn-secondary"
-                    style={{ color: "#ffffff", borderColor: "#ffffff" }}
-                    onClick={() => {
-                      const element = document.getElementById("about");
-                      if (element) {
-                        window.scrollTo({ top: element.offsetTop - 80, behavior: "smooth" });
-                      }
-                    }}
-                  >
-                    Discover Our Craft
-                  </button>
-                </div>
-              </div>
-
-              {/* Parallax elements side */}
-              <div className="hero-right">
-              </div>
-
+              <div className="hero-right" />
             </div>
           </section>
 
@@ -755,7 +778,7 @@ export default function Home() {
           {upcomingItems && upcomingItems.length > 0 && (
             <section className="upcoming-marquee-section" style={{ marginTop: '0', paddingBottom: '30px' }}>
               <div style={{ textAlign: 'center', marginBottom: '25px' }}>
-                <h3 style={{ color: '#fff', fontFamily: 'var(--font-title)', fontSize: '2.2rem', letterSpacing: '0.05em' }}>Coming Soon to THE OH !</h3>
+                <h3 className="upcoming-marquee-title">Coming Soon to THE OH !</h3>
                 <div style={{ width: '60px', height: '3px', background: 'var(--accent-gold)', margin: '10px auto 0' }}></div>
               </div>
               <div className="marquee-container">
@@ -900,22 +923,49 @@ export default function Home() {
                 <p className="contact-intro">For orders, custom catering requests, or any questions — our team is ready to assist you.</p>
                 
                 <div className="contact-info-list">
-                  <div className="info-row">
-                    <Phone size={18} className="icon-gold" />
-                    <a href={`tel:${(settings.restaurant_phone || "").replace(/\s/g, "")}`} style={{ color: "inherit", textDecoration: "none" }}>
-                      {settings.restaurant_phone || "+1 (800) 902-1402"}
-                    </a>
-                  </div>
-                  <div className="info-row">
-                    <Mail size={18} className="icon-gold" />
-                    <a href={`mailto:${settings.restaurant_email || ""}`} style={{ color: "inherit", textDecoration: "none" }}>
-                      {settings.restaurant_email || "concierge@theohreserve.com"}
-                    </a>
-                  </div>
-                  <div className="info-row">
-                    <MapPin size={18} className="icon-gold" />
-                    <span>{settings.restaurant_address || "Malkam Cheruvu Heritage Rocks, Hyderabad"}</span>
-                  </div>
+                  {settingsLoading ? (
+                    <>
+                      <div className="skeleton" style={{ height: "18px", width: "65%" }} />
+                      <div className="skeleton" style={{ height: "18px", width: "80%" }} />
+                      <div className="skeleton" style={{ height: "18px", width: "75%" }} />
+                    </>
+                  ) : settings ? (
+                    <>
+                      {settings.restaurant_phone && (
+                        <div className="info-row">
+                          <Phone size={18} className="icon-gold" />
+                          <a href={`tel:${settings.restaurant_phone.replace(/\s/g, "")}`} style={{ color: "inherit", textDecoration: "none" }}>
+                            {settings.restaurant_phone}
+                          </a>
+                        </div>
+                      )}
+                      {settings.restaurant_email && (
+                        <div className="info-row">
+                          <Mail size={18} className="icon-gold" />
+                          <a href={`mailto:${settings.restaurant_email}`} style={{ color: "inherit", textDecoration: "none" }}>
+                            {settings.restaurant_email}
+                          </a>
+                        </div>
+                      )}
+                      {settings.restaurant_address && (
+                        <div className="info-row">
+                          <MapPin size={18} className="icon-gold" />
+                          <a
+                            href={getRestaurantMapLink(settings)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{ color: "inherit", textDecoration: "none" }}
+                          >
+                            {settings.restaurant_address}
+                          </a>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <p style={{ fontSize: "0.95rem", color: "rgba(255,255,255,0.75)", margin: 0 }}>
+                      Contact details are temporarily unavailable.
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -1007,7 +1057,7 @@ export default function Home() {
         onCheckoutTrigger={requestCheckout}
         coinDiscountApplied={coinDiscountApplied}
         setCoinDiscountApplied={setCoinDiscountApplied}
-        settings={settings}
+        settings={settings || {}}
       />
 
       {/* Quick View Item Details Modal */}

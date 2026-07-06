@@ -74,7 +74,7 @@ export default function WhyUsPage() {
                     <Leaf size={20} color="#2E7D32" />
                   </div>
                   <div className="why-us-feature-body">
-                    <h4>100% Organic & Gluten-Friendly</h4>
+                    <h4>Gluten-Free</h4>
                     <p>
                       Every ingredient is carefully selected from premium organic sources. No artificial fillers, no synthetic processing, no hidden sugars — just honest, wholesome nutrition.
                     </p>

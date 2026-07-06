@@ -1,4 +1,5 @@
 import { supabase } from "./supabaseClient";
+import { formatOrderNumber } from "./orderNumber";
 import { lookupAddonCalories } from "./addonCalories";
 import { resolveProductImage } from "./productImages";
 import { getPhoneLast10 } from "./phone";
@@ -119,6 +120,53 @@ export async function getUpcomingItems() {
 const REUSABLE_COUPON_CODES = ["RESERVE10"];
 const RESERVE10_MIN_SUBTOTAL = 350;
 
+function isMissingTableError(error, tableName) {
+  const message = String(error?.message || "").toLowerCase();
+  return (
+    error?.code === "PGRST205" ||
+    message.includes(`'public.${tableName}'`) ||
+    message.includes(`public.${tableName}`) ||
+    message.includes(`${tableName}' in the schema cache`)
+  );
+}
+
+async function allocateOrderNumber() {
+  const { data: maxRows, error: maxError } = await supabase
+    .from("orders")
+    .select("order_number")
+    .order("order_number", { ascending: false })
+    .limit(1);
+
+  if (maxError) {
+    if (isMissingTableError(maxError, "orders") || String(maxError.message || "").includes("order_number")) {
+      return null;
+    }
+    throw maxError;
+  }
+
+  let next = 1;
+  if (maxRows?.[0]?.order_number != null) {
+    next = Number(maxRows[0].order_number) + 1;
+  } else {
+    const { data: setting } = await supabase
+      .from("settings")
+      .select("value")
+      .eq("key", "next_order_number")
+      .maybeSingle();
+
+    const parsed = parseInt(setting?.value || "1", 10);
+    if (!Number.isNaN(parsed) && parsed > 0) {
+      next = parsed;
+    }
+  }
+
+  await supabase
+    .from("settings")
+    .upsert({ key: "next_order_number", value: String(next + 1) }, { onConflict: "key" });
+
+  return next;
+}
+
 function normalizePhone(phone) {
   if (!phone) return "";
   return phone.replace(/[^0-9]/g, "").slice(-10);
@@ -132,12 +180,17 @@ export async function hasCustomerUsedCoupon(phone, code) {
   const cleanCode = code.trim().toUpperCase();
   if (!cleanPhone || !cleanCode) return false;
 
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("coupon_redemptions")
     .select("id")
     .eq("customer_phone", cleanPhone)
     .eq("coupon_code", cleanCode)
     .maybeSingle();
+
+  if (error) {
+    if (isMissingTableError(error, "coupon_redemptions")) return false;
+    throw error;
+  }
 
   return Boolean(data);
 }
@@ -149,10 +202,15 @@ export async function getUsedCouponCodes(phone) {
   const cleanPhone = normalizePhone(phone);
   if (!cleanPhone) return [];
 
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("coupon_redemptions")
     .select("coupon_code")
     .eq("customer_phone", cleanPhone);
+
+  if (error) {
+    if (isMissingTableError(error, "coupon_redemptions")) return [];
+    throw error;
+  }
 
   return data ? data.map((row) => row.coupon_code.toUpperCase()) : [];
 }
@@ -165,7 +223,7 @@ export async function recordCouponRedemption(phone, code, orderId) {
   const cleanCode = code.trim().toUpperCase();
   if (!cleanPhone || !cleanCode || REUSABLE_COUPON_CODES.includes(cleanCode)) return;
 
-  await supabase
+  const { error } = await supabase
     .from("coupon_redemptions")
     .upsert(
       {
@@ -176,6 +234,10 @@ export async function recordCouponRedemption(phone, code, orderId) {
       },
       { onConflict: "customer_phone,coupon_code" }
     );
+
+  if (error && !isMissingTableError(error, "coupon_redemptions")) {
+    throw error;
+  }
 }
 
 /**
@@ -230,10 +292,20 @@ export async function verifyAndApplyCoupon(code, phone, orderSubtotal = null) {
       return { valid: false, message: "This coupon is restricted to a different customer phone." };
     }
 
+    const minOrderAmount = parseFloat(coupon.min_order_amount || 0);
+    const sub = orderSubtotal != null ? parseFloat(orderSubtotal) : null;
+    if (minOrderAmount > 0 && sub != null && sub < minOrderAmount) {
+      return {
+        valid: false,
+        message: `${coupon.code} requires a minimum order amount of ₹${minOrderAmount.toFixed(0)}.`
+      };
+    }
+
     return {
       valid: true,
       code: coupon.code,
-      discount_percent: parseFloat(coupon.discount_percent)
+      discount_percent: parseFloat(coupon.discount_percent),
+      min_order_amount: minOrderAmount
     };
   }
 
@@ -408,6 +480,7 @@ export async function createOrder(orderData, items) {
 
   const normalizedCustomerPhone = getPhoneLast10(customer_phone) || String(customer_phone || "").trim();
   const normalizedReceiverPhone = getPhoneLast10(receiver_phone) || String(receiver_phone || "").trim();
+  const orderNumber = await allocateOrderNumber();
 
   const orderPayload = {
     id,
@@ -431,6 +504,10 @@ export async function createOrder(orderData, items) {
     status: "Pending",
     status_class: "accepted"
   };
+
+  if (orderNumber != null) {
+    orderPayload.order_number = orderNumber;
+  }
 
   const { error: orderError } = await supabase.from("orders").insert(orderPayload);
 
@@ -516,7 +593,7 @@ export async function createOrder(orderData, items) {
   }
 
   // Write notification alert logs for active Admin view
-  let adminLogMessage = `Order ${id} created by ${customer_name} (₹${grand_total.toFixed(2)})`;
+  let adminLogMessage = `Order ${formatOrderNumber(orderNumber) || id} created by ${customer_name} (₹${grand_total.toFixed(2)})`;
   if (generatedCoupon) {
     adminLogMessage += `. Loyalty Coupon generated: ${generatedCoupon}`;
   }
@@ -539,6 +616,8 @@ export async function createOrder(orderData, items) {
 
   return {
     orderId: id,
+    orderNumber,
+    displayOrderId: formatOrderNumber(orderNumber),
     generatedCoupon
   };
 }
@@ -829,14 +908,15 @@ export async function deleteAddon(id) {
  * Create a coupon code.
  */
 export async function createCoupon(coupon) {
-  const { code, discount_percent, is_active, phone_restriction } = coupon;
+  const { code, discount_percent, is_active, phone_restriction, min_order_amount } = coupon;
   const { data, error } = await supabase
     .from("coupons")
     .insert({
       code: code.trim().toUpperCase(),
       discount_percent,
       is_active: is_active !== false,
-      phone_restriction: phone_restriction || null
+      phone_restriction: phone_restriction || null,
+      min_order_amount: parseFloat(min_order_amount || 0)
     })
     .select()
     .single();
@@ -849,11 +929,85 @@ export async function createCoupon(coupon) {
  * Update a coupon code.
  */
 export async function updateCoupon(code, coupon) {
-  const { discount_percent, is_active, phone_restriction } = coupon;
+  const originalCode = String(code || "").trim().toUpperCase();
+  const {
+    code: nextCodeRaw,
+    discount_percent,
+    is_active,
+    phone_restriction,
+    min_order_amount
+  } = coupon;
+  const nextCode = String(nextCodeRaw || originalCode).trim().toUpperCase();
+
+  if (!originalCode) {
+    throw new Error("Coupon code is required.");
+  }
+
+  if (!nextCode) {
+    throw new Error("Coupon name/code cannot be empty.");
+  }
+
+  const { data: existingCoupon, error: fetchError } = await supabase
+    .from("coupons")
+    .select("*")
+    .eq("code", originalCode)
+    .single();
+
+  if (fetchError) throw fetchError;
+
+  if (nextCode !== originalCode) {
+    const { data: duplicateCoupon, error: duplicateError } = await supabase
+      .from("coupons")
+      .select("code")
+      .eq("code", nextCode)
+      .maybeSingle();
+
+    if (duplicateError) throw duplicateError;
+    if (duplicateCoupon) {
+      throw new Error(`Coupon code "${nextCode}" already exists.`);
+    }
+
+    const { error: redemptionError } = await supabase
+      .from("coupon_redemptions")
+      .update({ coupon_code: nextCode })
+      .eq("coupon_code", originalCode);
+
+    if (redemptionError && !isMissingTableError(redemptionError, "coupon_redemptions")) {
+      throw redemptionError;
+    }
+
+    const { error: deleteError } = await supabase
+      .from("coupons")
+      .delete()
+      .eq("code", originalCode);
+
+    if (deleteError) throw deleteError;
+
+    const { data, error: insertError } = await supabase
+      .from("coupons")
+      .insert({
+        code: nextCode,
+        discount_percent: discount_percent ?? existingCoupon.discount_percent,
+        is_active: is_active !== false,
+        phone_restriction: phone_restriction || null,
+        min_order_amount: parseFloat(min_order_amount ?? existingCoupon.min_order_amount ?? 0)
+      })
+      .select()
+      .single();
+
+    if (insertError) throw insertError;
+    return data;
+  }
+
   const { data, error } = await supabase
     .from("coupons")
-    .update({ discount_percent, is_active, phone_restriction: phone_restriction || null })
-    .eq("code", code.trim().toUpperCase())
+    .update({
+      discount_percent,
+      is_active,
+      phone_restriction: phone_restriction || null,
+      min_order_amount: parseFloat(min_order_amount ?? 0)
+    })
+    .eq("code", originalCode)
     .select()
     .single();
 

@@ -1,6 +1,6 @@
-/** Kitchen hub: Malkam Cheruvu Heritage Rocks, Hyderabad */
-export const KITCHEN_LAT = 17.415277;
-export const KITCHEN_LNG = 78.382969;
+/** Kitchen hub coordinates (matches main location map embed) */
+export const KITCHEN_LAT = 17.385373;
+export const KITCHEN_LNG = 78.37296;
 
 const ROUTING_TIMEOUT_MS = 20000;
 

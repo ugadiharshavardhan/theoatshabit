@@ -28,10 +28,10 @@ export default function MenuCard({
 
   const totalCartQty = cartLines.reduce((sum, line) => sum + (line.quantity || 0), 0);
 
-  const getQtyForSize = (label) => {
-    const line = cartLines.find((l) => (l.sizeLabel || DEFAULT_SIZE_LABEL) === label);
-    return line?.quantity || 0;
-  };
+  const getQtyForSize = (label) =>
+    cartLines
+      .filter((line) => (line.sizeLabel || DEFAULT_SIZE_LABEL) === label)
+      .reduce((sum, line) => sum + (line.quantity || 0), 0);
 
   const cartedSizeOptions = sizes.filter((sizeOption) => getQtyForSize(sizeOption.label) > 0);
 
