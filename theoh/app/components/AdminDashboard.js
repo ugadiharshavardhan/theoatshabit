@@ -7,7 +7,6 @@ import { lookupAddonCalories } from "../lib/addonCalories";
 import { BRAND_LOGO } from "../lib/productImages";
 import { getCaloriesForSize } from "../lib/productCalories";
 import { normalizeSizePricesInput, extractSizePricesRaw, sanitizeSizePricesInput } from "../lib/productSizes";
-import { toLocalDateKey } from "../lib/dates";
 import { getItemBaseName } from "../lib/cartDisplay";
 import { formatOrderNumber } from "../lib/orderNumber";
 import {
@@ -16,6 +15,12 @@ import {
   serializeDeliveryTimeSlots
 } from "../lib/deliveryTimeSlots";
 import { DEFAULT_HERO_VIDEO_URL } from "../lib/heroMedia";
+import {
+  createDefaultSectionDateRanges,
+  getDateRangeLabel,
+  isValidDateRangeInput
+} from "../lib/adminDateRange";
+import AdminDateRangeFilter from "./AdminDateRangeFilter";
 import ItemSizeBadge from "./ItemSizeBadge";
 import ProductImageUpload from "./ProductImageUpload";
 import { 
@@ -176,7 +181,6 @@ export default function AdminDashboard({
 
   // Search and Filter States
   const [orderFilter, setOrderFilter] = useState("All"); // All, Pending, Delivered, Cancelled
-  const [orderDateFilter, setOrderDateFilter] = useState("");
   const [orderSearch, setOrderSearch] = useState("");
   const [productSearch, setProductSearch] = useState("");
   const [customerSearch, setCustomerSearch] = useState("");
@@ -188,8 +192,7 @@ export default function AdminDashboard({
   const [updateSearch, setUpdateSearch] = useState("");
   const [eventSearch, setEventSearch] = useState("");
   const [upcomingSearch, setUpcomingSearch] = useState("");
-  const [paymentDateFilter, setPaymentDateFilter] = useState("");
-  const [customerDateFilter, setCustomerDateFilter] = useState("");
+  const [sectionDateRanges, setSectionDateRanges] = useState(createDefaultSectionDateRanges);
 
   // Modal / Detail views state
   const [selectedOrder, setSelectedOrder] = useState(null);
@@ -212,12 +215,46 @@ export default function AdminDashboard({
   // Local copy of products for optimistic stock toggle (instant UI update)
   const [localProducts, setLocalProducts] = useState(products);
   useEffect(() => { setLocalProducts(products); }, [products]);
-  const [selectedSellingDate, setSelectedSellingDate] = useState(() => {
-    const today = new Date();
-    const offset = today.getTimezoneOffset();
-    const localToday = new Date(today.getTime() - (offset * 60 * 1000));
-    return localToday.toISOString().split("T")[0];
-  });
+
+  const statsPeriodLabel = stats?.isRangeFiltered
+    ? getDateRangeLabel(sectionDateRanges.dashboard, stats)
+    : "Today";
+
+  const updateSectionDateRange = (section, patch) => {
+    setSectionDateRanges((prev) => ({
+      ...prev,
+      [section]: { ...prev[section], ...patch }
+    }));
+  };
+
+  const applySectionDateRange = (section, overrideRange = null) => {
+    if (!onRefreshData) return;
+    const safeOverride = isValidDateRangeInput(overrideRange) ? overrideRange : null;
+    const range = safeOverride || sectionDateRanges[section];
+    if (safeOverride) {
+      setSectionDateRanges((prev) => ({
+        ...prev,
+        [section]: { ...prev[section], ...safeOverride }
+      }));
+    }
+    onRefreshData(section, range?.preset === "all" ? null : range);
+  };
+
+  const dateRangeSections = useMemo(
+    () => new Set(["dashboard", "orders", "customers", "payments", "coins"]),
+    []
+  );
+  const prevTabRef = useRef(activeTab);
+
+  useEffect(() => {
+    if (!isAuthenticated || !onRefreshData) return;
+    if (prevTabRef.current === activeTab) return;
+    prevTabRef.current = activeTab;
+    if (!dateRangeSections.has(activeTab)) return;
+    const range = sectionDateRanges[activeTab];
+    onRefreshData(activeTab, range?.preset === "all" ? null : range);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch only when switching tabs
+  }, [activeTab, isAuthenticated, onRefreshData, dateRangeSections]);
   const [settingsState, setSettingsState] = useState({
     restaurant_name: "THE OH !",
     restaurant_phone: "+1 (800) 902-1402",
@@ -278,7 +315,11 @@ export default function AdminDashboard({
   const handleSyncLiveData = async () => {
     if (isSyncing || !onRefreshData) return;
     settingsDirtyRef.current = false;
-    await onRefreshData(activeTab);
+    const range = sectionDateRanges[activeTab];
+    await onRefreshData(
+      activeTab,
+      range?.preset === "all" ? null : range
+    );
   };
 
   // Load Auth Status — tab session only (clears when tab is closed)
@@ -1189,24 +1230,26 @@ export default function AdminDashboard({
 
   const getTopSellingCreations = () => {
     const itemsMap = {};
-    activeOrders.forEach(order => {
+    activeOrders.forEach((order) => {
       if (!order.createdAt) return;
-      const orderDateStr = toLocalDateKey(order.createdAt);
-
-      if (orderDateStr === selectedSellingDate) {
-        if (order.itemsList && Array.isArray(order.itemsList)) {
-          order.itemsList.forEach(item => {
-            if (!itemsMap[item.name]) {
-              itemsMap[item.name] = {
-                name: item.name,
-                orders: 0,
-                revenue: 0
-              };
-            }
-            itemsMap[item.name].orders += item.quantity || 0;
-            itemsMap[item.name].revenue += (item.quantity || 0) * parseFloat(item.price || 0);
-          });
-        }
+      if (order.itemsList && Array.isArray(order.itemsList)) {
+        order.itemsList.forEach((item) => {
+          const addonTotal = (item.selected_addons || []).reduce(
+            (sum, addon) => sum + parseFloat(addon?.price || 0),
+            0
+          );
+          const unitPrice = parseFloat(item.price || 0) + addonTotal;
+          const lineQty = item.quantity || 0;
+          if (!itemsMap[item.name]) {
+            itemsMap[item.name] = {
+              name: item.name,
+              orders: 0,
+              revenue: 0
+            };
+          }
+          itemsMap[item.name].orders += lineQty;
+          itemsMap[item.name].revenue += lineQty * unitPrice;
+        });
       }
     });
 
@@ -1255,11 +1298,6 @@ export default function AdminDashboard({
   // Filters for Orders
   const getFilteredOrders = () => {
     let list = activeOrders;
-    
-    // Date filter (local calendar date)
-    if (orderDateFilter) {
-      list = list.filter(o => toLocalDateKey(o.createdAt) === orderDateFilter);
-    }
 
     // Status filters
     if (orderFilter !== "All") {
@@ -1300,9 +1338,6 @@ export default function AdminDashboard({
         c.phone.includes(q)
       );
     }
-    if (customerDateFilter) {
-      list = list.filter(c => toLocalDateKey(c.lastOrderDate) === customerDateFilter);
-    }
     return list;
   };
   const filteredCustomersList = getFilteredCustomers();
@@ -1318,9 +1353,6 @@ export default function AdminDashboard({
         p.orderId.toLowerCase().includes(q) ||
         p.paymentId.toLowerCase().includes(q)
       );
-    }
-    if (paymentDateFilter) {
-      list = list.filter(p => toLocalDateKey(p.date) === paymentDateFilter);
     }
     return list;
   };
@@ -1493,13 +1525,21 @@ export default function AdminDashboard({
             ======================================================== */}
         {activeTab === "dashboard" && (
           <div className="console-tab-pane">
+            <div style={{ marginBottom: "18px" }}>
+              <AdminDateRangeFilter
+                value={sectionDateRanges.dashboard}
+                onChange={(next) => updateSectionDateRange("dashboard", next)}
+                onApply={(override) => applySectionDateRange("dashboard", override)}
+                isSyncing={isSyncing}
+              />
+            </div>
             <div className="analytics-overview-row">
               <div className="metric-panel glass-effect">
-                <span className="label">Today's Revenue</span>
+                <span className="label">{statsPeriodLabel} Revenue</span>
                 <span className="value">₹{formatPrice(stats?.todayRevenue)}</span>
               </div>
               <div className="metric-panel glass-effect">
-                <span className="label">Today's Orders</span>
+                <span className="label">{statsPeriodLabel} Orders</span>
                 <span className="value">{stats ? stats.todayOrdersCount : 0}</span>
               </div>
               <div className="metric-panel glass-effect">
@@ -1515,7 +1555,7 @@ export default function AdminDashboard({
                 <span className="value font-red">{stats ? stats.cancelledOrdersCount : 0}</span>
               </div>
               <div className="metric-panel glass-effect">
-                <span className="label">Lounge Guests (Today)</span>
+                <span className="label">Guests ({statsPeriodLabel})</span>
                 <span className="value">{stats ? stats.todayCustomersCount : 0}</span>
               </div>
               <div className="metric-panel glass-effect">
@@ -1579,28 +1619,11 @@ export default function AdminDashboard({
               </div>
 
               <div className="popular-items-card glass-effect" style={{ padding: "20px", borderRadius: "8px" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "15px", flexWrap: "wrap", gap: "10px" }}>
-                  <h4 style={{ margin: 0 }}>Top Selling Creations</h4>
-                  <input
-                    type="date"
-                    value={selectedSellingDate}
-                    onChange={(e) => setSelectedSellingDate(e.target.value)}
-                    style={{
-                      background: "rgba(10, 15, 12, 0.6)",
-                      border: "1px solid rgba(1, 30, 2, 0.2)",
-                      color: "#fff",
-                      padding: "4px 8px",
-                      borderRadius: "4px",
-                      fontSize: "12px",
-                      outline: "none",
-                      fontFamily: "Inter"
-                    }}
-                  />
-                </div>
+                <h4 style={{ margin: "0 0 15px 0" }}>Top Selling Creations</h4>
                 <div className="popular-list" style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                   {topSellingCreations.length === 0 ? (
                     <div style={{ padding: "20px 10px", textAlign: "center", color: "rgba(255, 255, 255, 0.4)", fontSize: "12px" }}>
-                      No checkouts on this day
+                      No checkouts in this date range
                     </div>
                   ) : (
                     topSellingCreations.map(item => (
@@ -1636,14 +1659,13 @@ export default function AdminDashboard({
                     onChange={(e) => setOrderSearch(e.target.value)}
                   />
                 </div>
-                <div className="search-box-wrapper orders-date-input">
-                  <Calendar size={14} style={{ marginRight: "8px", color: "var(--accent-gold)", flexShrink: 0 }} />
-                  <input
-                    type="date"
-                    value={orderDateFilter}
-                    onChange={(e) => setOrderDateFilter(e.target.value)}
-                  />
-                </div>
+                <AdminDateRangeFilter
+                  value={sectionDateRanges.orders}
+                  onChange={(next) => updateSectionDateRange("orders", next)}
+                  onApply={(override) => applySectionDateRange("orders", override)}
+                  isSyncing={isSyncing}
+                  compact
+                />
               </div>
               <div className="filter-tabs">
                 {["All", "Pending", "Delivered", "Cancelled"].map(f => (
@@ -2299,7 +2321,15 @@ export default function AdminDashboard({
 
             <div className="tab-actions-bar" style={{ display: "flex", justifyContent: "space-between", marginBottom: "20px", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
               <h4>Loyalty Wallet Coin Balances</h4>
-              <div className="search-box-wrapper" style={{ display: "flex", alignItems: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "6px", padding: "5px 12px", width: "250px" }}>
+              <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
+                <AdminDateRangeFilter
+                  value={sectionDateRanges.coins}
+                  onChange={(next) => updateSectionDateRange("coins", next)}
+                  onApply={(override) => applySectionDateRange("coins", override)}
+                  isSyncing={isSyncing}
+                  compact
+                />
+                <div className="search-box-wrapper" style={{ display: "flex", alignItems: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "6px", padding: "5px 12px", width: "250px" }}>
                 <Search size={14} className="text-muted" style={{ marginRight: "10px", color: "rgba(255,255,255,0.5)" }} />
                 <input 
                   type="text" 
@@ -2309,6 +2339,7 @@ export default function AdminDashboard({
                   style={{ border: "none", background: "transparent", color: "#fff", outline: "none", width: "100%", fontSize: "13px" }}
                 />
               </div>
+            </div>
             </div>
 
             {filteredCoinsList.length === 0 ? (
@@ -2391,24 +2422,12 @@ export default function AdminDashboard({
                   />
                 </div>
                 
-                {/* Customer Date Filter */}
-                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                  <span style={{ fontSize: "12px", color: "rgba(255,255,255,0.6)" }}>Filter by last order date:</span>
-                  <input
-                    type="date"
-                    value={customerDateFilter}
-                    onChange={(e) => setCustomerDateFilter(e.target.value)}
-                  />
-                  {customerDateFilter && (
-                    <button
-                      onClick={() => setCustomerDateFilter("")}
-                      className="icon-action-btn delete"
-                      style={{ padding: "6px 10px" }}
-                    >
-                      Clear Date
-                    </button>
-                  )}
-                </div>
+                <AdminDateRangeFilter
+                  value={sectionDateRanges.customers}
+                  onChange={(next) => updateSectionDateRange("customers", next)}
+                  onApply={(override) => applySectionDateRange("customers", override)}
+                  isSyncing={isSyncing}
+                />
               </div>
             </div>
 
@@ -2645,24 +2664,12 @@ export default function AdminDashboard({
                   />
                 </div>
                 
-                {/* Payments Date Filter */}
-                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                  <span style={{ fontSize: "12px", color: "rgba(255,255,255,0.6)" }}>Filter by date:</span>
-                  <input
-                    type="date"
-                    value={paymentDateFilter}
-                    onChange={(e) => setPaymentDateFilter(e.target.value)}
-                  />
-                  {paymentDateFilter && (
-                    <button
-                      onClick={() => setPaymentDateFilter("")}
-                      className="icon-action-btn delete"
-                      style={{ padding: "6px 10px" }}
-                    >
-                      Clear Date
-                    </button>
-                  )}
-                </div>
+                <AdminDateRangeFilter
+                  value={sectionDateRanges.payments}
+                  onChange={(next) => updateSectionDateRange("payments", next)}
+                  onApply={(override) => applySectionDateRange("payments", override)}
+                  isSyncing={isSyncing}
+                />
               </div>
             </div>
 

@@ -60,8 +60,33 @@ export default function Home() {
   const [activeCoupons, setActiveCoupons] = useState([]);
   const [showPhoneAccessModal, setShowPhoneAccessModal] = useState(false);
   const [pendingCheckout, setPendingCheckout] = useState(null);
+  const [heroVideoReady, setHeroVideoReady] = useState(false);
+  const [heroVideoFailed, setHeroVideoFailed] = useState(false);
+  const [selectedItem, setSelectedItem] = useState(null);
+  const [selectedSizeLabel, setSelectedSizeLabel] = useState(null);
+  const [cartEditIndex, setCartEditIndex] = useState(null);
+  const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
+  const [followerPos, setFollowerPos] = useState({ x: 0, y: 0 });
+  const [parallaxOffset, setParallaxOffset] = useState(0);
+  const [contactForm, setContactForm] = useState({ name: "", email: "", notes: "" });
+  const [contactSubmitted, setContactSubmitted] = useState(false);
+  const [contactError, setContactError] = useState("");
+  const [showSplash, setShowSplash] = useState(false);
+  const [splashFade, setSplashFade] = useState(false);
+  const [typedText, setTypedText] = useState("");
+  const [showTelugu, setShowTelugu] = useState(false);
+  const [typingComplete, setTypingComplete] = useState(false);
+  const [enableMouseEffects, setEnableMouseEffects] = useState(false);
+
+  const prevDashboardRef = useRef(activeDashboard);
+  const prevCheckoutRef = useRef(checkoutSummary);
+  const postCheckoutScrollRef = useRef(null);
+  const heroVideoRef = useRef(null);
+  const heroRef = useRef(null);
+  const lastPreloadedVideoUrlRef = useRef("");
 
   const heroVideoUrl = getHeroVideoUrl(settings || {});
+  const pageBootReady = !settingsLoading && (heroVideoReady || heroVideoFailed);
 
   // Fetch initial dynamic menu catalog from database and sync localStorage on mount
   useEffect(() => {
@@ -97,10 +122,31 @@ export default function Home() {
       const storedCart = localStorage.getItem("theoh_cart");
 
       if (storedCoins) setUserCoins(parseInt(storedCoins, 10));
-      if (storedHistory) setOrderHistory(JSON.parse(storedHistory));
+      if (storedHistory) {
+        try {
+          const parsed = JSON.parse(storedHistory);
+          if (Array.isArray(parsed)) setOrderHistory(parsed);
+        } catch (_) {
+          localStorage.removeItem("theoh_history");
+        }
+      }
       if (storedPhone) setSyncedPhone(storedPhone);
-      if (storedFavorites) setFavorites(JSON.parse(storedFavorites));
-      if (storedCart) setCart(JSON.parse(storedCart));
+      if (storedFavorites) {
+        try {
+          const parsed = JSON.parse(storedFavorites);
+          if (Array.isArray(parsed)) setFavorites(parsed);
+        } catch (_) {
+          localStorage.removeItem("theoh_favorites");
+        }
+      }
+      if (storedCart) {
+        try {
+          const parsed = JSON.parse(storedCart);
+          if (Array.isArray(parsed)) setCart(parsed);
+        } catch (_) {
+          localStorage.removeItem("theoh_cart");
+        }
+      }
 
       // Scroll to query section if redirected
       const params = new URLSearchParams(window.location.search);
@@ -151,13 +197,9 @@ export default function Home() {
     localStorage.setItem("theoh_history", JSON.stringify(orderHistory));
   }, [orderHistory]);
 
-  const prevDashboardRef = useRef(activeDashboard);
-  const prevCheckoutRef = useRef(checkoutSummary);
-
   // Handle URL section parameters and dashboard/checkout resets scrolling
   useEffect(() => {
     const exitedDashboard = prevDashboardRef.current !== null && activeDashboard === null;
-    const exitedCheckout = prevCheckoutRef.current !== null && checkoutSummary === null;
 
     prevDashboardRef.current = activeDashboard;
     prevCheckoutRef.current = checkoutSummary;
@@ -165,52 +207,93 @@ export default function Home() {
     if (activeDashboard === null && checkoutSummary === null) {
       const params = new URLSearchParams(window.location.search);
       const section = params.get("section");
-      
-      if (section || exitedDashboard || exitedCheckout) {
-        const targetId = section || activeSection;
-        if (targetId) {
-          setTimeout(() => {
-            const element = document.getElementById(targetId);
-            if (element) {
-              window.scrollTo({ top: element.offsetTop - 80, behavior: "smooth" });
-              if (section) {
-                const url = new URL(window.location);
-                url.searchParams.delete("section");
-                window.history.replaceState({}, document.title, url);
-              }
+      const scrollTarget = postCheckoutScrollRef.current || section || (exitedDashboard ? activeSection : null);
+
+      if (postCheckoutScrollRef.current) {
+        postCheckoutScrollRef.current = null;
+      }
+
+      if (scrollTarget) {
+        setActiveSection(scrollTarget);
+        setTimeout(() => {
+          const element = document.getElementById(scrollTarget);
+          if (element) {
+            window.scrollTo({ top: element.offsetTop - 80, behavior: "smooth" });
+            if (section) {
+              const url = new URL(window.location);
+              url.searchParams.delete("section");
+              window.history.replaceState({}, document.title, url);
             }
-          }, 300);
-        }
+          }
+        }, 300);
       }
     }
-  }, [activeDashboard, checkoutSummary]);
+  }, [activeDashboard, checkoutSummary, activeSection]);
 
+  useEffect(() => {
+    if (!heroVideoUrl) {
+      setHeroVideoFailed(true);
+      return;
+    }
 
-  // Quick View details modal
-  const [selectedItem, setSelectedItem] = useState(null);
-  const [selectedSizeLabel, setSelectedSizeLabel] = useState(null);
-  const [cartEditIndex, setCartEditIndex] = useState(null);
+    const sameUrl = lastPreloadedVideoUrlRef.current === heroVideoUrl;
+    if (!sameUrl) {
+      lastPreloadedVideoUrlRef.current = heroVideoUrl;
+      setHeroVideoReady(false);
+      setHeroVideoFailed(false);
+    }
 
-  // Mouse Glow Followers coordinate states
-  const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
-  const [followerPos, setFollowerPos] = useState({ x: 0, y: 0 });
+    const preloader = document.createElement("video");
+    preloader.preload = "auto";
+    preloader.muted = true;
+    preloader.playsInline = true;
+    preloader.src = heroVideoUrl;
 
-  // Floating ingredients parallax references
-  const heroRef = useRef(null);
-  const [parallaxOffset, setParallaxOffset] = useState(0);
+    const markReady = () => {
+      setHeroVideoReady(true);
+      preloader.remove();
+    };
+    const markFailed = () => {
+      setHeroVideoFailed(true);
+      preloader.remove();
+    };
 
-  // Contact form state
-  const [contactForm, setContactForm] = useState({ name: "", email: "", notes: "" });
-  const [contactSubmitted, setContactSubmitted] = useState(false);
-  const [contactError, setContactError] = useState("");
+    preloader.addEventListener("canplaythrough", markReady, { once: true });
+    preloader.addEventListener("loadeddata", markReady, { once: true });
+    preloader.addEventListener("error", markFailed, { once: true });
+    preloader.load();
 
-  // Splash — only on first visit or hard reload, not on in-app section navigation
-  const [showSplash, setShowSplash] = useState(false);
-  const [splashFade, setSplashFade] = useState(false);
-  const [typedText, setTypedText] = useState("");
-  const [showTelugu, setShowTelugu] = useState(false);
-  const [typingComplete, setTypingComplete] = useState(false);
-  const [enableMouseEffects, setEnableMouseEffects] = useState(false);
+    const timeout = setTimeout(markReady, 12000);
+
+    return () => {
+      clearTimeout(timeout);
+      preloader.removeEventListener("canplaythrough", markReady);
+      preloader.removeEventListener("loadeddata", markReady);
+      preloader.removeEventListener("error", markFailed);
+      preloader.remove();
+    };
+  }, [heroVideoUrl]);
+
+  useEffect(() => {
+    if (checkoutSummary || activeDashboard) return;
+
+    const video = heroVideoRef.current;
+    if (!video) return;
+
+    video.muted = true;
+    const tryPlay = () => {
+      video.play().catch(() => {});
+    };
+
+    if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+      tryPlay();
+      return;
+    }
+
+    video.load();
+    video.addEventListener("canplay", tryPlay, { once: true });
+    return () => video.removeEventListener("canplay", tryPlay);
+  }, [checkoutSummary, activeDashboard, heroVideoUrl, pageBootReady]);
 
   useLayoutEffect(() => {
     const navEntry = performance.getEntriesByType("navigation")[0];
@@ -241,20 +324,26 @@ export default function Home() {
       }, 130);
     }, 400);
 
-    const fadeTimer = setTimeout(() => setSplashFade(true), 3800);
-
-    const unmountTimer = setTimeout(() => {
-      sessionStorage.setItem("theoh_splash_seen", "1");
-      setShowSplash(false);
-    }, 4400);
-
     return () => {
       clearTimeout(typingTimer);
       if (typeInterval) clearInterval(typeInterval);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!showSplash || !pageBootReady) return;
+
+    const fadeTimer = setTimeout(() => setSplashFade(true), 500);
+    const unmountTimer = setTimeout(() => {
+      sessionStorage.setItem("theoh_splash_seen", "1");
+      setShowSplash(false);
+    }, 1100);
+
+    return () => {
       clearTimeout(fadeTimer);
       clearTimeout(unmountTimer);
     };
-  }, []);
+  }, [showSplash, pageBootReady]);
 
   useEffect(() => {
     // Scroll event to handle navbar section triggers
@@ -529,14 +618,10 @@ export default function Home() {
   };
 
   const handleAddMoreItems = () => {
+    postCheckoutScrollRef.current = "menu";
+    setActiveSection("menu");
     setCheckoutSummary(null);
     setCoinDiscountApplied(false);
-    requestAnimationFrame(() => {
-      const menuSection = document.getElementById("menu");
-      if (menuSection) {
-        window.scrollTo({ top: menuSection.offsetTop - 80, behavior: "smooth" });
-      }
-    });
   };
 
   const requestCheckout = (summary) => {
@@ -736,13 +821,17 @@ export default function Home() {
               aria-hidden="true"
             />
             <video
+              ref={heroVideoRef}
               key={heroVideoUrl}
               autoPlay
               loop
               muted
               playsInline
-              className="hero-video-bg"
+              className={`hero-video-bg${heroVideoReady ? " is-ready" : ""}`}
               poster={HERO_FALLBACK_IMAGE}
+              onLoadedData={() => setHeroVideoReady(true)}
+              onCanPlay={() => setHeroVideoReady(true)}
+              onError={() => setHeroVideoFailed(true)}
             >
               <source src={heroVideoUrl} type="video/mp4" />
             </video>

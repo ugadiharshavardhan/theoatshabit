@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import AdminDashboard from "../components/AdminDashboard";
 import { parseJsonResponse } from "../lib/fetchJson";
 import { ADMIN_SECTION_KEYS } from "../lib/adminSyncSections";
+import { appendDateRangeSearchParams } from "../lib/adminDateRange";
 
 export default function AdminPage() {
   const [menuItems, setMenuItems] = useState([]);
@@ -114,16 +115,20 @@ export default function AdminPage() {
     if (keys.includes("contacts") && data.contacts !== undefined) setAdminContacts(data.contacts || []);
   };
 
-  const fetchAdminData = async ({ section = "dashboard", playChime = false } = {}) => {
+  const fetchAdminData = async ({ section = "dashboard", playChime = false, dateRange = null } = {}) => {
     try {
       setIsSyncing(true);
-      const res = await fetch(
-        `/api/admin?section=${encodeURIComponent(section)}&_=${Date.now()}`,
-        {
-          cache: "no-store",
-          headers: { "Cache-Control": "no-cache, no-store" }
-        }
-      );
+      const params = new URLSearchParams({
+        section,
+        _: String(Date.now())
+      });
+      if (dateRange) {
+        appendDateRangeSearchParams(params, dateRange);
+      }
+      const res = await fetch(`/api/admin?${params.toString()}`, {
+        cache: "no-store",
+        headers: { "Cache-Control": "no-cache, no-store" }
+      });
       if (res.status === 401) {
         setIsAdminAuthed(false);
         return false;
@@ -188,7 +193,9 @@ export default function AdminPage() {
         upcomingItems={adminUpcomingItems}
         contacts={adminContacts}
         onUpdateOrderStatus={handleUpdateOrderStatus}
-        onRefreshData={(section) => fetchAdminData({ section: section || "dashboard", playChime: false })}
+        onRefreshData={(section, dateRange) =>
+          fetchAdminData({ section: section || "dashboard", playChime: false, dateRange })
+        }
         isSyncing={isSyncing}
         onAuthChange={setIsAdminAuthed}
       />

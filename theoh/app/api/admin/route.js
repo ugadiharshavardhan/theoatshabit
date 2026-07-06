@@ -11,6 +11,7 @@ import { enrichSizesWithCalories } from "@/app/lib/productCalories";
 import { normalizeProfileAddress } from "@/app/lib/profileAddress";
 import { isAdminAuthenticated } from "@/app/lib/adminAuth";
 import { getSectionFetchNeeds, pickSectionPayload } from "@/app/lib/adminSyncSections";
+import { resolveDateRangeBounds, getQueryTimestampBounds } from "@/app/lib/adminDateRange";
 import { formatOrderNumber } from "@/app/lib/orderNumber";
 import {
   updateOrderStatus,
@@ -50,6 +51,15 @@ export async function GET(request) {
     }
 
     const section = new URL(request.url).searchParams.get("section") || "all";
+    const dateFromParam = new URL(request.url).searchParams.get("dateFrom");
+    const dateToParam = new URL(request.url).searchParams.get("dateTo");
+    const dateBounds = resolveDateRangeBounds({
+      preset: dateFromParam || dateToParam ? "custom" : "all",
+      from: dateFromParam || "",
+      to: dateToParam || ""
+    });
+    const hasDateRange = Boolean(dateBounds.from && dateBounds.to);
+    const queryTimestamps = hasDateRange ? getQueryTimestampBounds(dateBounds) : null;
     const need = getSectionFetchNeeds(section);
 
     // Fetch user_details when building customer records
@@ -74,6 +84,21 @@ export async function GET(request) {
 
     const empty = { data: [], error: null };
 
+    const fetchOrders = async () => {
+      let query = supabase
+        .from("orders")
+        .select("*, order_items(*)")
+        .order("created_at", { ascending: false });
+
+      if (queryTimestamps) {
+        query = query
+          .gte("created_at", queryTimestamps.from)
+          .lte("created_at", queryTimestamps.to);
+      }
+
+      return query;
+    };
+
     const [
       ordersRes,
       categoriesRes,
@@ -86,9 +111,7 @@ export async function GET(request) {
       updatesRes,
       eventsRes
     ] = await Promise.all([
-      need.orders
-        ? supabase.from("orders").select("*, order_items(*)").order("created_at", { ascending: false })
-        : Promise.resolve(empty),
+      need.orders ? fetchOrders() : Promise.resolve(empty),
       need.categories
         ? supabase.from("categories").select("*").order("id", { ascending: true })
         : Promise.resolve(empty),
@@ -169,9 +192,9 @@ export async function GET(request) {
     const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
 
-    const todayOrders = orders.filter(
-      (o) => new Date(o.created_at).getTime() >= startOfToday
-    );
+    const todayOrders = hasDateRange
+      ? orders
+      : orders.filter((o) => new Date(o.created_at).getTime() >= startOfToday);
 
     const todayRevenue = todayOrders.reduce((sum, o) => sum + parseFloat(o.grand_total || 0), 0);
     const todayCoinsIssued = todayOrders.reduce((sum, o) => sum + (o.coins_earned || 0), 0);
@@ -205,8 +228,19 @@ export async function GET(request) {
       cancelledOrdersCount,
       todayCustomersCount: todayCustomers,
       todayCoinsIssued,
-      
-      // Total metrics
+      isRangeFiltered: hasDateRange,
+      dateRange: hasDateRange
+        ? {
+            from: dateBounds.from,
+            to: dateBounds.to,
+            label:
+              dateBounds.from === dateBounds.to
+                ? dateBounds.from
+                : `${dateBounds.from} → ${dateBounds.to}`
+          }
+        : null,
+
+      // Total metrics (within fetched scope)
       totalRevenue: parseFloat(totalRevenue.toFixed(2)),
       totalOrders,
       avgOrderValue: parseFloat(avgOrderValue.toFixed(2)),
@@ -214,22 +248,37 @@ export async function GET(request) {
     };
 
     // 3. Consolidated Customers Table
-    // Seed from wallet entries (phone-keyed)
     const customerMap = {};
-    wallets.forEach((w) => {
-      // user_details is the authoritative profile store — check it first
-      const ud = userDetailsMap[w.phone];
-      customerMap[w.phone] = {
-        phone: w.phone,
-        name: ud?.name || "Lounge Guest",
-        profileAddress: ud?.address || null,   // null means not yet set
-        ordersCount: w.order_count || 0,
-        totalSpend: 0,
-        coinsBalance: w.balance || 0,
-        couponsUsed: 0,
-        lastOrderDate: null
-      };
-    });
+
+    if (!hasDateRange) {
+      wallets.forEach((w) => {
+        const ud = userDetailsMap[w.phone];
+        customerMap[w.phone] = {
+          phone: w.phone,
+          name: ud?.name || "Lounge Guest",
+          profileAddress: ud?.address || null,
+          ordersCount: w.order_count || 0,
+          totalSpend: 0,
+          coinsBalance: w.balance || 0,
+          couponsUsed: 0,
+          lastOrderDate: null
+        };
+      });
+    } else {
+      wallets.forEach((w) => {
+        const ud = userDetailsMap[w.phone];
+        customerMap[w.phone] = {
+          phone: w.phone,
+          name: ud?.name || "Lounge Guest",
+          profileAddress: ud?.address || null,
+          ordersCount: 0,
+          totalSpend: 0,
+          coinsBalance: w.balance || 0,
+          couponsUsed: 0,
+          lastOrderDate: null
+        };
+      });
+    }
 
     // PROFILE- (orders) rows are a secondary fallback for name & address
     profileOrders.forEach((prof) => {
@@ -282,11 +331,13 @@ export async function GET(request) {
       }
     });
 
-    const customers = Object.values(customerMap).map((c) => ({
-      ...c,
-      address: c.profileAddress || "Not added",
-      totalSpend: parseFloat(c.totalSpend.toFixed(2))
-    }));
+    const customers = Object.values(customerMap)
+      .filter((c) => !hasDateRange || c.ordersCount > 0)
+      .map((c) => ({
+        ...c,
+        address: c.profileAddress || "Not added",
+        totalSpend: parseFloat(c.totalSpend.toFixed(2))
+      }));
 
     // 4. Consolidated Payments Table
     const payments = orders.map((ord) => ({

@@ -49,8 +49,10 @@ export default function CheckoutStepper({
       fetch(`/api/user?phone=${cleanPhone}`)
         .then(res => res.text())
         .then(text => {
+          const trimmed = (text || "").trim();
+          if (!trimmed) return;
           try {
-            const data = JSON.parse(text);
+            const data = JSON.parse(trimmed);
             if (data.success) {
             if (data.wallet) {
               setUserOrderCount(data.wallet.orderCount || 0);
@@ -242,7 +244,9 @@ export default function CheckoutStepper({
 
   const taxableAmount = Math.max(0, liveSubtotal - localCoinDiscount - appliedPromoVal);
   const liveTax = parseFloat((taxableAmount * gstRate).toFixed(2));
-  const currentGrandTotal = taxableAmount + liveTax + activePackingFee + activeDeliveryFee;
+  const currentGrandTotal = parseFloat(
+    (taxableAmount + liveTax + activePackingFee + activeDeliveryFee).toFixed(2)
+  );
 
   const allSelectableCodes = useMemo(() => [...activeCoupons], [activeCoupons]);
 
@@ -1449,6 +1453,9 @@ export default function CheckoutStepper({
                   </p>
 
                   <div className="stepper-actions stepper-actions-payment">
+                    <button type="button" className="btn-secondary btn-compact" onClick={handleAddMoreItems}>
+                      <ShoppingCart size={14} /> Add more items
+                    </button>
                     <button type="button" className="btn-secondary btn-compact" onClick={handlePrevStep}>Back</button>
                     <button type="button" className="btn-primary btn-compact" onClick={handlePayment} disabled={!settingsReady}>
                       Pay with Razorpay <CreditCard size={14} />
