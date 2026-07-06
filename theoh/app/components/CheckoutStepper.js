@@ -663,6 +663,42 @@ export default function CheckoutStepper({
             <div className="order-summary-price-row total"><span>Total</span><span>₹{currentGrandTotal.toFixed(2)}</span></div>
           </div>
 
+          <div style={{
+            background: 'rgba(212, 175, 55, 0.08)',
+            border: '1px solid rgba(212, 175, 55, 0.3)',
+            borderRadius: '8px',
+            padding: '12px 16px',
+            marginBottom: '20px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <ShoppingCart size={18} color="var(--accent-gold)" />
+              <div>
+                <p style={{ margin: 0, fontSize: '13px', fontWeight: '600', color: 'var(--text-charcoal)' }}>Craving something more?</p>
+                <p style={{ margin: 0, fontSize: '11px', color: 'var(--text-muted)' }}>Missed an item? Add it now before paying.</p>
+              </div>
+            </div>
+            <button 
+              type="button" 
+              onClick={() => { setShowConfirmModal(false); window.location.href = "/?section=menu"; }} 
+              style={{
+                background: 'none',
+                border: 'none',
+                color: 'var(--primary-brand)',
+                fontWeight: '600',
+                fontSize: '12px',
+                cursor: 'pointer',
+                textTransform: 'uppercase',
+                letterSpacing: '0.5px',
+                padding: '4px 8px'
+              }}
+            >
+              Add More
+            </button>
+          </div>
+
           <div className="order-summary-terms">
             <label className="order-summary-terms-label">
               <input

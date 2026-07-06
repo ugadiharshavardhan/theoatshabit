@@ -501,6 +501,10 @@ export default function Home() {
 
   // Stepper success operations
   const handleOrderConfirmed = (orderId, grandTotal, phone = "") => {
+    setCart([]);
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("theoh_cart");
+    }
     if (phone) {
       const active = phone.trim();
       setSyncedPhone(active);
