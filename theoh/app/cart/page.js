@@ -160,6 +160,8 @@ export default function CartPage() {
   };
 
   const handleOrderConfirmed = (orderId, grandTotal, phone = "") => {
+    setCart([]);
+    localStorage.removeItem("theoh_cart");
     const active = (phone || syncedPhone || getStoredPhone() || "").trim();
     if (!active) return;
 
@@ -178,7 +180,6 @@ export default function CartPage() {
   };
 
   const handleCheckoutClose = () => {
-    setCart([]);
     setCoinDiscountApplied(false);
     setPromoDiscount(0);
     setCheckoutSummary(null);

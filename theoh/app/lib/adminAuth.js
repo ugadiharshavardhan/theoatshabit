@@ -3,7 +3,8 @@ import { cookies } from "next/headers";
 
 export const ADMIN_EMAILS = [
   "theoh2026hyd@gmail.com",
-  "ugadiharshavardhan@gmail.com"
+  "ugadiharshavardhan@gmail.com",
+  "videshthota889@gmail.com"
 ];
 
 /** Primary admin inbox (legacy export) */
