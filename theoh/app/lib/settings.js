@@ -31,3 +31,16 @@ export function canRedeemCoins(settings = {}, orderSubtotal = 0) {
   if (!enabled) return false;
   return Number(orderSubtotal) >= minOrderAmount;
 }
+
+export function getDeliveryPricingSettings(settings = {}) {
+  return {
+    baseKm: getSettingNumber(settings, "delivery_base_km") ?? 3,
+    baseFee: getSettingNumber(settings, "delivery_base_fee") ?? 100,
+    extraKmPrice: getSettingNumber(settings, "delivery_extra_km_price") ?? 15
+  };
+}
+
+export function formatDeliveryPricingLabel(settings = {}) {
+  const { baseKm, baseFee, extraKmPrice } = getDeliveryPricingSettings(settings);
+  return `up to ${baseKm} km ₹${baseFee}, +₹${extraKmPrice}/km beyond`;
+}

@@ -4,19 +4,40 @@ export const DEFAULT_SIZE_LABEL = "Small";
 
 export function stripSizePricesFromDescription(description = "") {
   if (!description) return "";
-  return description.split(" || size_prices:")[0].trim();
+  let result = description.split(" || size_prices:")[0].trim();
+  if (result.includes(" || size_grams:")) {
+    result = result.split(" || size_grams:")[0].trim();
+  }
+  return result;
+}
+
+export function stripSizeGramsFromDescription(description = "") {
+  if (!description) return description;
+  return String(description).replace(/\s*\|\|\s*size_grams:[^|]+/i, "").trim();
 }
 
 export function extractSizePricesRaw(description = "") {
   if (!description || !description.includes(" || size_prices:")) return "";
   const tail = description.split(" || size_prices:")[1] || "";
-  return tail.split(" || sub_category:")[0].trim();
+  return tail.split(" || sub_category:")[0].split(" || size_grams:")[0].trim();
+}
+
+export function extractSizeGramsRaw(description = "") {
+  if (!description || !description.includes(" || size_grams:")) return "";
+  return description.split(" || size_grams:")[1]?.trim() || "";
 }
 
 export function parseDescriptionParts(description = "") {
   let cleanDescription = String(description || "").trim();
   let subCategory = "regular";
   let sizePricesRaw = "";
+  let sizeGramsRaw = "";
+
+  const gramsMatch = cleanDescription.match(/\s*\|\|\s*size_grams:([^|]+)/i);
+  if (gramsMatch) {
+    sizeGramsRaw = gramsMatch[1].trim();
+    cleanDescription = cleanDescription.replace(/\s*\|\|\s*size_grams:[^|]+/i, "").trim();
+  }
 
   const sizeMatch = cleanDescription.match(/\s*\|\|\s*size_prices:([^|]+)/i);
   if (sizeMatch) {
@@ -30,16 +51,19 @@ export function parseDescriptionParts(description = "") {
     cleanDescription = cleanDescription.replace(/\s*\|\|\s*sub_category:[^|]+/i, "").trim();
   }
 
-  return { cleanDescription, subCategory, sizePricesRaw };
+  return { cleanDescription, subCategory, sizePricesRaw, sizeGramsRaw };
 }
 
-export function buildDescriptionWithMeta(description, subCategory, sizePricesRaw) {
-  let result = stripSizePricesFromDescription(description || "").trim();
+export function buildDescriptionWithMeta(description, subCategory, sizePricesRaw, sizeGramsRaw) {
+  let result = stripSizeGramsFromDescription(stripSizePricesFromDescription(description || "")).trim();
   if (subCategory && subCategory !== "regular") {
     result = `${result} || sub_category:${subCategory}`;
   }
   if (sizePricesRaw && String(sizePricesRaw).trim()) {
     result = `${result} || size_prices:${String(sizePricesRaw).trim()}`;
+  }
+  if (sizeGramsRaw && String(sizeGramsRaw).trim()) {
+    result = `${result} || size_grams:${String(sizeGramsRaw).trim()}`;
   }
   return result;
 }

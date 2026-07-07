@@ -5,9 +5,10 @@ import { Check, CreditCard, Landmark, Truck, ShieldCheck, ShoppingCart, Award, E
 import LocationVerifierModal from "./LocationVerifierModal";
 import ProductDetailsModal from "./ProductDetailsModal";
 import TermsOfServiceBlock from "./TermsOfServiceBlock";
+import CartLinePortionMeta from "./CartLinePortionMeta";
 import { hasMapLinkInAddress, getDeliveryRouteMapEmbedUrl, getDeliveryRouteMapLink } from "../lib/delivery";
 import { calculateCoinsEarned } from "../lib/coins";
-import { getSettingNumber, hasSettingsLoaded, canRedeemCoins, getCoinsRedemptionSettings } from "../lib/settings";
+import { getSettingNumber, hasSettingsLoaded, canRedeemCoins, getCoinsRedemptionSettings, getDeliveryPricingSettings, formatDeliveryPricingLabel } from "../lib/settings";
 import { getDeliveryTimeSlots, filterAvailableTimeSlots } from "../lib/deliveryTimeSlots";
 
 export default function CheckoutStepper({ 
@@ -110,7 +111,10 @@ export default function CheckoutStepper({
   const [couponError, setCouponError] = useState("");
   const [couponSuccess, setCouponSuccess] = useState("");
   const [useCoinsLocal, setUseCoinsLocal] = useState(false);
-  const [deliveryFeeInfo, setDeliveryFeeInfo] = useState({ deliveryFee: 100, distanceKm: null, coordsFound: false, distanceMethod: "bike", coordSource: null });
+  const deliveryPricing = useMemo(() => getDeliveryPricingSettings(settings), [settings]);
+  const deliveryPricingLabel = useMemo(() => formatDeliveryPricingLabel(settings), [settings]);
+  const defaultDeliveryFee = deliveryPricing.baseFee;
+  const [deliveryFeeInfo, setDeliveryFeeInfo] = useState({ deliveryFee: defaultDeliveryFee, distanceKm: null, coordsFound: false, distanceMethod: "bike", coordSource: null });
   const [deliveryFeeLoading, setDeliveryFeeLoading] = useState(false);
   const [detailItem, setDetailItem] = useState(null);
   const [detailCartIndex, setDetailCartIndex] = useState(null);
@@ -119,6 +123,9 @@ export default function CheckoutStepper({
   const [showTermsModal, setShowTermsModal] = useState(false);
   const [earnedCoins, setEarnedCoins] = useState(0);
   const [confirmedSnapshot, setConfirmedSnapshot] = useState(null);
+  const [serverTotals, setServerTotals] = useState(null);
+  const [serverTotalsLoading, setServerTotalsLoading] = useState(false);
+  const [serverQuoteError, setServerQuoteError] = useState("");
 
   const packingCharge = getSettingNumber(settings, "packing_charge");
   const gstPercent = getSettingNumber(settings, "gst_percent");
@@ -142,7 +149,7 @@ export default function CheckoutStepper({
 
     if (!hasMapLinkInAddress(addressData.location)) {
       setDeliveryFeeInfo({
-        deliveryFee: 100,
+        deliveryFee: defaultDeliveryFee,
         distanceKm: null,
         coordsFound: false,
         distanceMethod: "unknown",
@@ -184,7 +191,7 @@ export default function CheckoutStepper({
       if (!cancelled) {
         setDeliveryFeeLoading(false);
         setDeliveryFeeInfo({
-          deliveryFee: 100,
+          deliveryFee: defaultDeliveryFee,
           distanceKm: null,
           coordsFound: false,
           distanceMethod: "unknown",
@@ -198,7 +205,7 @@ export default function CheckoutStepper({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [addressData.location, addressData.diningMode]);
+  }, [addressData.location, addressData.diningMode, defaultDeliveryFee]);
 
   const RESERVE10_MIN = 350;
   const deliveryTimeSlots = useMemo(() => getDeliveryTimeSlots(settings), [settings]);
@@ -247,6 +254,80 @@ export default function CheckoutStepper({
   const currentGrandTotal = parseFloat(
     (taxableAmount + liveTax + activePackingFee + activeDeliveryFee).toFixed(2)
   );
+
+  const quotedSubtotal = serverTotals?.subtotal ?? liveSubtotal;
+  const quotedCoinDiscount = serverTotals?.coinDiscount ?? localCoinDiscount;
+  const quotedPromoDiscount = serverTotals?.promoDiscount ?? appliedPromoVal;
+  const quotedTax = serverTotals?.tax ?? liveTax;
+  const quotedPackingFee = serverTotals?.packingFee ?? activePackingFee;
+  const quotedDeliveryFee = serverTotals?.deliveryFee ?? activeDeliveryFee;
+  const quotedGrandTotal = serverTotals?.grandTotal ?? currentGrandTotal;
+
+  const getCheckoutDeliveryAddress = () =>
+    addressData.diningMode === "delivery"
+      ? addressData.location
+      : `Takeaway (Pickup: ${addressData.tableNo})`;
+
+  useEffect(() => {
+    const phone = addressData.phone?.trim();
+    if (!phone || cartItems.length === 0) {
+      setServerTotals(null);
+      setServerQuoteError("");
+      return;
+    }
+
+    let cancelled = false;
+    setServerTotalsLoading(true);
+    setServerQuoteError("");
+
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch("/api/checkout/calculate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            cartItems,
+            customerPhone: phone,
+            couponCode: localPromoCode || orderSummary.couponCode || "",
+            useCoins: coinsCanRedeem && (useCoinsLocal || orderSummary.useCoins),
+            deliveryAddress: getCheckoutDeliveryAddress()
+          })
+        });
+        const data = await res.json();
+        if (cancelled) return;
+        if (data.success) {
+          setServerTotals(data.totals);
+          setServerQuoteError("");
+        } else {
+          setServerTotals(null);
+          setServerQuoteError(data.error || "Unable to calculate order total.");
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setServerTotals(null);
+          setServerQuoteError("Unable to refresh order total.");
+        }
+      } finally {
+        if (!cancelled) setServerTotalsLoading(false);
+      }
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [
+    cartItems,
+    addressData.phone,
+    addressData.diningMode,
+    addressData.location,
+    addressData.tableNo,
+    localPromoCode,
+    orderSummary.couponCode,
+    useCoinsLocal,
+    orderSummary.useCoins,
+    coinsCanRedeem
+  ]);
 
   const allSelectableCodes = useMemo(() => [...activeCoupons], [activeCoupons]);
 
@@ -628,6 +709,7 @@ export default function CheckoutStepper({
                     <span className="order-summary-item-name">
                       {item.quantity}x {item.name}{item.sizeLabel ? ` (${item.sizeLabel})` : ""}
                     </span>
+                    <CartLinePortionMeta item={item} variant="checkout" className="order-summary-item-portion" />
                     {item.selectedAddons?.length > 0 && (
                       <span className="order-summary-item-addons">
                         + {item.selectedAddons.map((a) => `${a.name} (₹${parseFloat(a.price).toFixed(0)})`).join(", ")}
@@ -654,17 +736,27 @@ export default function CheckoutStepper({
           </div>
 
           <div className="order-summary-pricing">
-            <div className="order-summary-price-row"><span>Subtotal</span><span>₹{liveSubtotal.toFixed(2)}</span></div>
-            {localCoinDiscount > 0 && (
-              <div className="order-summary-price-row saving"><span>Coins</span><span>-₹{localCoinDiscount.toFixed(2)}</span></div>
+            <div className="order-summary-price-row"><span>Subtotal</span><span>₹{quotedSubtotal.toFixed(2)}</span></div>
+            {quotedCoinDiscount > 0 && (
+              <div className="order-summary-price-row saving"><span>Coins</span><span>-₹{quotedCoinDiscount.toFixed(2)}</span></div>
             )}
-            {appliedPromoVal > 0 && (
-              <div className="order-summary-price-row saving"><span>Coupon</span><span>-₹{appliedPromoVal.toFixed(2)}</span></div>
+            {quotedPromoDiscount > 0 && (
+              <div className="order-summary-price-row saving"><span>Coupon</span><span>-₹{quotedPromoDiscount.toFixed(2)}</span></div>
             )}
-            <div className="order-summary-price-row"><span>Tax</span><span>₹{liveTax.toFixed(2)}</span></div>
-            <div className="order-summary-price-row"><span>Packing</span><span>₹{activePackingFee.toFixed(2)}</span></div>
-            <div className="order-summary-price-row"><span>Delivery</span><span>₹{activeDeliveryFee.toFixed(2)}</span></div>
-            <div className="order-summary-price-row total"><span>Total</span><span>₹{currentGrandTotal.toFixed(2)}</span></div>
+            <div className="order-summary-price-row"><span>Tax</span><span>₹{quotedTax.toFixed(2)}</span></div>
+            <div className="order-summary-price-row"><span>Packing</span><span>₹{quotedPackingFee.toFixed(2)}</span></div>
+            <div className="order-summary-price-row"><span>Delivery</span><span>₹{quotedDeliveryFee.toFixed(2)}</span></div>
+            <div className="order-summary-price-row total"><span>Total</span><span>₹{quotedGrandTotal.toFixed(2)}</span></div>
+            {serverTotalsLoading && (
+              <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "8px", textAlign: "right" }}>
+                Syncing total with kitchen prices…
+              </p>
+            )}
+            {serverQuoteError && (
+              <p style={{ fontSize: "11px", color: "#EF9A9A", marginTop: "8px", textAlign: "right" }}>
+                {serverQuoteError}
+              </p>
+            )}
           </div>
 
           <div style={{
@@ -730,7 +822,7 @@ export default function CheckoutStepper({
             <button
               type="button"
               className="btn-primary btn-compact"
-              disabled={!termsAccepted}
+              disabled={!termsAccepted || serverTotalsLoading || Boolean(serverQuoteError)}
               onClick={() => {
                 if (!termsAccepted) return;
                 setShowConfirmModal(false);
@@ -781,6 +873,10 @@ export default function CheckoutStepper({
         showAlert("Checkout Error: " + orderData.error);
         setPaymentStatus("idle");
         return;
+      }
+
+      if (orderData.totals?.grandTotal != null) {
+        setServerTotals(orderData.totals);
       }
 
       if (orderData.isMock) {
@@ -977,6 +1073,7 @@ export default function CheckoutStepper({
                       <p className="item-name">
                         {item.name}{item.sizeLabel ? ` (${item.sizeLabel})` : ""}
                       </p>
+                      <CartLinePortionMeta item={item} variant="checkout" className="checkout-item-portion" />
                       {item.selectedAddons && item.selectedAddons.length > 0 ? (
                         <p className="addons-subtext">
                           Add-ons: {item.selectedAddons.map((a) => `${a.name} (+₹${parseFloat(a.price).toFixed(0)})`).join(", ")}
@@ -1134,27 +1231,27 @@ export default function CheckoutStepper({
 
               <div className="math-row">
                 <span>Subtotal</span>
-                <span>₹{liveSubtotal.toFixed(2)}</span>
+                <span>₹{quotedSubtotal.toFixed(2)}</span>
               </div>
-              {localCoinDiscount > 0 && (
+              {quotedCoinDiscount > 0 && (
                 <div className="math-row saving">
-                  <span>🪙 Coins Redeemed ({Math.min(availableCoins, Math.floor(localCoinDiscount))} coins)</span>
-                  <span>-₹{localCoinDiscount.toFixed(2)}</span>
+                  <span>🪙 Coins Redeemed ({Math.min(availableCoins, Math.floor(quotedCoinDiscount))} coins)</span>
+                  <span>-₹{quotedCoinDiscount.toFixed(2)}</span>
                 </div>
               )}
-              {appliedPromoVal > 0 && (
+              {quotedPromoDiscount > 0 && (
                 <div className="math-row saving">
                   <span>🎟️ Coupon Deduction ({localPromoCode})</span>
-                  <span>-₹{appliedPromoVal.toFixed(2)}</span>
+                  <span>-₹{quotedPromoDiscount.toFixed(2)}</span>
                 </div>
               )}
               <div className="math-row">
                 <span>Tax{gstPercent !== null ? ` (${gstPercent}%)` : ""}</span>
-                <span>{settingsReady ? `₹${liveTax.toFixed(2)}` : "—"}</span>
+                <span>{settingsReady ? `₹${quotedTax.toFixed(2)}` : "—"}</span>
               </div>
               <div className="math-row">
                 <span>Packing Fee</span>
-                <span>{settingsReady ? `₹${activePackingFee.toFixed(2)}` : "—"}</span>
+                <span>{settingsReady ? `₹${quotedPackingFee.toFixed(2)}` : "—"}</span>
               </div>
               <div className="math-row">
                 <span>
@@ -1165,26 +1262,36 @@ export default function CheckoutStepper({
                     ? " (distance-based)"
                     : " (Excluded)"}
                 </span>
-                <span>₹{activeDeliveryFee.toFixed(2)}</span>
+                <span>₹{quotedDeliveryFee.toFixed(2)}</span>
               </div>
               <div className="divider"></div>
               <div className="math-row total">
                 <span>Total Bill</span>
-                <span>{settingsReady ? `₹${currentGrandTotal.toFixed(2)}` : "—"}</span>
+                <span>{settingsReady && !serverTotalsLoading ? `₹${quotedGrandTotal.toFixed(2)}` : "—"}</span>
               </div>
+              {serverTotalsLoading && (
+                <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "8px", textAlign: "right" }}>
+                  Syncing total with kitchen prices…
+                </p>
+              )}
+              {serverQuoteError && (
+                <p style={{ fontSize: "11px", color: "#EF9A9A", marginTop: "8px", textAlign: "right" }}>
+                  {serverQuoteError}
+                </p>
+              )}
               {!settingsReady && (
                 <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "8px", textAlign: "right" }}>
                   Loading fees from kitchen settings…
                 </p>
               )}
-              {settingsReady && (
-              <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "8px", textAlign: "right" }}>🪙 You will earn {coinsToEarn} coins with this order (2% of ₹{liveSubtotal.toFixed(2)} items)</p>
+              {settingsReady && !serverTotalsLoading && (
+              <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "8px", textAlign: "right" }}>🪙 You will earn {coinsToEarn} coins with this order (2% of ₹{quotedSubtotal.toFixed(2)} items)</p>
               )}
             </div>
 
             <div className="stepper-actions">
               <button className="btn-secondary" onClick={handlePrevStep}>Back</button>
-              <button className="btn-primary" onClick={() => setShowConfirmModal(true)} disabled={!settingsReady}>Proceed to Payment</button>
+              <button className="btn-primary" onClick={() => setShowConfirmModal(true)} disabled={!settingsReady || serverTotalsLoading || Boolean(serverQuoteError)}>Proceed to Payment</button>
             </div>
           </div>
         )}
@@ -1311,7 +1418,7 @@ export default function CheckoutStepper({
                         {deliveryFeeLoading
                           ? "Calculating bike delivery distance from kitchen..."
                           : deliveryDistanceLabel
-                          ? `Delivery: ₹${deliveryFeeInfo.deliveryFee} (${deliveryDistanceLabel} — up to 3 km ₹100, +₹15/km beyond)`
+                          ? `Delivery: ₹${deliveryFeeInfo.deliveryFee} (${deliveryDistanceLabel} — ${deliveryPricingLabel})`
                           : `Delivery fee: ₹${deliveryFeeInfo.deliveryFee}`}
                       </p>
                     </div>
@@ -1490,6 +1597,7 @@ export default function CheckoutStepper({
                       <span className="enjoy-item-name">
                         {item.quantity}x {item.name}{item.sizeLabel ? ` (${item.sizeLabel})` : ""}
                       </span>
+                      <CartLinePortionMeta item={item} variant="checkout" className="enjoy-item-portion" />
                       {item.selectedAddons?.length > 0 && (
                         <span className="enjoy-item-addons">
                           + {item.selectedAddons.map((a) => `${a.name} (₹${parseFloat(a.price).toFixed(0)})`).join(", ")}

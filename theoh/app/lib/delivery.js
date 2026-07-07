@@ -15,11 +15,15 @@ export function haversineDistanceKm(lat1, lon1, lat2, lon2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-/** Up to 3 km → ₹100; each extra km → +₹15 */
-export function calculateDeliveryFee(distanceKm) {
-  if (distanceKm <= 3) return 100;
-  const extraKm = Math.ceil(distanceKm - 3);
-  return 100 + extraKm * 15;
+/** Base fee up to baseKm; each extra km adds extraKmPrice (defaults: 3 km → ₹100, +₹15/km) */
+export function calculateDeliveryFee(distanceKm, pricing = {}) {
+  const baseKm = pricing.baseKm ?? 3;
+  const baseFee = pricing.baseFee ?? 100;
+  const extraKmPrice = pricing.extraKmPrice ?? 15;
+
+  if (distanceKm <= baseKm) return baseFee;
+  const extraKm = Math.ceil(distanceKm - baseKm);
+  return baseFee + extraKm * extraKmPrice;
 }
 
 /** Extract destination lat/lng ONLY from the Google Maps link in the address */
@@ -192,20 +196,21 @@ export async function getBikeDistanceKm(fromLat, fromLng, toLat, toLng) {
   return Math.min(...candidates);
 }
 
-export async function getDeliveryFeeFromCoordsAsync(lat, lng) {
+export async function getDeliveryFeeFromCoordsAsync(lat, lng, pricing = {}) {
   const distanceKm = await getBikeDistanceKm(KITCHEN_LAT, KITCHEN_LNG, lat, lng);
+  const baseFee = pricing.baseFee ?? 100;
 
   if (distanceKm == null) {
     return {
       distanceKm: null,
-      deliveryFee: 100,
+      deliveryFee: baseFee,
       distanceMethod: "unknown"
     };
   }
 
   return {
     distanceKm: Math.round(distanceKm * 100) / 100,
-    deliveryFee: calculateDeliveryFee(distanceKm),
+    deliveryFee: calculateDeliveryFee(distanceKm, pricing),
     distanceMethod: "bike"
   };
 }

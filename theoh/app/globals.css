@@ -330,6 +330,71 @@ button {
   background-position: center;
   background-repeat: no-repeat;
   z-index: 0;
+  opacity: 1;
+  transition: opacity 0.45s ease;
+}
+
+.hero-media-fallback.is-hidden {
+  opacity: 0;
+}
+
+.hero-video-loader {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background:
+    radial-gradient(circle at 20% 20%, rgba(1, 46, 2, 0.22), transparent 45%),
+    radial-gradient(circle at 80% 80%, rgba(1, 46, 2, 0.12), transparent 40%),
+    rgba(10, 11, 9, 0.88);
+}
+
+.hero-loader-orbit {
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  animation: heroLoaderSpin 1.15s linear infinite;
+}
+
+.hero-loader-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 3px solid rgba(1, 46, 2, 0.18);
+  border-top-color: rgba(76, 175, 80, 0.9);
+  border-right-color: rgba(76, 175, 80, 0.45);
+}
+
+.hero-loader-logo {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  object-fit: cover;
+  animation: heroLoaderSpinReverse 1.15s linear infinite;
+}
+
+.hero-loader-text {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 12px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+@keyframes heroLoaderSpin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes heroLoaderSpinReverse {
+  to { transform: rotate(-360deg); }
 }
 
 .hero-brand-logo {

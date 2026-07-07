@@ -5,7 +5,7 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 // so we need bypass privileges on RLS to read/write order items and user wallet coin balances.
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-if (!supabaseUrl || !supabaseServiceKey) {
+if (typeof window === "undefined" && (!supabaseUrl || !supabaseServiceKey)) {
   console.error(
     "[supabaseClient] ERROR: Supabase credentials are missing.\n" +
     "Create a .env.local file in the project root with:\n" +

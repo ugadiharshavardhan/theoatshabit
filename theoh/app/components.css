@@ -571,6 +571,50 @@
   color: var(--accent-gold);
 }
 
+.card-stock-qty {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #2E7D32;
+  margin: -12px 0 10px;
+  letter-spacing: 0.02em;
+}
+
+.menu-card-size-portions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.menu-card-size-portion-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(15, 77, 47, 0.06);
+  border: 1px solid rgba(15, 77, 47, 0.08);
+}
+
+.menu-card-size-portion-row .menu-size-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--primary-brand);
+  min-width: 52px;
+}
+
+.menu-card-size-portion-row .menu-size-portion-detail {
+  font-size: 0.72rem;
+  color: var(--text-gray);
+  text-align: right;
+}
+
+.card-meta .card-grams {
+  font-size: 0.72rem;
+  color: var(--text-gray);
+}
+
 .card-description {
   font-size: 0.85rem;
   color: var(--text-gray);
@@ -849,6 +893,25 @@
 .menu-card-carted-size-info .menu-size-price {
   font-size: 0.72rem;
   color: var(--text-gray);
+}
+
+.menu-card-portion-meta,
+.cart-line-portion-meta {
+  margin: 2px 0 0;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--primary-brand);
+  line-height: 1.35;
+}
+
+.checkout-item-portion,
+.order-summary-item-portion,
+.enjoy-item-portion {
+  color: var(--accent-gold);
+}
+
+.cart-item-details .cart-line-portion-meta {
+  color: var(--accent-gold);
 }
 
 .card-add-btn-secondary {
@@ -1229,6 +1292,45 @@
   color: var(--text-muted);
   margin: 0 0 10px;
   font-weight: 600;
+}
+
+.details-portion-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.details-portion-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(15, 77, 47, 0.06);
+  border: 1px solid rgba(15, 77, 47, 0.1);
+  cursor: pointer;
+}
+
+.details-portion-row.active {
+  border-color: var(--primary-brand);
+  background: rgba(1, 30, 2, 0.08);
+}
+
+.details-portion-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--primary-brand);
+  min-width: 56px;
+}
+
+.details-portion-meta {
+  font-size: 0.78rem;
+  color: var(--text-gray);
+  text-align: right;
 }
 
 .details-size-options {

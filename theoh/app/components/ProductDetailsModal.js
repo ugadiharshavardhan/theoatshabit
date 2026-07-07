@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { DEFAULT_SIZE_LABEL } from "../lib/productSizes";
 import { getCaloriesForSize, formatCaloriesRange } from "../lib/productCalories";
+import { formatSizePortionLabel } from "../lib/productPortions";
 import { resolveProductImage } from "../lib/productImages";
 import SafeImage from "./SafeImage";
 import { lookupAddonCalories } from "../lib/addonCalories";
@@ -59,7 +60,16 @@ export default function ProductDetailsModal({
   };
 
   const finalPrice = (selectedSize.price + calculateAddonsTotal()) * quantity;
-  const inStock = item.inStock !== false && item.in_stock !== false;
+  const availableQty = item.stockQuantity != null
+    ? parseInt(item.stockQuantity, 10)
+    : item.quantity != null
+    ? parseInt(item.quantity, 10)
+    : null;
+  const inStock =
+    (availableQty == null || availableQty > 0) &&
+    item.inStock !== false &&
+    item.in_stock !== false;
+  const maxSelectableQty = availableQty ?? 99;
   const selectedCalories =
     selectedSize.calories ?? getCaloriesForSize(item.calories, selectedSize.label);
 
@@ -69,6 +79,7 @@ export default function ProductDetailsModal({
       ...item,
       price: selectedSize.price,
       sizeLabel: selectedSize.label,
+      portionGrams: selectedSize.grams,
       calories: selectedCalories,
       selectedAddons,
       addonsTotal: calculateAddonsTotal(),
@@ -149,14 +160,40 @@ export default function ProductDetailsModal({
                 </div>
                 <div className="meta-item">
                   <Flame size={14} className="icon-burn" />
-                  <span>{selectedCalories} Calories ({selectedSize.label})</span>
+                  <span>
+                    {selectedCalories} kcal · {selectedSize.grams != null ? `${selectedSize.grams}g` : "—"} ({selectedSize.label})
+                  </span>
                 </div>
               </div>
 
               <p className="details-intro-desc">{item.description}</p>
 
               <div className="details-size-section">
-                <h4 className="details-size-heading">Size &amp; Price</h4>
+                <h4 className="details-size-heading">Size, Portion &amp; Price</h4>
+                <div className="details-portion-list">
+                  {sizes.map((sizeOption) => {
+                    const sizeCalories =
+                      sizeOption.calories ?? getCaloriesForSize(item.calories, sizeOption.label);
+                    return (
+                      <div
+                        key={sizeOption.label}
+                        role="button"
+                        tabIndex={0}
+                        className={`details-portion-row${selectedSize.label === sizeOption.label ? " active" : ""}`}
+                        onClick={() => setSelectedSize(sizeOption)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setSelectedSize(sizeOption);
+                          }
+                        }}
+                      >
+                        <span className="details-portion-label">{sizeOption.label}</span>
+                        <span className="details-portion-meta">{formatSizePortionLabel({ ...sizeOption, calories: sizeCalories })}</span>
+                      </div>
+                    );
+                  })}
+                </div>
                 {sizes.length > 1 ? (
                   <div className="details-size-options">
                     {sizes.map((sizeOption) => {
@@ -171,7 +208,9 @@ export default function ProductDetailsModal({
                       >
                         <span>{sizeOption.label}</span>
                         <strong>₹{Number(sizeOption.price).toFixed(0)}</strong>
-                        <span className="details-size-calories">{sizeCalories} kcal</span>
+                        <span className="details-size-calories">
+                          {sizeOption.grams != null ? `${sizeOption.grams}g · ` : ""}{sizeCalories} kcal
+                        </span>
                       </button>
                     );})}
                   </div>
@@ -179,7 +218,7 @@ export default function ProductDetailsModal({
                   <div className="details-price-row">
                     <span className="details-base-price">₹{Number(selectedSize.price).toFixed(2)}</span>
                     <span className="details-label">
-                      {selectedSize.label} — {selectedCalories} kcal
+                      {selectedSize.label} — {selectedSize.grams != null ? `${selectedSize.grams}g · ` : ""}{selectedCalories} kcal
                     </span>
                   </div>
                 )}
@@ -289,8 +328,9 @@ export default function ProductDetailsModal({
                 </button>
                 <span className="qty-value">{quantity}</span>
                 <button 
-                  onClick={() => setQuantity(quantity + 1)}
+                  onClick={() => setQuantity(Math.min(maxSelectableQty, quantity + 1))}
                   className="qty-btn"
+                  disabled={quantity >= maxSelectableQty}
                 >
                   <Plus size={14} />
                 </button>

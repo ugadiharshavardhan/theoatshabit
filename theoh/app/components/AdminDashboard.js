@@ -6,7 +6,8 @@ import { parseJsonResponse } from "../lib/fetchJson";
 import { lookupAddonCalories } from "../lib/addonCalories";
 import { BRAND_LOGO } from "../lib/productImages";
 import { getCaloriesForSize } from "../lib/productCalories";
-import { normalizeSizePricesInput, extractSizePricesRaw, sanitizeSizePricesInput } from "../lib/productSizes";
+import { normalizeSizePricesInput, extractSizePricesRaw, sanitizeSizePricesInput, extractSizeGramsRaw } from "../lib/productSizes";
+import { normalizeSizeGramsInput, sanitizeSizeGramsInput } from "../lib/productPortions";
 import { getItemBaseName } from "../lib/cartDisplay";
 import { formatOrderNumber } from "../lib/orderNumber";
 import {
@@ -168,6 +169,7 @@ export default function AdminDashboard({
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [sessionChecking, setSessionChecking] = useState(true);
   const [authError, setAuthError] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
@@ -270,7 +272,10 @@ export default function AdminDashboard({
     delivery_time_slots: serializeDeliveryTimeSlots(DEFAULT_DELIVERY_TIME_SLOTS),
     coins_redemption_enabled: "true",
     coins_min_order_amount: "1000",
-    hero_video_url: DEFAULT_HERO_VIDEO_URL
+    hero_video_url: DEFAULT_HERO_VIDEO_URL,
+    delivery_base_km: "3",
+    delivery_base_fee: "100",
+    delivery_extra_km_price: "15"
   });
   const settingsDirtyRef = useRef(false);
 
@@ -345,6 +350,10 @@ export default function AdminDashboard({
       } catch (err) {
         console.error("Failed to verify admin session:", err);
         sessionStorage.removeItem(ADMIN_TAB_SESSION_KEY);
+      } finally {
+        requestAnimationFrame(() => {
+          setSessionChecking(false);
+        });
       }
     };
     checkSession();
@@ -368,7 +377,10 @@ export default function AdminDashboard({
         delivery_time_slots: settings.delivery_time_slots ?? prev.delivery_time_slots,
         coins_redemption_enabled: settings.coins_redemption_enabled ?? prev.coins_redemption_enabled,
         coins_min_order_amount: settings.coins_min_order_amount ?? prev.coins_min_order_amount,
-        hero_video_url: settings.hero_video_url ?? prev.hero_video_url
+        hero_video_url: settings.hero_video_url ?? prev.hero_video_url,
+        delivery_base_km: settings.delivery_base_km ?? prev.delivery_base_km,
+        delivery_base_fee: settings.delivery_base_fee ?? prev.delivery_base_fee,
+        delivery_extra_km_price: settings.delivery_extra_km_price ?? prev.delivery_extra_km_price
       }));
     }
   }, [settings]);
@@ -548,11 +560,13 @@ export default function AdminDashboard({
         name: productForm.name,
         price: parseFloat(String(productForm.sizePricesRaw || productForm.price).split(",")[0]),
         sizePricesRaw: normalizeSizePricesInput(productForm.sizePricesRaw || productForm.price),
+        sizeGramsRaw: normalizeSizeGramsInput(productForm.sizeGramsRaw || ""),
         calories: parseInt(productForm.calories || 350, 10),
         rating: parseFloat(productForm.rating || 4.8),
         description: productForm.description,
         image: productForm.image,
         in_stock: productForm.in_stock,
+        quantity: parseInt(productForm.quantity ?? 100, 10),
         subCategory: productForm.subCategory || "regular",
         protein: parseFloat(productForm.protein || 0),
         carbohydrates: parseFloat(productForm.carbohydrates || 0),
@@ -603,6 +617,7 @@ export default function AdminDashboard({
             description: prod.description,
             image: prod.image,
             in_stock: newStockState,
+            quantity: prod.quantity ?? 100,
             subCategory: prod.subCategory || "regular",
             sizePricesRaw:
               prod.sizePricesRaw ||
@@ -874,6 +889,77 @@ export default function AdminDashboard({
   };
 
   // Authentication Login Screen
+  if (sessionChecking) {
+    return (
+      <div className="admin-session-loading">
+        <div className="admin-session-loading-ring">
+          <Image
+            src={BRAND_LOGO}
+            alt="THE OH ! logo"
+            width={200}
+            height={200}
+            className="admin-session-loading-logo"
+            priority
+          />
+        </div>
+        <p className="admin-session-loading-text">Loading Owner&apos;s Vault…</p>
+        <style jsx>{`
+          .admin-session-loading {
+            position: fixed;
+            inset: 0;
+            background: radial-gradient(circle at 20% 20%, rgba(1, 46, 2, 0.25), transparent 45%),
+              radial-gradient(circle at 80% 80%, rgba(1, 46, 2, 0.15), transparent 40%),
+              #0A0B09;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+          }
+          .admin-session-loading-ring {
+            width: 220px;
+            height: 220px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            animation: adminLogoSpin 1.2s linear infinite;
+          }
+          .admin-session-loading-ring::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            border: 3px solid rgba(1, 46, 2, 0.2);
+            border-top-color: rgba(76, 175, 80, 0.85);
+            border-right-color: rgba(76, 175, 80, 0.45);
+          }
+          .admin-session-loading-ring :global(.admin-session-loading-logo) {
+            width: 180px;
+            height: 180px;
+            border-radius: 50%;
+            object-fit: cover;
+            animation: adminLogoSpinReverse 1.2s linear infinite;
+          }
+          .admin-session-loading-text {
+            margin-top: 28px;
+            color: rgba(255, 255, 255, 0.55);
+            font-size: 13px;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+          }
+          @keyframes adminLogoSpin {
+            to { transform: rotate(360deg); }
+          }
+          @keyframes adminLogoSpinReverse {
+            to { transform: rotate(-360deg); }
+          }
+        `}</style>
+      </div>
+    );
+  }
+
   if (!isAuthenticated) {
     return (
       <div className="admin-login-overlay">
@@ -1774,7 +1860,7 @@ export default function AdminDashboard({
                   style={{ border: "none", background: "transparent", color: "#fff", outline: "none", width: "100%", fontSize: "13px" }}
                 />
               </div>
-              <button className="btn-primary" onClick={() => { setProductImageUploading(false); setProductForm({ mode: "create", name: "", price: "", sizePricesRaw: "", category_id: categories[0]?.id || 1, calories: "", rating: "4.8", description: "", image: "", in_stock: true, subCategory: "regular", protein: "", carbohydrates: "", fats: "", ingredients: "" }); }}>
+              <button className="btn-primary" onClick={() => { setProductImageUploading(false); setProductForm({ mode: "create", name: "", price: "", sizePricesRaw: "", sizeGramsRaw: "200,300,400", category_id: categories[0]?.id || 1, calories: "", rating: "4.8", description: "", image: "", in_stock: true, quantity: 100, subCategory: "regular", protein: "", carbohydrates: "", fats: "", ingredients: "" }); }}>
                 <Plus size={16} /> Add Item
               </button>
             </div>
@@ -1791,6 +1877,7 @@ export default function AdminDashboard({
                       <th>Category</th>
                       <th>Size Prices (₹)</th>
                       <th>Calories</th>
+                      <th>Qty</th>
                       <th>Stock status</th>
                       <th>Actions</th>
                     </tr>
@@ -1811,6 +1898,11 @@ export default function AdminDashboard({
                           )}
                         </td>
                         <td>
+                          <span style={{ fontWeight: 600, color: (prod.quantity ?? 0) <= 0 ? "#EF9A9A" : "#A5D6A7" }}>
+                            {prod.quantity ?? "—"}
+                          </span>
+                        </td>
+                        <td>
                           <button 
                             onClick={() => handleStockToggle(prod)}
                             className={`stock-toggle-pill ${prod.in_stock ? "active" : "sold-out"}`}
@@ -1825,6 +1917,8 @@ export default function AdminDashboard({
                               id: prod.id,
                               ...prod,
                               sizePricesRaw: prod.sizePricesRaw || prod.sizes?.map((s) => s.price).join(", ") || String(prod.price ?? ""),
+                              sizeGramsRaw: prod.sizeGramsRaw || prod.sizes?.map((s) => s.grams).filter(Boolean).join(", ") || extractSizeGramsRaw(prod.description || "") || "200,300,400",
+                              quantity: prod.quantity ?? 100,
                               protein: prod.protein ?? "",
                               carbohydrates: prod.carbohydrates ?? "",
                               fats: prod.fats ?? "",
@@ -1869,6 +1963,26 @@ export default function AdminDashboard({
                         />
                         <small style={{ display: "block", marginTop: "6px", color: "rgba(255,255,255,0.45)", fontSize: "11px" }}>
                           Enter three comma-separated prices for Small, Medium, and Large.
+                        </small>
+                      </div>
+                      <div className="input-group">
+                        <label>Size Portion Grams — Small, Medium, Large (g)</label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          placeholder="e.g. 200,300,400"
+                          value={productForm.sizeGramsRaw ?? ""}
+                          onChange={(e) => setProductForm({ ...productForm, sizeGramsRaw: sanitizeSizeGramsInput(e.target.value) })}
+                          onBlur={() =>
+                            setProductForm((prev) => ({
+                              ...prev,
+                              sizeGramsRaw: normalizeSizeGramsInput(prev.sizeGramsRaw)
+                            }))
+                          }
+                          required
+                        />
+                        <small style={{ display: "block", marginTop: "6px", color: "rgba(255,255,255,0.45)", fontSize: "11px" }}>
+                          Food weight per size shown to customers (e.g. Small 200g, Medium 300g, Large 400g).
                         </small>
                       </div>
                     </div>
@@ -1944,6 +2058,17 @@ export default function AdminDashboard({
                       </div>
                     )}
                     <div className="checkbox-group" style={{ margin: "15px 0" }}>
+                      <div className="input-group" style={{ marginBottom: "12px" }}>
+                        <label>Available Quantity (units in kitchen)</label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          value={productForm.quantity ?? 100}
+                          onChange={(e) => setProductForm({ ...productForm, quantity: e.target.value })}
+                          required
+                        />
+                      </div>
                       <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", cursor: "pointer" }}>
                         <input type="checkbox" checked={productForm.in_stock} onChange={(e)=>setProductForm({...productForm, in_stock: e.target.checked})} />
                         Is Available in Kitchen
@@ -3026,6 +3151,25 @@ export default function AdminDashboard({
                 <div className="input-group">
                   <label>Service Tax / GST (%)</label>
                   <input type="text" inputMode="decimal" className="decimal-input" value={settingsState.gst_percent} onChange={(e) => updateSettingsField("gst_percent", sanitizeDecimalInput(e.target.value))} required />
+                </div>
+              </div>
+
+              <h5 style={{ margin: "25px 0 15px 0", color: "#ffffff", fontSize: "14px" }}>Delivery Distance Pricing (INR)</h5>
+              <div className="form-row-four" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "15px", marginBottom: "20px" }}>
+                <div className="input-group">
+                  <label>Base Distance (km)</label>
+                  <input type="text" inputMode="decimal" className="decimal-input" value={settingsState.delivery_base_km} onChange={(e) => updateSettingsField("delivery_base_km", sanitizeDecimalInput(e.target.value))} required />
+                  <p style={{ fontSize: "11px", color: "rgba(255,255,255,0.5)", marginTop: "6px" }}>Flat fee applies up to this distance</p>
+                </div>
+                <div className="input-group">
+                  <label>Base Delivery Fee (₹)</label>
+                  <input type="text" inputMode="decimal" className="decimal-input" value={settingsState.delivery_base_fee} onChange={(e) => updateSettingsField("delivery_base_fee", sanitizeDecimalInput(e.target.value))} required />
+                  <p style={{ fontSize: "11px", color: "rgba(255,255,255,0.5)", marginTop: "6px" }}>Fee for deliveries within base km</p>
+                </div>
+                <div className="input-group">
+                  <label>Extra Price per km (₹)</label>
+                  <input type="text" inputMode="decimal" className="decimal-input" value={settingsState.delivery_extra_km_price} onChange={(e) => updateSettingsField("delivery_extra_km_price", sanitizeDecimalInput(e.target.value))} required />
+                  <p style={{ fontSize: "11px", color: "rgba(255,255,255,0.5)", marginTop: "6px" }}>Added for each km beyond base distance</p>
                 </div>
               </div>
 

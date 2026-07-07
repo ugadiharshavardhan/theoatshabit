@@ -10,6 +10,7 @@ import {
   getRestaurantMapEmbedUrl,
   getRestaurantMapLink
 } from "../lib/restaurantLocation";
+import { formatDeliveryPricingLabel } from "../lib/settings";
 
 export default function DeliveryMapPage() {
   const [userCoins, setUserCoins] = useState(0);
@@ -112,7 +113,7 @@ export default function DeliveryMapPage() {
                 .
               </p>
               <p style={{ color: "#2d5a3d", fontSize: "0.85rem", marginTop: "10px", maxWidth: "560px" }}>
-                Delivery charges: ₹100 for up to 3 km from this location, then ₹15 for each additional km.
+                Delivery charges: {formatDeliveryPricingLabel(deskSettings || {})}.
               </p>
             </>
           )}

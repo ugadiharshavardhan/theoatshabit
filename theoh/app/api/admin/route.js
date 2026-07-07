@@ -5,9 +5,11 @@ import { supabase } from "@/app/lib/supabaseClient";
 import {
   parseDescriptionParts,
   parseSizePrices,
-  extractSizePricesRaw
+  extractSizePricesRaw,
+  extractSizeGramsRaw
 } from "@/app/lib/productSizes";
 import { enrichSizesWithCalories } from "@/app/lib/productCalories";
+import { enrichSizesWithPortions } from "@/app/lib/productPortions";
 import { normalizeProfileAddress } from "@/app/lib/profileAddress";
 import { isAdminAuthenticated } from "@/app/lib/adminAuth";
 import { getSectionFetchNeeds, pickSectionPayload } from "@/app/lib/adminSyncSections";
@@ -157,7 +159,7 @@ export async function GET(request) {
     
     // Map products list to display nested categories name and parse subCategory
     const products = (productsRes.data || []).map(p => {
-      const { cleanDescription, subCategory, sizePricesRaw } = parseDescriptionParts(p.description || "");
+      const { cleanDescription, subCategory, sizePricesRaw, sizeGramsRaw } = parseDescriptionParts(p.description || "");
       let resolvedSubCategory = subCategory;
       if (
         resolvedSubCategory === "regular" &&
@@ -165,12 +167,17 @@ export async function GET(request) {
       ) {
         resolvedSubCategory = "oats signature";
       }
-      const sizes = enrichSizesWithCalories(parseSizePrices(sizePricesRaw, p.price), p.calories);
+      const sizes = enrichSizesWithPortions(
+        enrichSizesWithCalories(parseSizePrices(sizePricesRaw, p.price), p.calories),
+        p.calories,
+        sizeGramsRaw
+      );
       return {
         ...p,
         description: cleanDescription,
         subCategory: resolvedSubCategory,
         sizePricesRaw: sizePricesRaw || extractSizePricesRaw(p.description || ""),
+        sizeGramsRaw: sizeGramsRaw || extractSizeGramsRaw(p.description || ""),
         sizes,
         categoryName: p.categories?.name || "Sushi"
       };

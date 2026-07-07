@@ -10,6 +10,7 @@ import {
   extractSizePricesRaw
 } from "./productSizes";
 import { enrichSizesWithCalories } from "./productCalories";
+import { enrichSizesWithPortions } from "./productPortions";
 
 /**
  * Fetch all menu categories, products, and their custom addons,
@@ -39,7 +40,7 @@ export async function getMenu() {
 
   // Format database records to match the frontend expectations
   return data.map((item) => {
-    const { cleanDescription, subCategory, sizePricesRaw } = parseDescriptionParts(item.description || "");
+    const { cleanDescription, subCategory, sizePricesRaw, sizeGramsRaw } = parseDescriptionParts(item.description || "");
     let resolvedSubCategory = subCategory;
     if (
       resolvedSubCategory === "regular" &&
@@ -48,7 +49,11 @@ export async function getMenu() {
       resolvedSubCategory = "oats signature";
     }
 
-    const sizes = enrichSizesWithCalories(parseSizePrices(sizePricesRaw, item.price), item.calories);
+    const sizes = enrichSizesWithPortions(
+      enrichSizesWithCalories(parseSizePrices(sizePricesRaw, item.price), item.calories),
+      item.calories,
+      sizeGramsRaw
+    );
 
     return {
       id: item.id,
@@ -56,13 +61,16 @@ export async function getMenu() {
       price: sizes[0]?.price ?? parseFloat(item.price),
       sizes,
       sizePricesRaw,
+      sizeGramsRaw,
       calories: item.calories,
       rating: parseFloat(item.rating || 4.8),
       category: item.categories?.name || "Oats",
       description: cleanDescription,
       subCategory: resolvedSubCategory,
       image: resolveProductImage(item.image, item.categories?.name, item.name),
-      inStock: item.in_stock !== false,
+      inStock: item.in_stock !== false && (item.quantity == null || item.quantity > 0),
+      quantity: item.quantity != null ? parseInt(item.quantity, 10) : null,
+      stockQuantity: item.quantity != null ? parseInt(item.quantity, 10) : null,
       protein: item.protein,
       carbohydrates: item.carbohydrates,
       fats: item.fats,
@@ -698,8 +706,10 @@ export async function createProduct(product) {
     description,
     image,
     in_stock,
+    quantity,
     subCategory,
     sizePricesRaw,
+    sizeGramsRaw,
     protein,
     carbohydrates,
     fats,
@@ -707,7 +717,12 @@ export async function createProduct(product) {
   } = product;
 
   const sizes = parseSizePrices(sizePricesRaw, price);
-  const finalDescription = buildDescriptionWithMeta(description, subCategory, sizePricesRaw);
+  const finalDescription = buildDescriptionWithMeta(
+    description,
+    subCategory,
+    sizePricesRaw,
+    sizeGramsRaw
+  );
 
   const { data, error } = await supabase
     .from("products")
@@ -720,6 +735,7 @@ export async function createProduct(product) {
       description: finalDescription,
       image,
       in_stock: in_stock !== false,
+      quantity: quantity != null && quantity !== "" ? parseInt(quantity, 10) : 100,
       protein,
       carbohydrates,
       fats,
@@ -745,8 +761,10 @@ export async function updateProduct(id, product) {
     description,
     image,
     in_stock,
+    quantity,
     subCategory,
     sizePricesRaw,
+    sizeGramsRaw,
     protein,
     carbohydrates,
     fats,
@@ -754,9 +772,10 @@ export async function updateProduct(id, product) {
   } = product;
 
   let resolvedSizeRaw = sizePricesRaw;
+  let resolvedGramsRaw = sizeGramsRaw;
   let resolvedSubCategory = subCategory;
 
-  if (!resolvedSizeRaw) {
+  if (!resolvedSizeRaw || resolvedGramsRaw == null) {
     const { data: existing, error: existingError } = await supabase
       .from("products")
       .select("description")
@@ -764,7 +783,10 @@ export async function updateProduct(id, product) {
       .single();
     if (existingError) throw existingError;
     const parsed = parseDescriptionParts(existing?.description || "");
-    resolvedSizeRaw = parsed.sizePricesRaw;
+    if (!resolvedSizeRaw) resolvedSizeRaw = parsed.sizePricesRaw;
+    if (resolvedGramsRaw == null || resolvedGramsRaw === "") {
+      resolvedGramsRaw = parsed.sizeGramsRaw;
+    }
     if (!resolvedSubCategory) {
       resolvedSubCategory = parsed.subCategory || "regular";
     }
@@ -774,25 +796,32 @@ export async function updateProduct(id, product) {
   const finalDescription = buildDescriptionWithMeta(
     description,
     resolvedSubCategory || "regular",
-    resolvedSizeRaw
+    resolvedSizeRaw,
+    resolvedGramsRaw
   );
+
+  const updatePayload = {
+    category_id,
+    name,
+    price: sizes[0]?.price ?? parseFloat(price),
+    calories,
+    rating,
+    description: finalDescription,
+    image,
+    in_stock,
+    protein,
+    carbohydrates,
+    fats,
+    ingredients
+  };
+
+  if (quantity != null && quantity !== "") {
+    updatePayload.quantity = parseInt(quantity, 10);
+  }
 
   const { data, error } = await supabase
     .from("products")
-    .update({
-      category_id,
-      name,
-      price: sizes[0]?.price ?? parseFloat(price),
-      calories,
-      rating,
-      description: finalDescription,
-      image,
-      in_stock,
-      protein,
-      carbohydrates,
-      fats,
-      ingredients
-    })
+    .update(updatePayload)
     .eq("id", id)
     .select()
     .single();

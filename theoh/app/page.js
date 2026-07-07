@@ -13,6 +13,8 @@ import PhoneAccessModal from "./components/PhoneAccessModal";
 import { isValidPhone, getStoredPhone } from "./lib/phone";
 import { DEFAULT_SIZE_LABEL } from "./lib/productSizes";
 import { getCaloriesForSize } from "./lib/productCalories";
+import { getGramsForSize } from "./lib/productPortions";
+import { reconcileCartWithMenu } from "./lib/checkoutPricingShared";
 import { getRestaurantMapLink } from "./lib/restaurantLocation";
 import { getHeroVideoUrl } from "./lib/heroMedia";
 import { resolveProductImage, BRAND_LOGO, HERO_FALLBACK_IMAGE } from "./lib/productImages";
@@ -176,6 +178,15 @@ export default function Home() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!menuItems.length) return;
+    setCart((prevCart) => {
+      if (!prevCart.length) return prevCart;
+      const reconciled = reconcileCartWithMenu(prevCart, menuItems);
+      return JSON.stringify(reconciled) === JSON.stringify(prevCart) ? prevCart : reconciled;
+    });
+  }, [menuItems]);
+
   // Save changes to localStorage
   useEffect(() => {
     localStorage.setItem("theoh_cart", JSON.stringify(cart));
@@ -231,6 +242,12 @@ export default function Home() {
   }, [activeDashboard, checkoutSummary, activeSection]);
 
   useEffect(() => {
+    if (settingsLoading) {
+      setHeroVideoReady(false);
+      setHeroVideoFailed(false);
+      return;
+    }
+
     if (!heroVideoUrl) {
       setHeroVideoFailed(true);
       return;
@@ -272,7 +289,7 @@ export default function Home() {
       preloader.removeEventListener("error", markFailed);
       preloader.remove();
     };
-  }, [heroVideoUrl]);
+  }, [heroVideoUrl, settingsLoading]);
 
   useEffect(() => {
     if (checkoutSummary || activeDashboard) return;
@@ -424,19 +441,27 @@ export default function Home() {
       : Array.isArray(item.selectedAddons)
       ? item.selectedAddons
       : [];
-    const quantity = overrides.quantity ?? item.quantity ?? 1;
+    const cartQuantity = overrides.quantity != null ? parseInt(overrides.quantity, 10) || 1 : 1;
     const sizeLabel = overrides.sizeLabel ?? item.sizeLabel ?? DEFAULT_SIZE_LABEL;
     const unitPrice = overrides.price ?? item.price;
+    const matchedSize = item.sizes?.find((size) => size.label === sizeLabel);
+    const portionGrams =
+      overrides.portionGrams ??
+      matchedSize?.grams ??
+      getGramsForSize(item.sizeGramsRaw, sizeLabel);
+    const stockQuantity = item.stockQuantity ?? item.quantity ?? null;
     return {
       ...item,
       ...overrides,
       id: Number(item.id),
       price: parseFloat(unitPrice),
       sizeLabel,
-      calories: overrides.calories ?? getCaloriesForSize(item.calories, sizeLabel),
+      portionGrams,
+      calories: overrides.calories ?? matchedSize?.calories ?? getCaloriesForSize(item.calories, sizeLabel),
       selectedAddons,
       addonsTotal: computeAddonsTotal(selectedAddons),
-      quantity
+      stockQuantity: stockQuantity != null ? parseInt(stockQuantity, 10) : null,
+      quantity: cartQuantity
     };
   };
 
@@ -474,9 +499,11 @@ export default function Home() {
 
     const newItem = buildCartLine(item, {
       selectedAddons: source.selectedAddons,
-      quantity: source.quantity || 1,
+      quantity: details ? (source.quantity || 1) : 1,
       price: source.price ?? item.price,
-      sizeLabel: source.sizeLabel || item.sizeLabel || DEFAULT_SIZE_LABEL
+      sizeLabel: source.sizeLabel || item.sizeLabel || DEFAULT_SIZE_LABEL,
+      portionGrams: source.portionGrams,
+      calories: source.calories
     });
 
     setCart((prevCart) => {
@@ -490,7 +517,9 @@ export default function Home() {
           selectedAddons: newItem.selectedAddons,
           addonsTotal: newItem.addonsTotal,
           price: newItem.price,
-          sizeLabel: newItem.sizeLabel
+          sizeLabel: newItem.sizeLabel,
+          portionGrams: newItem.portionGrams ?? updated[matchIdx].portionGrams,
+          calories: newItem.calories ?? updated[matchIdx].calories
         };
         return updated;
       }
@@ -527,7 +556,18 @@ export default function Home() {
 
   const handleIncrementQty = (item, sizeLabel = DEFAULT_SIZE_LABEL, price = null, selectedAddons = []) => {
     if (item.inStock === false || item.in_stock === false) return;
+    const stockCap = item.stockQuantity != null
+      ? parseInt(item.stockQuantity, 10)
+      : item.quantity != null
+      ? parseInt(item.quantity, 10)
+      : null;
+
     setCart((prevCart) => {
+      const currentTotal = prevCart
+        .filter((line) => line.id === item.id)
+        .reduce((sum, line) => sum + (line.quantity || 0), 0);
+      if (stockCap != null && currentTotal >= stockCap) return prevCart;
+
       const idx = findCartLineIndexBySize(prevCart, item.id, sizeLabel, selectedAddons);
       if (idx > -1) {
         const updated = [...prevCart];
@@ -816,10 +856,21 @@ export default function Home() {
           {/* SECTION 1: HERO SECTION */}
           <section id="home" className="hero-section" ref={heroRef}>
             <div
-              className="hero-media-fallback"
+              className={`hero-media-fallback${heroVideoReady ? " is-hidden" : ""}`}
               style={{ backgroundImage: `url(${HERO_FALLBACK_IMAGE})` }}
               aria-hidden="true"
             />
+
+            {(!heroVideoReady && !heroVideoFailed) || settingsLoading ? (
+              <div className="hero-video-loader" aria-live="polite" aria-busy="true">
+                <div className="hero-loader-orbit">
+                  <div className="hero-loader-ring" />
+                  <SafeImage src={BRAND_LOGO} alt="THE OH !" className="hero-loader-logo" hideOnError />
+                </div>
+                <p className="hero-loader-text">Preparing your experience…</p>
+              </div>
+            ) : null}
+
             <video
               ref={heroVideoRef}
               key={heroVideoUrl}

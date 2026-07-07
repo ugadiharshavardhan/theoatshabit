@@ -1,12 +1,21 @@
 "use client";
 
 import { DEFAULT_SIZE_LABEL } from "../lib/productSizes";
-import { getCaloriesForSize, formatCaloriesRange } from "../lib/productCalories";
+import { formatCaloriesRange, getCaloriesForSize } from "../lib/productCalories";
+import CartLinePortionMeta from "./CartLinePortionMeta";
 import { Star, Flame, Eye, Heart, Plus } from "lucide-react";
 import SafeImage from "./SafeImage";
 
 function isItemInStock(item) {
-  return item.inStock !== false && item.in_stock !== false;
+  const available = getAvailableQuantity(item);
+  const hasQuantity = available == null || available > 0;
+  return hasQuantity && item.inStock !== false && item.in_stock !== false;
+}
+
+function getAvailableQuantity(item) {
+  const stock = item.stockQuantity ?? item.quantity;
+  if (stock == null) return null;
+  return Math.max(0, parseInt(stock, 10) || 0);
 }
 
 export default function MenuCard({
@@ -20,9 +29,10 @@ export default function MenuCard({
   onDecrement
 }) {
   const inStock = isItemInStock(item);
+  const availableQty = getAvailableQuantity(item);
   const sizes = Array.isArray(item.sizes) && item.sizes.length > 0
     ? item.sizes
-    : [{ label: DEFAULT_SIZE_LABEL, price: parseFloat(item.price) || 0 }];
+    : [{ label: DEFAULT_SIZE_LABEL, price: parseFloat(item.price) || 0, grams: 200, calories: item.calories }];
   const hasMultipleSizes = sizes.length > 1;
   const minPrice = Math.min(...sizes.map((s) => Number(s.price) || 0));
 
@@ -42,6 +52,7 @@ export default function MenuCard({
 
   const handleIncrementSize = (sizeOption, e) => {
     e.stopPropagation();
+    if (availableQty != null && totalCartQty >= availableQty) return;
     onIncrement(item, sizeOption.label, sizeOption.price);
   };
 
@@ -55,16 +66,21 @@ export default function MenuCard({
 
   const renderCartedSizeRow = (sizeOption) => {
     const qty = getQtyForSize(sizeOption.label);
-    const sizeCalories =
-      sizeOption.calories ?? getCaloriesForSize(item.calories, sizeOption.label);
+    const lineItem = {
+      ...item,
+      quantity: qty,
+      sizeLabel: sizeOption.label,
+      price: sizeOption.price,
+      portionGrams: sizeOption.grams,
+      calories: sizeOption.calories ?? getCaloriesForSize(item.calories, sizeOption.label)
+    };
 
     return (
       <div key={sizeOption.label} className="menu-card-carted-size-row">
         <div className="menu-card-carted-size-info">
           <span className="menu-size-label">{sizeOption.label}</span>
-          <span className="menu-size-price">
-            ₹{Number(sizeOption.price).toFixed(0)} · {sizeCalories} kcal
-          </span>
+          <span className="menu-size-price">₹{Number(sizeOption.price || 0).toFixed(0)}</span>
+          <CartLinePortionMeta item={lineItem} variant="checkout" className="menu-card-portion-meta" />
         </div>
         <div className="card-qty-selector card-qty-selector-compact">
           <button
@@ -80,6 +96,7 @@ export default function MenuCard({
             type="button"
             className="qty-btn"
             onClick={(e) => handleIncrementSize(sizeOption, e)}
+            disabled={availableQty != null && totalCartQty >= availableQty}
             aria-label={`Increase ${sizeOption.label} quantity`}
           >
             +

@@ -2,9 +2,9 @@
 
 import { X, Trash2, ArrowRight, Award, Plus, Minus, ExternalLink } from "lucide-react";
 import { getItemBaseName } from "../lib/cartDisplay";
-import { getCartLineCalories } from "../lib/productCalories";
 import { canRedeemCoins, getCoinsRedemptionSettings } from "../lib/settings";
 import ItemSizeBadge from "./ItemSizeBadge";
+import CartLinePortionMeta from "./CartLinePortionMeta";
 
 export default function CartDrawer({ 
   isOpen, 
@@ -87,9 +87,6 @@ export default function CartDrawer({
             <div className="cart-items-container">
               {cartItems.map((item, idx) => {
                 const itemUnitCost = item.price + (item.addonsTotal || 0);
-                const lineCalories = getCartLineCalories(item);
-                const totalLineCalories =
-                  lineCalories != null ? lineCalories * item.quantity : null;
                 return (
                   <div key={`${item.id}-${idx}`} className="cart-item-row">
                     <img src={item.image} alt={item.name} className="cart-item-img" />
@@ -98,6 +95,7 @@ export default function CartDrawer({
                         {getItemBaseName(item)}
                         <ItemSizeBadge item={item} className="cart-item-size-badge" />
                       </h4>
+                      <CartLinePortionMeta item={item} variant="checkout" />
                       {item.selectedAddons && item.selectedAddons.length > 0 ? (
                         <div className="cart-item-addons">
                           {item.selectedAddons.map((a) => (
@@ -116,13 +114,6 @@ export default function CartDrawer({
                         )}
                         <span> · ₹{itemUnitCost.toFixed(2)} each</span>
                       </div>
-                      {lineCalories != null && (
-                        <p className="cart-item-calories">
-                          {lineCalories} kcal per bowl
-                          {(item.selectedAddons?.length || 0) > 0 && " (incl. add-ons)"}
-                          {item.quantity > 1 && ` · ${totalLineCalories} kcal total`}
-                        </p>
-                      )}
                       {onViewCartItem && (
                         <button
                           type="button"
