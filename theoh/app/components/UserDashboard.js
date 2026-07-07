@@ -52,7 +52,12 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
           phone: data.wallet.phone
         });
         if (onFetchProfileRef.current) {
-          onFetchProfileRef.current(data.wallet.balance, data.orders || [], active);
+          onFetchProfileRef.current(
+            data.wallet.balance,
+            data.orders || [],
+            active,
+            data.wallet.favorites
+          );
         }
         return data;
       }

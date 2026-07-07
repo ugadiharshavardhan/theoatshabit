@@ -15,11 +15,13 @@ import {
   parseDeliveryTimeSlots,
   serializeDeliveryTimeSlots
 } from "../lib/deliveryTimeSlots";
+import { formatAdminDateTime } from "../lib/dates";
 import { DEFAULT_HERO_VIDEO_URL } from "../lib/heroMedia";
 import {
   createDefaultSectionDateRanges,
   getDateRangeLabel,
-  isValidDateRangeInput
+  isValidDateRangeInput,
+  resolveDateRangeBounds
 } from "../lib/adminDateRange";
 import AdminDateRangeFilter from "./AdminDateRangeFilter";
 import ItemSizeBadge from "./ItemSizeBadge";
@@ -218,9 +220,7 @@ export default function AdminDashboard({
   const [localProducts, setLocalProducts] = useState(products);
   useEffect(() => { setLocalProducts(products); }, [products]);
 
-  const statsPeriodLabel = stats?.isRangeFiltered
-    ? getDateRangeLabel(sectionDateRanges.dashboard, stats)
-    : "Today";
+  const statsPeriodLabel = getDateRangeLabel(sectionDateRanges.dashboard, stats);
 
   const updateSectionDateRange = (section, patch) => {
     setSectionDateRanges((prev) => ({
@@ -247,6 +247,14 @@ export default function AdminDashboard({
     []
   );
   const prevTabRef = useRef(activeTab);
+  const initialDateAppliedRef = useRef(false);
+
+  useEffect(() => {
+    if (!isAuthenticated || !onRefreshData || initialDateAppliedRef.current) return;
+    initialDateAppliedRef.current = true;
+    const todayRange = resolveDateRangeBounds({ preset: "today", from: "", to: "" });
+    onRefreshData("dashboard", todayRange.from ? { preset: "today", from: "", to: "" } : null);
+  }, [isAuthenticated, onRefreshData]);
 
   useEffect(() => {
     if (!isAuthenticated || !onRefreshData) return;
@@ -273,6 +281,7 @@ export default function AdminDashboard({
     coins_redemption_enabled: "true",
     coins_min_order_amount: "1000",
     hero_video_url: DEFAULT_HERO_VIDEO_URL,
+    hero_audio_url: "",
     delivery_base_km: "3",
     delivery_base_fee: "100",
     delivery_extra_km_price: "15"
@@ -378,6 +387,7 @@ export default function AdminDashboard({
         coins_redemption_enabled: settings.coins_redemption_enabled ?? prev.coins_redemption_enabled,
         coins_min_order_amount: settings.coins_min_order_amount ?? prev.coins_min_order_amount,
         hero_video_url: settings.hero_video_url ?? prev.hero_video_url,
+        hero_audio_url: settings.hero_audio_url ?? prev.hero_audio_url,
         delivery_base_km: settings.delivery_base_km ?? prev.delivery_base_km,
         delivery_base_fee: settings.delivery_base_fee ?? prev.delivery_base_fee,
         delivery_extra_km_price: settings.delivery_extra_km_price ?? prev.delivery_extra_km_price
@@ -2828,7 +2838,7 @@ export default function AdminDashboard({
                         <td>₹{formatPrice(pay?.amount)}</td>
                         <td>{pay.method}</td>
                         <td><span className={`status-pill ${pay.status === "Paid" ? "delivered" : "preparing"}`}>{pay.status}</span></td>
-                        <td>{new Date(pay.date).toLocaleString()}</td>
+                        <td>{formatAdminDateTime(pay.date)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -3080,7 +3090,12 @@ export default function AdminDashboard({
         {activeTab === "settings" && (
           <div className="console-tab-pane">
             <form onSubmit={handleSettingsSubmit} className="glass-effect" style={{ padding: "30px", borderRadius: "8px", maxWidth: "800px" }}>
-              <h4 style={{ borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: "10px", marginBottom: "20px" }}>Operational Settings parameters</h4>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "16px", flexWrap: "wrap", borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: "16px", marginBottom: "24px" }}>
+                <h4 style={{ margin: 0 }}>Operational Settings parameters</h4>
+                <button type="submit" className="btn-primary" style={{ padding: "10px 20px", whiteSpace: "nowrap" }}>
+                  Save Console Configurations
+                </button>
+              </div>
 
               <h5 style={{ margin: "0 0 15px 0", color: "#ffffff", fontSize: "14px" }}>Hero Section Video</h5>
               <div className="input-group" style={{ marginBottom: "24px" }}>
@@ -3094,6 +3109,20 @@ export default function AdminDashboard({
                 />
                 <p style={{ fontSize: "11px", color: "rgba(255,255,255,0.55)", marginTop: "8px", lineHeight: 1.5 }}>
                   Paste any direct MP4 video link (Cloudinary or other host). This video plays in the homepage hero section.
+                </p>
+              </div>
+
+              <h5 style={{ margin: "0 0 15px 0", color: "#ffffff", fontSize: "14px" }}>Hero Background Music</h5>
+              <div className="input-group" style={{ marginBottom: "24px" }}>
+                <label>Hero Background Audio URL</label>
+                <input
+                  type="url"
+                  value={settingsState.hero_audio_url ?? ""}
+                  onChange={(e) => updateSettingsField("hero_audio_url", e.target.value)}
+                  placeholder="https://res.cloudinary.com/.../music.mp3"
+                />
+                <p style={{ fontSize: "11px", color: "rgba(255,255,255,0.55)", marginTop: "8px", lineHeight: 1.5 }}>
+                  Paste a direct MP3 or audio link. Saved to the settings database when you submit this form. Visitors can mute or unmute from the navbar.
                 </p>
               </div>
               
@@ -3228,9 +3257,6 @@ export default function AdminDashboard({
                 </div>
               </div>
 
-              <button type="submit" className="btn-primary" style={{ padding: "12px 24px" }}>
-                Save Console Configurations
-              </button>
             </form>
           </div>
         )}

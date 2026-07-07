@@ -2,9 +2,10 @@
 
 import { useState, useEffect } from "react";
 import { usePathname } from "next/navigation";
-import { ShoppingBag, User, Settings, Menu, X, Award, Coins } from "lucide-react";
+import { ShoppingBag, User, Menu, X, Coins, Volume2, VolumeX } from "lucide-react";
 import SafeImage from "./SafeImage";
 import { BRAND_LOGO } from "../lib/productImages";
+import { useSiteAudio } from "./SiteAudioProvider";
 
 export default function Navbar({ 
   onCartToggle, 
@@ -12,6 +13,7 @@ export default function Navbar({
   onDashboardToggle, 
   activeDashboard, 
   userCoins,
+  coinsLoading = false,
   activeSection,
   setActiveSection
 }) {
@@ -19,6 +21,7 @@ export default function Navbar({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const pathname = usePathname();
   const isHome = pathname === "/";
+  const { hasAudio, muted, toggleMute } = useSiteAudio();
 
   useEffect(() => {
     const handleScroll = () => {
@@ -109,7 +112,9 @@ export default function Navbar({
           {/* Gold loyalty reward indicator */}
           <div className="loyalty-indicator" title="Your reward coins balance" style={{ display: "flex", alignItems: "center" }}>
             <Coins size={18} style={{ color: "#C9A227", marginRight: "5px" }} />
-            <span className="coin-count" style={{ color: "#C9A227", fontWeight: "700" }}>{userCoins}</span>
+            <span className="coin-count" style={{ color: "#C9A227", fontWeight: "700", minWidth: "1.25rem" }}>
+              {coinsLoading ? "…" : userCoins}
+            </span>
           </div>
 
           {/* User Dashboard Trigger — desktop only (mobile: hamburger menu) */}
@@ -138,6 +143,18 @@ export default function Navbar({
             <ShoppingBag size={20} style={{ color: "#ffffff" }} />
             {cartCount > 0 && <span className="cart-badge" style={{ color: "#000000", backgroundColor: "#ffffff", borderColor: "#ffffff" }}>{cartCount}</span>}
           </button>
+
+          {hasAudio && (
+            <button
+              type="button"
+              className={`action-btn site-audio-toggle-btn${muted ? " is-muted" : " is-playing"}`}
+              onClick={toggleMute}
+              title={muted ? "Play background music" : "Mute background music"}
+              aria-label={muted ? "Play background music" : "Mute background music"}
+            >
+              {muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
+            </button>
+          )}
 
           {/* Mobile Menu Toggle */}
           <button className="mobile-toggle" onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
@@ -170,6 +187,18 @@ export default function Navbar({
           >
             <User size={18} /> My Profile
           </button>
+          {hasAudio && (
+            <button
+              type="button"
+              className="mobile-drawer-btn"
+              onClick={() => {
+                toggleMute();
+              }}
+            >
+              {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+              {muted ? "Play Music" : "Mute Music"}
+            </button>
+          )}
 
         </nav>
       </div>

@@ -1,4 +1,9 @@
-import { toLocalDateKey } from "./dates";
+import {
+  toDateKeyInTimezone,
+  getTodayDateKey,
+  formatAdminDateLabel,
+  ADMIN_TIMEZONE
+} from "./dates";
 
 export const ADMIN_DATE_RANGE_SECTIONS = new Set([
   "dashboard",
@@ -9,7 +14,7 @@ export const ADMIN_DATE_RANGE_SECTIONS = new Set([
 ]);
 
 export const DEFAULT_SECTION_DATE_RANGE = {
-  preset: "all",
+  preset: "today",
   from: "",
   to: ""
 };
@@ -25,13 +30,13 @@ export function createDefaultSectionDateRanges() {
 }
 
 export function resolveDateRangeBounds(range = DEFAULT_SECTION_DATE_RANGE) {
-  const preset = range?.preset || "all";
+  const preset = range?.preset || "today";
   if (preset === "all") {
     return { from: null, to: null, preset };
   }
 
   const now = new Date();
-  const todayKey = toLocalDateKey(now.toISOString());
+  const todayKey = getTodayDateKey(ADMIN_TIMEZONE);
 
   if (preset === "today") {
     return { from: todayKey, to: todayKey, preset };
@@ -40,13 +45,21 @@ export function resolveDateRangeBounds(range = DEFAULT_SECTION_DATE_RANGE) {
   if (preset === "week") {
     const weekAgo = new Date(now);
     weekAgo.setDate(weekAgo.getDate() - 6);
-    return { from: toLocalDateKey(weekAgo.toISOString()), to: todayKey, preset };
+    return {
+      from: toDateKeyInTimezone(weekAgo, ADMIN_TIMEZONE),
+      to: todayKey,
+      preset
+    };
   }
 
   if (preset === "month") {
     const monthAgo = new Date(now);
     monthAgo.setDate(monthAgo.getDate() - 29);
-    return { from: toLocalDateKey(monthAgo.toISOString()), to: todayKey, preset };
+    return {
+      from: toDateKeyInTimezone(monthAgo, ADMIN_TIMEZONE),
+      to: todayKey,
+      preset
+    };
   }
 
   if (preset === "custom") {
@@ -87,9 +100,27 @@ export function isValidDateRangeInput(range) {
 }
 
 export function getDateRangeLabel(range, stats) {
-  if (stats?.dateRange?.label) return stats.dateRange.label;
+  if (stats?.dateRange?.label) {
+    const { from, to, label } = stats.dateRange;
+    if (from && to && from === to) {
+      return formatAdminDateLabel(from);
+    }
+    if (from && to) {
+      return `${formatAdminDateLabel(from)} → ${formatAdminDateLabel(to)}`;
+    }
+    return label;
+  }
+
   const bounds = resolveDateRangeBounds(range);
-  if (!bounds.from) return "Today";
-  if (bounds.from === bounds.to) return bounds.from;
-  return `${bounds.from} → ${bounds.to}`;
+  const preset = range?.preset || bounds.preset || "today";
+
+  if (preset === "all" || !bounds.from) {
+    return formatAdminDateLabel(getTodayDateKey(ADMIN_TIMEZONE));
+  }
+
+  if (bounds.from === bounds.to) {
+    return formatAdminDateLabel(bounds.from);
+  }
+
+  return `${formatAdminDateLabel(bounds.from)} → ${formatAdminDateLabel(bounds.to)}`;
 }

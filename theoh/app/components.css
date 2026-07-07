@@ -217,6 +217,32 @@
   position: relative;
 }
 
+.site-background-audio {
+  position: absolute;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.site-audio-toggle-btn.is-playing {
+  color: #81c784;
+  border-color: rgba(129, 199, 132, 0.45);
+}
+
+.site-audio-toggle-btn.is-playing svg {
+  animation: site-audio-pulse 1.6s ease-in-out infinite;
+}
+
+.site-audio-toggle-btn.is-muted svg {
+  opacity: 0.88;
+}
+
+@keyframes site-audio-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.08); opacity: 0.82; }
+}
+
 .cart-badge {
   position: absolute;
   top: -4px;
@@ -868,7 +894,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 8px;
+  padding: 5px 8px;
   border-radius: 8px;
   background: rgba(1, 30, 2, 0.04);
   border: 1px solid rgba(1, 30, 2, 0.08);
@@ -897,11 +923,11 @@
 
 .menu-card-portion-meta,
 .cart-line-portion-meta {
-  margin: 2px 0 0;
-  font-size: 0.68rem;
+  margin: 1px 0 0;
+  font-size: 0.62rem;
   font-weight: 600;
   color: var(--primary-brand);
-  line-height: 1.35;
+  line-height: 1.2;
 }
 
 .checkout-item-portion,

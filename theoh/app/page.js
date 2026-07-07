@@ -17,6 +17,7 @@ import { getGramsForSize } from "./lib/productPortions";
 import { reconcileCartWithMenu } from "./lib/checkoutPricingShared";
 import { getRestaurantMapLink } from "./lib/restaurantLocation";
 import { getHeroVideoUrl } from "./lib/heroMedia";
+import HeroBrandLogo from "./components/HeroBrandLogo";
 import { resolveProductImage, BRAND_LOGO, HERO_FALLBACK_IMAGE } from "./lib/productImages";
 import SafeImage from "./components/SafeImage";
 import HeroInteractiveText from "./components/HeroInteractiveText";
@@ -33,6 +34,26 @@ const INITIAL_MENU = [
   { id: 12, name: "Classic Chocolate Chip Cookie", price: 90.00, calories: 250, rating: 4.8, category: "Cookies", description: "Freshly baked artisan cookie loaded with premium dark and milk chocolate chips.", image: resolveProductImage("/chocolate_chip_cookie.png", "Cookies", "Classic Chocolate Chip Cookie"), inStock: true },
   { id: 13, name: "Oatmeal Raisin Cookie", price: 80.00, calories: 220, rating: 4.8, category: "Cookies", description: "Chewy organic rolled oats cookie with raisins and a hint of sweet cinnamon.", image: resolveProductImage("/oatmeal_raisin_cookie.png", "Cookies", "Oatmeal Raisin Cookie"), inStock: true }
 ];
+
+function readStoredNumber(key, fallback = 0) {
+  if (typeof window === "undefined") return fallback;
+  const raw = localStorage.getItem(key);
+  if (!raw) return fallback;
+  const parsed = parseInt(raw, 10);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function readStoredJson(key, fallback) {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return parsed ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
 
 export default function Home() {
   // Navigation & View Toggles
@@ -58,7 +79,8 @@ export default function Home() {
   const [orderHistory, setOrderHistory] = useState([]);
   const [syncedPhone, setSyncedPhone] = useState("");
   const [settings, setSettings] = useState(null);
-  const [settingsLoading, setSettingsLoading] = useState(true);
+  const [menuBootReady, setMenuBootReady] = useState(false);
+  const [profileBootReady, setProfileBootReady] = useState(false);
   const [activeCoupons, setActiveCoupons] = useState([]);
   const [showPhoneAccessModal, setShowPhoneAccessModal] = useState(false);
   const [pendingCheckout, setPendingCheckout] = useState(null);
@@ -73,12 +95,13 @@ export default function Home() {
   const [contactForm, setContactForm] = useState({ name: "", email: "", notes: "" });
   const [contactSubmitted, setContactSubmitted] = useState(false);
   const [contactError, setContactError] = useState("");
-  const [showSplash, setShowSplash] = useState(false);
+  const [bootVisible, setBootVisible] = useState(true);
   const [splashFade, setSplashFade] = useState(false);
   const [typedText, setTypedText] = useState("");
   const [showTelugu, setShowTelugu] = useState(false);
   const [typingComplete, setTypingComplete] = useState(false);
   const [enableMouseEffects, setEnableMouseEffects] = useState(false);
+  const [appBootComplete, setAppBootComplete] = useState(false);
 
   const prevDashboardRef = useRef(activeDashboard);
   const prevCheckoutRef = useRef(checkoutSummary);
@@ -88,95 +111,128 @@ export default function Home() {
   const lastPreloadedVideoUrlRef = useRef("");
 
   const heroVideoUrl = getHeroVideoUrl(settings || {});
-  const pageBootReady = !settingsLoading && (heroVideoReady || heroVideoFailed);
+  const pageBootReady =
+    menuBootReady && profileBootReady && (heroVideoReady || heroVideoFailed);
+  const heroVideoLoading = !heroVideoReady && !heroVideoFailed;
+  const settingsLoading = !menuBootReady;
 
-  // Fetch initial dynamic menu catalog from database and sync localStorage on mount
+  const applyMenuPayload = (data) => {
+    if (!data?.success) return;
+    setMenuItems(data.menu);
+    setSettings(data.settings || {});
+    setActiveCoupons(data.coupons || []);
+    if (data.upcomingItems) setUpcomingItems(data.upcomingItems);
+  };
+
+  const applyProfilePayload = (data) => {
+    if (!data?.success) return;
+    setUserCoins(Number(data.wallet?.balance) || 0);
+    setOrderHistory(Array.isArray(data.orders) ? data.orders : []);
+    if (data.wallet?.phone) setSyncedPhone(data.wallet.phone);
+    if (Array.isArray(data.wallet?.favorites)) setFavorites(data.wallet.favorites);
+  };
+
+  // Fetch menu, profile (coins), and hydrate app before revealing the page
   useEffect(() => {
-    async function fetchMenu() {
+    let cancelled = false;
+
+    setUserCoins(readStoredNumber("theoh_coins", 0));
+    setOrderHistory(readStoredJson("theoh_history", []));
+    setSyncedPhone(getStoredPhone() || localStorage.getItem("theoh_phone") || "");
+    setFavorites(readStoredJson("theoh_favorites", [1, 3]));
+    setCart(readStoredJson("theoh_cart", []));
+
+    async function fetchMenuOnly() {
       try {
         const res = await fetch("/api/menu", { cache: "no-store" });
         const data = await res.json();
-        if (data.success) {
-          setMenuItems(data.menu);
-          setSettings(data.settings || {});
-          setActiveCoupons(data.coupons || []);
-          if (data.upcomingItems) setUpcomingItems(data.upcomingItems);
-        }
+        if (!cancelled) applyMenuPayload(data);
       } catch (err) {
         console.error("Failed to load catalog menu:", err);
-      } finally {
-        setSettingsLoading(false);
       }
     }
-    fetchMenu();
+
+    async function bootstrapApp() {
+      const storedPhone = getStoredPhone() || syncedPhone || "";
+      const phone = storedPhone.trim();
+      const profilePromise =
+        phone && isValidPhone(phone)
+          ? fetch(`/api/user?phone=${encodeURIComponent(phone)}`, { cache: "no-store" }).then(
+              (res) => res.json()
+            )
+          : Promise.resolve(null);
+
+      try {
+        const [menuResult, profileResult] = await Promise.allSettled([
+          fetch("/api/menu", { cache: "no-store" }).then((res) => res.json()),
+          profilePromise
+        ]);
+
+        if (cancelled) return;
+
+        if (menuResult.status === "fulfilled") {
+          applyMenuPayload(menuResult.value);
+        } else {
+          console.error("Failed to load catalog menu:", menuResult.reason);
+        }
+
+        if (profileResult.status === "fulfilled" && profileResult.value) {
+          applyProfilePayload(profileResult.value);
+        } else if (profileResult.status === "rejected") {
+          console.error("Failed to load user profile:", profileResult.reason);
+        }
+      } catch (err) {
+        console.error("App bootstrap failed:", err);
+      } finally {
+        if (!cancelled) {
+          setMenuBootReady(true);
+          setProfileBootReady(true);
+        }
+      }
+    }
+
+    bootstrapApp();
 
     const handleMenuRefresh = () => {
-      if (document.visibilityState === "visible") fetchMenu();
+      if (document.visibilityState === "visible") fetchMenuOnly();
     };
     document.addEventListener("visibilitychange", handleMenuRefresh);
-    window.addEventListener("focus", fetchMenu);
-
-    if (typeof window !== "undefined") {
-      const storedCoins = localStorage.getItem("theoh_coins");
-      const storedHistory = localStorage.getItem("theoh_history");
-      const storedPhone = localStorage.getItem("theoh_phone");
-      const storedFavorites = localStorage.getItem("theoh_favorites");
-      const storedCart = localStorage.getItem("theoh_cart");
-
-      if (storedCoins) setUserCoins(parseInt(storedCoins, 10));
-      if (storedHistory) {
-        try {
-          const parsed = JSON.parse(storedHistory);
-          if (Array.isArray(parsed)) setOrderHistory(parsed);
-        } catch (_) {
-          localStorage.removeItem("theoh_history");
-        }
-      }
-      if (storedPhone) setSyncedPhone(storedPhone);
-      if (storedFavorites) {
-        try {
-          const parsed = JSON.parse(storedFavorites);
-          if (Array.isArray(parsed)) setFavorites(parsed);
-        } catch (_) {
-          localStorage.removeItem("theoh_favorites");
-        }
-      }
-      if (storedCart) {
-        try {
-          const parsed = JSON.parse(storedCart);
-          if (Array.isArray(parsed)) setCart(parsed);
-        } catch (_) {
-          localStorage.removeItem("theoh_cart");
-        }
-      }
-
-      // Scroll to query section if redirected
-      const params = new URLSearchParams(window.location.search);
-      const section = params.get("section");
-      if (section) {
-        const scrollToSection = (attempt = 0) => {
-          const element = document.getElementById(section);
-          if (element) {
-            window.scrollTo({
-              top: element.offsetTop - 80,
-              behavior: "smooth"
-            });
-            setActiveSection(section);
-            return;
-          }
-          if (attempt < 15) {
-            setTimeout(() => scrollToSection(attempt + 1), 100);
-          }
-        };
-        setTimeout(() => scrollToSection(), 150);
-      }
-    }
+    window.addEventListener("focus", fetchMenuOnly);
 
     return () => {
+      cancelled = true;
       document.removeEventListener("visibilitychange", handleMenuRefresh);
-      window.removeEventListener("focus", fetchMenu);
+      window.removeEventListener("focus", fetchMenuOnly);
     };
   }, []);
+
+  useEffect(() => {
+    if (!pageBootReady || typeof window === "undefined") return;
+
+    const params = new URLSearchParams(window.location.search);
+    const section = params.get("section");
+    if (!section) return;
+
+    const scrollToSection = (attempt = 0) => {
+      const element = document.getElementById(section);
+      if (element) {
+        window.scrollTo({
+          top: element.offsetTop - 80,
+          behavior: "smooth"
+        });
+        setActiveSection(section);
+        const url = new URL(window.location);
+        url.searchParams.delete("section");
+        window.history.replaceState({}, document.title, url);
+        return;
+      }
+      if (attempt < 15) {
+        setTimeout(() => scrollToSection(attempt + 1), 100);
+      }
+    };
+
+    setTimeout(() => scrollToSection(), 150);
+  }, [pageBootReady]);
 
   useEffect(() => {
     if (!menuItems.length) return;
@@ -193,8 +249,9 @@ export default function Home() {
   }, [cart]);
 
   useEffect(() => {
+    if (!appBootComplete) return;
     localStorage.setItem("theoh_coins", userCoins.toString());
-  }, [userCoins]);
+  }, [userCoins, appBootComplete]);
 
   useEffect(() => {
     localStorage.setItem("theoh_favorites", JSON.stringify(favorites));
@@ -242,15 +299,9 @@ export default function Home() {
   }, [activeDashboard, checkoutSummary, activeSection]);
 
   useEffect(() => {
-    if (settingsLoading) {
-      setHeroVideoReady(false);
-      setHeroVideoFailed(false);
-      return;
-    }
-
     if (!heroVideoUrl) {
       setHeroVideoFailed(true);
-      return;
+      return undefined;
     }
 
     const sameUrl = lastPreloadedVideoUrlRef.current === heroVideoUrl;
@@ -260,67 +311,20 @@ export default function Home() {
       setHeroVideoFailed(false);
     }
 
-    const preloader = document.createElement("video");
-    preloader.preload = "auto";
-    preloader.muted = true;
-    preloader.playsInline = true;
-    preloader.src = heroVideoUrl;
-
-    const markReady = () => {
-      setHeroVideoReady(true);
-      preloader.remove();
-    };
-    const markFailed = () => {
-      setHeroVideoFailed(true);
-      preloader.remove();
-    };
-
-    preloader.addEventListener("canplaythrough", markReady, { once: true });
-    preloader.addEventListener("loadeddata", markReady, { once: true });
-    preloader.addEventListener("error", markFailed, { once: true });
-    preloader.load();
-
-    const timeout = setTimeout(markReady, 12000);
-
-    return () => {
-      clearTimeout(timeout);
-      preloader.removeEventListener("canplaythrough", markReady);
-      preloader.removeEventListener("loadeddata", markReady);
-      preloader.removeEventListener("error", markFailed);
-      preloader.remove();
-    };
-  }, [heroVideoUrl, settingsLoading]);
+    return undefined;
+  }, [heroVideoUrl]);
 
   useEffect(() => {
-    if (checkoutSummary || activeDashboard) return;
+    if (checkoutSummary || activeDashboard || !heroVideoReady) return;
 
     const video = heroVideoRef.current;
     if (!video) return;
 
     video.muted = true;
-    const tryPlay = () => {
-      video.play().catch(() => {});
-    };
-
-    if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
-      tryPlay();
-      return;
-    }
-
-    video.load();
-    video.addEventListener("canplay", tryPlay, { once: true });
-    return () => video.removeEventListener("canplay", tryPlay);
-  }, [checkoutSummary, activeDashboard, heroVideoUrl, pageBootReady]);
+    video.play().catch(() => {});
+  }, [checkoutSummary, activeDashboard, heroVideoReady]);
 
   useLayoutEffect(() => {
-    const navEntry = performance.getEntriesByType("navigation")[0];
-    const isReload = navEntry?.type === "reload";
-    const alreadySeen = sessionStorage.getItem("theoh_splash_seen");
-    const shouldShowSplash = isReload || !alreadySeen;
-
-    if (!shouldShowSplash) return;
-
-    setShowSplash(true);
     setTypedText("");
     setShowTelugu(false);
     setTypingComplete(false);
@@ -348,19 +352,16 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (!showSplash || !pageBootReady) return;
+    if (!pageBootReady || !bootVisible) return;
 
-    const fadeTimer = setTimeout(() => setSplashFade(true), 500);
-    const unmountTimer = setTimeout(() => {
-      sessionStorage.setItem("theoh_splash_seen", "1");
-      setShowSplash(false);
-    }, 1100);
+    setSplashFade(true);
+    const fadeTimer = setTimeout(() => {
+      setBootVisible(false);
+      setAppBootComplete(true);
+    }, 1000);
 
-    return () => {
-      clearTimeout(fadeTimer);
-      clearTimeout(unmountTimer);
-    };
-  }, [showSplash, pageBootReady]);
+    return () => clearTimeout(fadeTimer);
+  }, [pageBootReady, bootVisible]);
 
   useEffect(() => {
     // Scroll event to handle navbar section triggers
@@ -757,7 +758,7 @@ export default function Home() {
   return (
     <div className="app-container">
       {/* Splash Screen Loader */}
-      {showSplash && (
+      {bootVisible && (
         <div className={`splash-screen-overlay ${splashFade ? "fade-out" : ""}`}>
           <img src="/raw_premium_oats.png" alt="" className="splash-sticker splash-sticker-tl" aria-hidden="true" />
           <img src="/raw_dried_berries.png" alt="" className="splash-sticker splash-sticker-tr" aria-hidden="true" />
@@ -804,6 +805,7 @@ export default function Home() {
         onDashboardToggle={setActiveDashboard}
         activeDashboard={activeDashboard}
         userCoins={userCoins}
+        coinsLoading={bootVisible}
         activeSection={activeSection}
         setActiveSection={setActiveSection}
       />
@@ -818,9 +820,7 @@ export default function Home() {
               setUserCoins(coins);
               setOrderHistory(history);
               setSyncedPhone(phone);
-              if (dbFavorites) {
-                setFavorites(dbFavorites);
-              }
+              if (dbFavorites) setFavorites(dbFavorites);
             }}
             activePhone={syncedPhone}
           />
@@ -855,45 +855,47 @@ export default function Home() {
         <main>
           {/* SECTION 1: HERO SECTION */}
           <section id="home" className="hero-section" ref={heroRef}>
-            <div
-              className={`hero-media-fallback${heroVideoReady ? " is-hidden" : ""}`}
-              style={{ backgroundImage: `url(${HERO_FALLBACK_IMAGE})` }}
-              aria-hidden="true"
-            />
+            <div className="hero-video-stage">
+              {heroVideoFailed && (
+                <div
+                  className="hero-media-fallback is-visible"
+                  style={{ backgroundImage: `url(${HERO_FALLBACK_IMAGE})` }}
+                  aria-hidden="true"
+                />
+              )}
 
-            {(!heroVideoReady && !heroVideoFailed) || settingsLoading ? (
-              <div className="hero-video-loader" aria-live="polite" aria-busy="true">
-                <div className="hero-loader-orbit">
-                  <div className="hero-loader-ring" />
-                  <SafeImage src={BRAND_LOGO} alt="THE OH !" className="hero-loader-logo" hideOnError />
+              {heroVideoLoading && (
+                <div className="hero-video-loader" aria-live="polite" aria-busy="true">
+                  <div className="hero-video-loader-ring">
+                    <SafeImage
+                      src={BRAND_LOGO}
+                      alt="THE OH !"
+                      className="hero-video-loader-logo"
+                      hideOnError
+                    />
+                  </div>
                 </div>
-                <p className="hero-loader-text">Preparing your experience…</p>
-              </div>
-            ) : null}
+              )}
 
-            <video
-              ref={heroVideoRef}
-              key={heroVideoUrl}
-              autoPlay
-              loop
-              muted
-              playsInline
-              className={`hero-video-bg${heroVideoReady ? " is-ready" : ""}`}
-              poster={HERO_FALLBACK_IMAGE}
-              onLoadedData={() => setHeroVideoReady(true)}
-              onCanPlay={() => setHeroVideoReady(true)}
-              onError={() => setHeroVideoFailed(true)}
-            >
-              <source src={heroVideoUrl} type="video/mp4" />
-            </video>
+              <video
+                ref={heroVideoRef}
+                key={heroVideoUrl}
+                autoPlay
+                loop
+                muted
+                playsInline
+                preload="auto"
+                className={`hero-video-bg${heroVideoReady ? " is-ready" : ""}`}
+                onCanPlay={() => setHeroVideoReady(true)}
+                onCanPlayThrough={() => setHeroVideoReady(true)}
+                onError={() => setHeroVideoFailed(true)}
+              >
+                <source src={heroVideoUrl} type="video/mp4" />
+              </video>
+            </div>
 
-            <SafeImage
-              src={BRAND_LOGO}
-              alt="THE OH ! Logo"
-              className="hero-brand-logo"
-              hideOnError
-            />
-            
+            <HeroBrandLogo />
+
             <div className="hero-grid">
               <HeroInteractiveText
                 onExploreMenu={() => {
@@ -910,7 +912,7 @@ export default function Home() {
                 }}
               />
 
-              <div className="hero-right" />
+              <div className="hero-right" aria-hidden="true" />
             </div>
           </section>
 

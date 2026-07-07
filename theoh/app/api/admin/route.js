@@ -15,6 +15,7 @@ import { isAdminAuthenticated } from "@/app/lib/adminAuth";
 import { getSectionFetchNeeds, pickSectionPayload } from "@/app/lib/adminSyncSections";
 import { resolveDateRangeBounds, getQueryTimestampBounds } from "@/app/lib/adminDateRange";
 import { formatOrderNumber } from "@/app/lib/orderNumber";
+import { getTodayDateKey, formatAdminDateTime, formatAdminDateLabel, ADMIN_TIMEZONE } from "@/app/lib/dates";
 import {
   updateOrderStatus,
   getAdminLogs,
@@ -196,8 +197,8 @@ export async function GET(request) {
     });
 
     // 2. Compute Dashboard Statistics
-    const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const todayKey = getTodayDateKey(ADMIN_TIMEZONE);
+    const startOfToday = new Date(`${todayKey}T00:00:00.000+05:30`).getTime();
 
     const todayOrders = hasDateRange
       ? orders
@@ -242,8 +243,8 @@ export async function GET(request) {
             to: dateBounds.to,
             label:
               dateBounds.from === dateBounds.to
-                ? dateBounds.from
-                : `${dateBounds.from} → ${dateBounds.to}`
+                ? formatAdminDateLabel(dateBounds.from)
+                : `${formatAdminDateLabel(dateBounds.from)} → ${formatAdminDateLabel(dateBounds.to)}`
           }
         : null,
 
@@ -387,12 +388,7 @@ export async function GET(request) {
         status: order.status,
         statusClass: order.status_class,
         createdAt: order.created_at,
-        date: new Date(order.created_at).toLocaleDateString("en-US", {
-          month: "short",
-          day: "numeric",
-          hour: "2-digit",
-          minute: "2-digit"
-        })
+        date: formatAdminDateTime(order.created_at),
       };
     });
 

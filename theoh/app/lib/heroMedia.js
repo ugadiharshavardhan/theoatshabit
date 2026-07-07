@@ -5,3 +5,7 @@ export function getHeroVideoUrl(settings = {}) {
   const url = String(settings.hero_video_url || "").trim();
   return url || DEFAULT_HERO_VIDEO_URL;
 }
+
+export function getHeroAudioUrl(settings = {}) {
+  return String(settings.hero_audio_url || "").trim();
+}

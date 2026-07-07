@@ -80,7 +80,12 @@ export default function MenuCard({
         <div className="menu-card-carted-size-info">
           <span className="menu-size-label">{sizeOption.label}</span>
           <span className="menu-size-price">₹{Number(sizeOption.price || 0).toFixed(0)}</span>
-          <CartLinePortionMeta item={lineItem} variant="checkout" className="menu-card-portion-meta" />
+          <CartLinePortionMeta
+            item={lineItem}
+            variant="inline"
+            includePrice={false}
+            className="menu-card-portion-meta"
+          />
         </div>
         <div className="card-qty-selector card-qty-selector-compact">
           <button

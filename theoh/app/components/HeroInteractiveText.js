@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Sparkles, ArrowRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 
 const ROTATING_WORDS = ["crunch", "flavor", "bite", "blend"];
 
@@ -19,11 +19,6 @@ export default function HeroInteractiveText({ onExploreMenu, onDiscoverCraft }) 
 
   return (
     <div className="hero-left">
-      <span className="hero-mini-tag">
-        <Sparkles size={12} className="icon-gold" />
-        Premium gluten-free oat bowls
-      </span>
-
       <h1 className="hero-title hero-title-interactive">
         <span className="hero-title-em">The </span>
         <span key={activeWord} className="hero-rotate-word">

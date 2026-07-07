@@ -1,6 +1,7 @@
 import { Playfair_Display, Cormorant_Garamond, Inter, Poppins, Peddana, Cinzel } from "next/font/google";
 import "./globals.css";
 import "./components.css";
+import AppProviders from "./components/AppProviders";
 
 const playfair = Playfair_Display({
   subsets: ["latin"],
@@ -55,7 +56,9 @@ export default function RootLayout({ children }) {
       lang="en"
       className={`${playfair.variable} ${cormorant.variable} ${inter.variable} ${poppins.variable} ${peddana.variable} ${cinzel.variable}`}
     >
-      <body>{children}</body>
+      <body>
+        <AppProviders>{children}</AppProviders>
+      </body>
     </html>
   );
 }

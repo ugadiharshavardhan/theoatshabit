@@ -9,7 +9,7 @@ export default function AdminDateRangeFilter({
   isSyncing = false,
   compact = false
 }) {
-  const preset = value?.preset || "all";
+  const preset = value?.preset || "today";
   const isCustom = preset === "custom";
 
   return (
@@ -36,11 +36,11 @@ export default function AdminDateRangeFilter({
           outline: "none"
         }}
       >
-        <option value="all">All time</option>
         <option value="today">Today</option>
         <option value="week">Last 7 days</option>
         <option value="month">Last 30 days</option>
         <option value="custom">Custom range</option>
+        <option value="all">All time</option>
       </select>
 
       {isCustom && (
