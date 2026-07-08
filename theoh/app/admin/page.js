@@ -1,10 +1,13 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import AdminDashboard from "../components/AdminDashboard";
 import { parseJsonResponse } from "../lib/fetchJson";
 import { ADMIN_SECTION_KEYS } from "../lib/adminSyncSections";
 import { appendDateRangeSearchParams } from "../lib/adminDateRange";
+
+const DEFAULT_TODAY_RANGE = { preset: "today", from: "", to: "" };
+const DATE_FILTERED_SECTIONS = new Set(["dashboard", "orders", "customers", "payments", "coins"]);
 
 export default function AdminPage() {
   const [menuItems, setMenuItems] = useState([]);
@@ -24,44 +27,54 @@ export default function AdminPage() {
   const [adminContacts, setAdminContacts] = useState([]);
   const [isAdminAuthed, setIsAdminAuthed] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
+  const initialLoadDoneRef = useRef(false);
+  const activeDateRangeRef = useRef(DEFAULT_TODAY_RANGE);
+  const knownOrderIdsRef = useRef(null);
+  const adminAudioContextRef = useRef(null);
 
-  const triggerOrderChime = (order) => {
+  const getAdminAudioContext = () => {
+    if (typeof window === "undefined") return null;
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContext) return null;
+    if (!adminAudioContextRef.current) {
+      adminAudioContextRef.current = new AudioContext();
+    }
+    return adminAudioContextRef.current;
+  };
+
+  const triggerOrderChime = async (order) => {
     try {
-      const AudioContext = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContext) return;
-      const ctx = new AudioContext();
+      const ctx = getAdminAudioContext();
+      if (!ctx) return;
+      if (ctx.state === "suspended") {
+        await ctx.resume();
+      }
+
       const now = ctx.currentTime;
+      const playTone = (frequency, startAt, duration, volume = 0.24, type = "triangle") => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(frequency, startAt);
+        gain.gain.setValueAtTime(0.001, startAt);
+        gain.gain.exponentialRampToValueAtTime(volume, startAt + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.001, startAt + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(startAt);
+        osc.stop(startAt + duration + 0.05);
+      };
 
-      const osc1 = ctx.createOscillator();
-      const gain1 = ctx.createGain();
-      osc1.type = "sine";
-      osc1.frequency.setValueAtTime(783.99, now);
-      gain1.gain.setValueAtTime(0, now);
-      gain1.gain.linearRampToValueAtTime(0.15, now + 0.05);
-      gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
-      osc1.connect(gain1);
-      gain1.connect(ctx.destination);
-      osc1.start(now);
-      osc1.stop(now + 0.4);
-
-      const osc2 = ctx.createOscillator();
-      const gain2 = ctx.createGain();
-      osc2.type = "sine";
-      osc2.frequency.setValueAtTime(1046.50, now + 0.12);
-      gain2.gain.setValueAtTime(0, now + 0.12);
-      gain2.gain.linearRampToValueAtTime(0.15, now + 0.17);
-      gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
-      osc2.connect(gain2);
-      gain2.connect(ctx.destination);
-      osc2.start(now + 0.12);
-      osc2.stop(now + 0.6);
+      playTone(880, now, 0.16);
+      playTone(1174.66, now + 0.14, 0.2);
+      playTone(1567.98, now + 0.3, 0.38);
 
       if (typeof window !== "undefined" && "Notification" in window) {
         if (Notification.permission === "default") {
           Notification.requestPermission();
         }
         if (Notification.permission === "granted") {
-          new Notification(`🔔 New Order ${order.displayOrderId || (order.orderNumber ? `#${String(order.orderNumber).padStart(6, "0")}` : `#${order.id}`)}`, {
+          new Notification(`New Order ${order.displayOrderId || (order.orderNumber ? `#${String(order.orderNumber).padStart(6, "0")}` : `#${order.id}`)}`, {
             body: `Guest Name: ${order.customerName} | Grand Total: ₹${parseFloat(order.grandTotal || 0).toFixed(2)}`
           });
         }
@@ -81,22 +94,19 @@ export default function AdminPage() {
     }
 
     if (keys.includes("orders") && data.orders !== undefined) {
-      setActiveOrders((prevOrders) => {
-        if (
-          playChime &&
-          prevOrders &&
-          prevOrders.length > 0 &&
-          data.orders &&
-          data.orders.length > prevOrders.length
-        ) {
-          const prevIds = prevOrders.map((o) => o.id);
-          const newOrders = data.orders.filter((o) => !prevIds.includes(o.id));
-          if (newOrders.length > 0) {
-            triggerOrderChime(newOrders[0]);
-          }
-        }
-        return data.orders;
-      });
+      const nextOrders = data.orders;
+
+      if (playChime && knownOrderIdsRef.current !== null) {
+        const newOrders = nextOrders.filter((order) => !knownOrderIdsRef.current.has(order.id));
+        newOrders.forEach((order, index) => {
+          setTimeout(() => {
+            triggerOrderChime(order);
+          }, index * 280);
+        });
+      }
+
+      knownOrderIdsRef.current = new Set(nextOrders.map((order) => order.id));
+      setActiveOrders(nextOrders);
     }
 
     if (keys.includes("logs") && data.logs !== undefined) setAdminLogs(data.logs);
@@ -115,15 +125,26 @@ export default function AdminPage() {
     if (keys.includes("contacts") && data.contacts !== undefined) setAdminContacts(data.contacts || []);
   };
 
-  const fetchAdminData = async ({ section = "dashboard", playChime = false, dateRange = null } = {}) => {
+  const fetchAdminData = async ({ section = "dashboard", playChime = false, dateRange, silent = false } = {}) => {
     try {
-      setIsSyncing(true);
+      if (!silent) setIsSyncing(true);
+      let effectiveDateRange = dateRange;
+
+      if (dateRange !== undefined && dateRange !== null) {
+        activeDateRangeRef.current = dateRange;
+      } else if (dateRange === undefined && DATE_FILTERED_SECTIONS.has(section)) {
+        effectiveDateRange =
+          activeDateRangeRef.current?.preset === "all" ? null : activeDateRangeRef.current;
+      } else if (dateRange === undefined && (section === "all" || !section)) {
+        effectiveDateRange = DEFAULT_TODAY_RANGE;
+      }
+
       const params = new URLSearchParams({
         section,
         _: String(Date.now())
       });
-      if (dateRange) {
-        appendDateRangeSearchParams(params, dateRange);
+      if (effectiveDateRange) {
+        appendDateRangeSearchParams(params, effectiveDateRange);
       }
       const res = await fetch(`/api/admin?${params.toString()}`, {
         cache: "no-store",
@@ -143,14 +164,56 @@ export default function AdminPage() {
       console.error("Failed to fetch admin dashboard indexes:", err);
       return false;
     } finally {
-      setIsSyncing(false);
+      if (!silent) setIsSyncing(false);
     }
   };
 
-  // Load all admin data once after login — sync button refreshes active tab only
+  // Poll orders every 15s; play chime when new order IDs appear
   useEffect(() => {
-    if (!isAdminAuthed) return;
-    fetchAdminData({ section: "all", playChime: false });
+    if (!isAdminAuthed) return undefined;
+
+    const primeAudio = () => {
+      const ctx = getAdminAudioContext();
+      if (ctx?.state === "suspended") {
+        ctx.resume().catch(() => {});
+      }
+    };
+    window.addEventListener("click", primeAudio, { once: true });
+    window.addEventListener("keydown", primeAudio, { once: true });
+
+    const pollOrders = () => {
+      const range = activeDateRangeRef.current;
+      fetchAdminData({
+        section: "orders",
+        playChime: true,
+        silent: true,
+        dateRange: range?.preset === "all" ? null : range
+      });
+    };
+
+    const intervalId = window.setInterval(pollOrders, 15000);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("click", primeAudio);
+      window.removeEventListener("keydown", primeAudio);
+    };
+  }, [isAdminAuthed]);
+
+  // First login load: catalog + today's dashboard metrics only (filters refetch later)
+  useEffect(() => {
+    if (!isAdminAuthed || initialLoadDoneRef.current) return;
+    initialLoadDoneRef.current = true;
+    activeDateRangeRef.current = DEFAULT_TODAY_RANGE;
+    fetchAdminData({ section: "all", playChime: false, dateRange: DEFAULT_TODAY_RANGE });
+  }, [isAdminAuthed]);
+
+  useEffect(() => {
+    if (!isAdminAuthed) {
+      initialLoadDoneRef.current = false;
+      activeDateRangeRef.current = DEFAULT_TODAY_RANGE;
+      knownOrderIdsRef.current = null;
+      adminAudioContextRef.current = null;
+    }
   }, [isAdminAuthed]);
 
   const handleUpdateOrderStatus = async (orderId, newStatus, statusClass) => {

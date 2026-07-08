@@ -2,6 +2,10 @@
 export const KITCHEN_LAT = 17.385373;
 export const KITCHEN_LNG = 78.37296;
 
+/** Same travel mode everywhere: fee calculation, embed map, and external link */
+export const DELIVERY_ROUTE_TRAVEL_MODE = "two-wheeler";
+export const DELIVERY_EMBED_MODE = "two_wheeler";
+
 const ROUTING_TIMEOUT_MS = 20000;
 
 export function haversineDistanceKm(lat1, lon1, lat2, lon2) {
@@ -69,44 +73,95 @@ async function fetchWithTimeout(url, options = {}) {
   return fetch(url, { ...options, signal: AbortSignal.timeout(ROUTING_TIMEOUT_MS) });
 }
 
-/** Google Routes API — two-wheeler (matches Google Maps bike/scooter distance in India) */
-async function getGoogleTwoWheelerDistanceKm(fromLat, fromLng, toLat, toLng) {
+function pickShortestDistanceKm(distancesKm = []) {
+  const valid = distancesKm.filter((value) => typeof value === "number" && Number.isFinite(value));
+  if (valid.length === 0) return null;
+  return Math.min(...valid);
+}
+
+/**
+ * Google Routes API — returns shortest distance among default, alternative,
+ * and shorter-distance reference routes for the given travel mode.
+ */
+async function getGoogleRouteDistanceKm(fromLat, fromLng, toLat, toLng, travelMode = "TWO_WHEELER") {
   const key = process.env.GOOGLE_MAPS_API_KEY;
   if (!key) return null;
 
-  try {
-    const res = await fetchWithTimeout("https://routes.googleapis.com/directions/v2:computeRoutes", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Goog-Api-Key": key,
-        "X-Goog-FieldMask": "routes.distanceMeters"
-      },
-      body: JSON.stringify({
+  const requestConfigs = [
+    {
+      routingPreference: "TRAFFIC_UNAWARE",
+      computeAlternativeRoutes: true,
+      requestedReferenceRoutes: ["SHORTER_DISTANCE"]
+    },
+    {
+      routingPreference: "TRAFFIC_UNAWARE",
+      computeAlternativeRoutes: true
+    },
+    {
+      routingPreference: "TRAFFIC_UNAWARE",
+      requestedReferenceRoutes: ["SHORTER_DISTANCE"]
+    },
+    {
+      routingPreference: "TRAFFIC_UNAWARE",
+      computeAlternativeRoutes: false
+    }
+  ];
+
+  for (const config of requestConfigs) {
+    try {
+      const body = {
         origin: {
           location: { latLng: { latitude: fromLat, longitude: fromLng } }
         },
         destination: {
           location: { latLng: { latitude: toLat, longitude: toLng } }
         },
-        travelMode: "TWO_WHEELER",
-        routingPreference: "TRAFFIC_UNAWARE",
-        computeAlternativeRoutes: false
-      })
-    });
+        travelMode,
+        ...config
+      };
 
-    if (!res.ok) return null;
-    const data = await res.json();
-    const meters = data.routes?.[0]?.distanceMeters;
-    if (meters == null) return null;
-    return meters / 1000;
-  } catch {
-    return null;
+      if (!body.requestedReferenceRoutes) {
+        delete body.requestedReferenceRoutes;
+      }
+
+      const res = await fetchWithTimeout("https://routes.googleapis.com/directions/v2:computeRoutes", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Goog-Api-Key": key,
+          "X-Goog-FieldMask": "routes.distanceMeters"
+        },
+        body: JSON.stringify(body)
+      });
+
+      if (!res.ok) continue;
+
+      const data = await res.json();
+      const distancesKm = (data.routes || [])
+        .map((route) => route.distanceMeters)
+        .filter((meters) => meters != null)
+        .map((meters) => meters / 1000);
+
+      const shortest = pickShortestDistanceKm(distancesKm);
+      if (shortest != null) return shortest;
+    } catch {
+      // Try next routing configuration.
+    }
   }
+
+  return null;
 }
 
-/** Google Distance Matrix — bicycling fallback when Routes API unavailable */
+/** Google Routes API — two-wheeler (shortest of all map route options) */
+async function getGoogleTwoWheelerDistanceKm(fromLat, fromLng, toLat, toLng) {
+  return getGoogleRouteDistanceKm(fromLat, fromLng, toLat, toLng, "TWO_WHEELER");
+}
+
+/** Google Routes API — bicycle fallback when two-wheeler unavailable */
 async function getGoogleBicycleDistanceKm(fromLat, fromLng, toLat, toLng) {
+  const routesDistance = await getGoogleRouteDistanceKm(fromLat, fromLng, toLat, toLng, "BICYCLE");
+  if (routesDistance != null) return routesDistance;
+
   const key = process.env.GOOGLE_MAPS_API_KEY;
   if (!key) return null;
 
@@ -170,7 +225,8 @@ async function getValhallaBikeDistanceKm(fromLat, fromLng, toLat, toLng) {
 
 /**
  * Shortest bike route distance from kitchen to destination.
- * Prefers Google two-wheeler (matches Google Maps), then shortest OSM bike route.
+ * Uses the minimum distance returned by Google Maps routes (default + alternatives
+ * + shorter-distance option), then falls back to other bike routing providers.
  */
 export async function getBikeDistanceKm(fromLat, fromLng, toLat, toLng) {
   const googleTwoWheeler = await getGoogleTwoWheelerDistanceKm(fromLat, fromLng, toLat, toLng);
@@ -192,26 +248,28 @@ export async function getBikeDistanceKm(fromLat, fromLng, toLat, toLng) {
     candidates.push(valhallaResult.value);
   }
 
-  if (candidates.length === 0) return null;
-  return Math.min(...candidates);
+  return pickShortestDistanceKm(candidates);
 }
 
 export async function getDeliveryFeeFromCoordsAsync(lat, lng, pricing = {}) {
   const distanceKm = await getBikeDistanceKm(KITCHEN_LAT, KITCHEN_LNG, lat, lng);
   const baseFee = pricing.baseFee ?? 100;
+  const routeUrls = buildDeliveryRouteUrls(lat, lng, distanceKm);
 
   if (distanceKm == null) {
     return {
       distanceKm: null,
       deliveryFee: baseFee,
-      distanceMethod: "unknown"
+      distanceMethod: "unknown",
+      ...routeUrls
     };
   }
 
   return {
     distanceKm: Math.round(distanceKm * 100) / 100,
     deliveryFee: calculateDeliveryFee(distanceKm, pricing),
-    distanceMethod: "bike"
+    distanceMethod: "bike",
+    ...routeUrls
   };
 }
 
@@ -243,15 +301,87 @@ export async function geocodeAddressText(addressText) {
   };
 }
 
+/** Zoom level so both kitchen and customer fit on mobile embed maps */
+function getRouteEmbedZoom(distanceKm) {
+  if (distanceKm <= 1.5) return 14;
+  if (distanceKm <= 4) return 13;
+  if (distanceKm <= 8) return 12;
+  if (distanceKm <= 15) return 11;
+  if (distanceKm <= 25) return 10;
+  return 9;
+}
+
+function getGoogleMapsEmbedKey() {
+  return process.env.GOOGLE_MAPS_API_KEY || process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
+}
+
+export function buildDeliveryRouteEndpoints(destLat, destLng) {
+  return {
+    origin: `${KITCHEN_LAT},${KITCHEN_LNG}`,
+    destination: `${destLat},${destLng}`
+  };
+}
+
+/** External Google Maps directions link — always two-wheeler mode */
+export function buildDeliveryRouteMapLink(destLat, destLng) {
+  const { origin, destination } = buildDeliveryRouteEndpoints(destLat, destLng);
+  const params = new URLSearchParams({
+    api: "1",
+    origin,
+    destination,
+    travelmode: DELIVERY_ROUTE_TRAVEL_MODE
+  });
+  return `https://www.google.com/maps/dir/?${params.toString()}`;
+}
+
+/** Embedded directions map — kitchen → customer, same two-wheeler mode as delivery fee */
+export function buildDeliveryRouteMapEmbedUrl(destLat, destLng, distanceKm = null) {
+  const { origin, destination } = buildDeliveryRouteEndpoints(destLat, destLng);
+  const embedKey = getGoogleMapsEmbedKey();
+
+  if (embedKey) {
+    const params = new URLSearchParams({
+      key: embedKey,
+      origin,
+      destination,
+      mode: DELIVERY_EMBED_MODE
+    });
+    return `https://www.google.com/maps/embed/v1/directions?${params.toString()}`;
+  }
+
+  const zoom = getRouteEmbedZoom(
+    distanceKm ?? haversineDistanceKm(KITCHEN_LAT, KITCHEN_LNG, destLat, destLng)
+  );
+  const centerLat = (KITCHEN_LAT + destLat) / 2;
+  const centerLng = (KITCHEN_LNG + destLng) / 2;
+  const params = new URLSearchParams({
+    saddr: origin,
+    daddr: destination,
+    dirflg: "b",
+    hl: "en",
+    ll: `${centerLat},${centerLng}`,
+    z: String(zoom),
+    output: "embed"
+  });
+  return `https://maps.google.com/maps?${params.toString()}`;
+}
+
+export function buildDeliveryRouteUrls(destLat, destLng, distanceKm = null) {
+  return {
+    routeMapLink: buildDeliveryRouteMapLink(destLat, destLng),
+    routeEmbedUrl: buildDeliveryRouteMapEmbedUrl(destLat, destLng, distanceKm)
+  };
+}
+
 /** Google Maps embed showing route from kitchen to customer map-link point */
 export function getDeliveryRouteMapEmbedUrl(address) {
   const dest = parseCoordsFromMapLink(address);
   if (!dest) return null;
-  return `https://maps.google.com/maps?saddr=${KITCHEN_LAT},${KITCHEN_LNG}&daddr=${dest.lat},${dest.lng}&hl=en&z=13&output=embed`;
+  return buildDeliveryRouteMapEmbedUrl(dest.lat, dest.lng);
 }
 
 export function getDeliveryRouteMapLink(address) {
   const dest = parseCoordsFromMapLink(address);
   if (!dest) return null;
-  return `https://www.google.com/maps/dir/?api=1&origin=${KITCHEN_LAT},${KITCHEN_LNG}&destination=${dest.lat},${dest.lng}`;
+  return buildDeliveryRouteMapLink(dest.lat, dest.lng);
 }

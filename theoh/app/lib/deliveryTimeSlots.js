@@ -1,4 +1,4 @@
-const SLOT_DURATION_MINUTES = 120;
+const SLOT_DURATION_MINUTES = 60;
 
 export const DEFAULT_OPEN_TIME = "12:00";
 export const DEFAULT_CLOSE_TIME = "23:00";
@@ -45,13 +45,8 @@ export function generateDeliveryTimeSlotsFromTimings(
     return [];
   }
 
-  const lastStartMinutes = closeMinutes - SLOT_DURATION_MINUTES;
-  if (lastStartMinutes < openMinutes) {
-    return [];
-  }
-
   const slots = [];
-  for (let start = openMinutes; start < lastStartMinutes; start += SLOT_DURATION_MINUTES) {
+  for (let start = openMinutes; start + SLOT_DURATION_MINUTES <= closeMinutes; start += SLOT_DURATION_MINUTES) {
     const end = start + SLOT_DURATION_MINUTES;
     slots.push({
       label: formatSlotLabelFromMinutes(start, end),
@@ -59,12 +54,6 @@ export function generateDeliveryTimeSlotsFromTimings(
       enabled: true
     });
   }
-
-  slots.push({
-    label: formatSlotLabelFromMinutes(lastStartMinutes, closeMinutes),
-    startHour: Math.floor(lastStartMinutes / 60),
-    enabled: true
-  });
 
   return slots;
 }

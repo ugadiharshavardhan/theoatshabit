@@ -129,6 +129,7 @@ export async function GET(request) {
         receiver_phone,
         special_instructions,
         order_items (
+          product_id,
           name,
           quantity,
           price,
@@ -186,6 +187,7 @@ export async function GET(request) {
         status: order.status,
         statusClass: order.status_class,
         itemsList: (order.order_items || []).map((item) => ({
+          product_id: item.product_id,
           name: item.name,
           quantity: item.quantity,
           price: parseFloat(item.price || 0),

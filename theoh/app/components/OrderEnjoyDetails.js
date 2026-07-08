@@ -9,8 +9,7 @@ import { getDeliveryRouteMapEmbedUrl, getDeliveryRouteMapLink } from "../lib/del
 export default function OrderEnjoyDetails({
   order,
   settings = {},
-  showSuccessHeader = false,
-  showKitchenCountdown = true
+  showSuccessHeader = false
 }) {
   const details = buildOrderEnjoyDetails(order, settings);
   const routeEmbedUrl =
@@ -146,9 +145,9 @@ export default function OrderEnjoyDetails({
         <div className="enjoy-route-block">
           <h4 className="enjoy-block-title">Delivery Route</h4>
           <p className="enjoy-route-caption">
-            From {details.restaurantAddress} to your location
+            Shortest two-wheeler route from {details.restaurantAddress} to your location
           </p>
-          <div className="enjoy-route-map">
+          <div className="enjoy-route-map delivery-route-map">
             <iframe
               title="Delivery route map"
               src={routeEmbedUrl}
@@ -162,20 +161,11 @@ export default function OrderEnjoyDetails({
             rel="noopener noreferrer"
             className="enjoy-route-link"
           >
-            Open full route in Google Maps
+            Open in Maps
           </a>
         </div>
       )}
 
-      {showKitchenCountdown && (
-        <p className="kitchen-countdown">
-          {details.diningMode === "delivery" ? (
-            <>Our culinary team has initiated plating. Projected arrival in <strong>35 minutes</strong>.</>
-          ) : (
-            <>Your order is being prepared. Ready for pickup in <strong>20 minutes</strong>.</>
-          )}
-        </p>
-      )}
     </div>
   );
 }

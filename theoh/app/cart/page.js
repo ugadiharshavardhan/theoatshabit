@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import CheckoutStepper from "../components/CheckoutStepper";
@@ -8,15 +8,17 @@ import ProductDetailsModal from "../components/ProductDetailsModal";
 import PhoneAccessModal from "../components/PhoneAccessModal";
 import { ShoppingBag, ArrowRight, ExternalLink } from "lucide-react";
 import { getSettingNumber, hasSettingsLoaded, canRedeemCoins } from "../lib/settings";
-import { isValidPhone, getStoredPhone } from "../lib/phone";
+import { isValidPhone, getStoredPhone, getPhoneLast10 } from "../lib/phone";
+import { useRouter } from "next/navigation";
 import { DEFAULT_SIZE_LABEL } from "../lib/productSizes";
 import { getCaloriesForSize } from "../lib/productCalories";
 import { getGramsForSize } from "../lib/productPortions";
 import { getItemBaseName } from "../lib/cartDisplay";
 import ItemSizeBadge from "../components/ItemSizeBadge";
-import CartLinePortionMeta from "../components/CartLinePortionMeta";
+import { notifyCartUpdate } from "../components/CartFloatingBar";
 
 export default function CartPage() {
+  const router = useRouter();
   const [cart, setCart] = useState([]);
   const [menuItems, setMenuItems] = useState([]);
   const [selectedItem, setSelectedItem] = useState(null);
@@ -31,6 +33,7 @@ export default function CartPage() {
   const [activeCoupons, setActiveCoupons] = useState([]);
   const [showPhoneAccessModal, setShowPhoneAccessModal] = useState(false);
   const [pendingCheckout, setPendingCheckout] = useState(null);
+  const skipInitialCartPersist = useRef(true);
 
   // Load state from localStorage on mount
   useEffect(() => {
@@ -59,9 +62,14 @@ export default function CartPage() {
       .catch(err => console.error("Error fetching settings:", err));
   }, []);
 
-  // Sync cart changes back to localStorage
+  // Sync cart changes back to localStorage (skip first run so mount doesn't wipe stored cart)
   useEffect(() => {
+    if (skipInitialCartPersist.current) {
+      skipInitialCartPersist.current = false;
+      return;
+    }
     localStorage.setItem("theoh_cart", JSON.stringify(cart));
+    notifyCartUpdate();
   }, [cart]);
 
   const handleUpdateQty = (index, newQty) => {
@@ -171,24 +179,49 @@ export default function CartPage() {
     setSelectedItem(full);
   };
 
+  const refreshOrderHistoryAfterCheckout = (phone, expectedOrderId = null, attempt = 0) => {
+    const active = getPhoneLast10(phone);
+    if (!isValidPhone(active)) return;
+
+    fetch(`/api/user?phone=${encodeURIComponent(active)}`, { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (!data.success) return;
+
+        const orders = data.orders || [];
+        setUserCoins(data.wallet.balance);
+        setOrderHistory(orders);
+        setSyncedPhone(active);
+        localStorage.setItem("theoh_history", JSON.stringify(orders));
+        localStorage.setItem("theoh_phone", active);
+
+        if (expectedOrderId && attempt < 5) {
+          const found = orders.some((order) => String(order.id) === String(expectedOrderId));
+          if (!found) {
+            setTimeout(
+              () => refreshOrderHistoryAfterCheckout(active, expectedOrderId, attempt + 1),
+              600 + attempt * 400
+            );
+          }
+        }
+      })
+      .catch((err) => {
+        console.error("Error fetching profile after order:", err);
+        if (attempt < 3) {
+          setTimeout(
+            () => refreshOrderHistoryAfterCheckout(active, expectedOrderId, attempt + 1),
+            800
+          );
+        }
+      });
+  };
+
   const handleOrderConfirmed = (orderId, grandTotal, phone = "") => {
     setCart([]);
     localStorage.removeItem("theoh_cart");
-    const active = (phone || syncedPhone || getStoredPhone() || "").trim();
-    if (!active) return;
-
-    setSyncedPhone(active);
-    localStorage.setItem("theoh_phone", active);
-    fetch(`/api/user?phone=${encodeURIComponent(active)}`)
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success) {
-          setUserCoins(data.wallet.balance);
-          setOrderHistory(data.orders || []);
-          localStorage.setItem("theoh_history", JSON.stringify(data.orders || []));
-        }
-      })
-      .catch((err) => console.error("Error fetching profile after order:", err));
+    const active = getPhoneLast10(phone || syncedPhone || getStoredPhone());
+    if (!isValidPhone(active)) return;
+    refreshOrderHistoryAfterCheckout(active, orderId);
   };
 
   const handleCheckoutClose = () => {
@@ -201,7 +234,7 @@ export default function CartPage() {
     setCheckoutSummary(null);
     setCoinDiscountApplied(false);
     setPromoDiscount(0);
-    window.location.href = "/?section=menu";
+    router.push("/?section=menu");
   };
 
   // Compute pricing totals
@@ -279,7 +312,11 @@ export default function CartPage() {
             settings={settings}
             onNavigateAfterSuccess={(target) => {
               handleCheckoutClose();
-              window.location.href = target === "history" ? "/profile" : "/?section=menu";
+              if (target === "history") {
+                router.push("/profile");
+                return;
+              }
+              router.push("/?section=menu");
             }}
             activeCoupons={activeCoupons}
             syncedPhone={syncedPhone}
@@ -296,7 +333,7 @@ export default function CartPage() {
             </div>
             <h3 className="empty-title">Your cart is empty</h3>
             <p className="empty-desc">Begin adding luxury selections from our seasonal menu card.</p>
-            <button className="btn-primary" onClick={() => { window.location.href = "/?section=menu"; }} style={{ marginTop: "20px" }}>
+            <button className="btn-primary" onClick={() => router.push("/?section=menu")} style={{ marginTop: "20px" }}>
               Explore Menu
             </button>
           </div>
@@ -318,7 +355,6 @@ export default function CartPage() {
                           {getItemBaseName(item)}
                           <ItemSizeBadge item={item} />
                         </h4>
-                        <CartLinePortionMeta item={item} variant="checkout" />
                         {item.selectedAddons && item.selectedAddons.length > 0 ? (
                           <div style={{ display: "flex", flexWrap: "wrap", gap: "4px", marginTop: "6px" }}>
                             {item.selectedAddons.map((a) => (
@@ -351,7 +387,7 @@ export default function CartPage() {
                       </div>
                     </div>
                     <div style={{ textAlign: "right" }}>
-                      <span style={{ fontSize: "18px", fontWeight: "600", color: "var(--accent-gold)", display: "block" }}>
+                      <span className="price-text" style={{ fontSize: "18px", fontWeight: "600", color: "var(--accent-gold)", display: "block" }}>
                         ₹{(unitCost * item.quantity).toFixed(2)}
                       </span>
                       <button onClick={() => handleRemoveCartItem(idx)} style={{ background: "transparent", border: "none", color: "#C62828", fontSize: "13px", cursor: "pointer", marginTop: "10px" }}>Remove</button>
@@ -363,7 +399,7 @@ export default function CartPage() {
               {/* Summary Panel */}
               <div className="glass-effect" style={{ padding: "30px", borderRadius: "8px", height: "fit-content", border: "1px solid rgba(255,255,255,0.1)" }}>
                 <h3 style={{ fontSize: "18px", marginBottom: "20px", borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: "10px" }}>Bill Details</h3>
-                <div style={{ display: "flex", flexDirection: "column", gap: "15px" }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: "15px" }} className="price-text">
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: "14px" }}>
                     <span>Subtotal:</span>
                     <span>₹{subtotal.toFixed(2)}</span>

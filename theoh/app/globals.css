@@ -20,6 +20,7 @@
   --font-subtitle: var(--font-cormorant), 'Cormorant Garamond', serif;
   --font-body: var(--font-inter), 'Inter', sans-serif;
   --font-action: var(--font-poppins), 'Poppins', sans-serif;
+  --font-price: var(--font-poppins), 'Poppins', var(--font-inter), 'Inter', system-ui, -apple-system, sans-serif;
 
   /* Shadows & Radius */
   --shadow-soft: 0 10px 40px rgba(15, 77, 47, 0.04);
@@ -30,6 +31,37 @@
   /* Transition Curves */
   --transition-smooth: all 0.5s cubic-bezier(0.16, 1, 0.3, 1);
   --transition-fast: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Clear, readable typography for currency and numeric prices */
+.price-text,
+.card-price,
+.menu-size-price,
+.details-base-price,
+.details-size-btn strong,
+.cart-item-total-price,
+.coin-discount-val,
+.summary-row.grand-total,
+.math-row.total,
+.order-summary-item-price,
+.order-summary-price-row span:last-child,
+.enjoy-item-price,
+.order-details-item-price,
+.order-total,
+.analytics-value,
+.addon-price,
+.menu-card-cart-size-price,
+.row-price,
+.item-price,
+.bill-row span:last-child,
+.billing-summary span:last-child,
+.pricing-summary-table .summary-row span:last-child,
+.checkout-math-summary .math-row span:last-child,
+.order-details-bill-row span:last-child {
+  font-family: var(--font-price);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+  letter-spacing: 0.02em;
 }
 
 /* Base resets & styling */
@@ -55,6 +87,111 @@ body {
   overflow-x: hidden;
   min-height: 100%;
   position: relative;
+}
+
+/* Pointer cursor for interactive controls */
+button:not(:disabled),
+a[href],
+label[for],
+select,
+summary,
+[role="button"],
+input[type="date"],
+input[type="time"],
+input[type="datetime-local"],
+input[type="month"],
+input[type="week"],
+.nav-link,
+.footer-btn,
+.action-btn,
+.mobile-nav-link,
+.mobile-drawer-btn,
+.category-tab-btn,
+.oats-sub-tab-btn,
+.dining-mode-btn,
+.card-add-btn,
+.menu-size-add-btn,
+.tab-toggle-btn,
+.checkout-item-detail-link,
+.enjoy-route-link,
+.use-current-location-btn,
+.order-summary-terms-link,
+.checkout-remove-item-btn,
+.stock-toggle-btn,
+.sidebar-tab-btn,
+.icon-action-btn,
+.location-map-link-preview,
+.order-summary-terms-label,
+.checkout-datetime-input {
+  cursor: pointer;
+}
+
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled,
+.is-disabled {
+  cursor: not-allowed;
+}
+
+body:has(.cart-floating-bar) {
+  padding-bottom: 0;
+}
+
+body:has(.cart-floating-bar) .footer-wrapper {
+  padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px));
+}
+
+body:has(.cart-floating-bar) .footer-wrapper::after {
+  content: "";
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: env(safe-area-inset-bottom, 0px);
+  background-color: var(--primary-brand);
+  pointer-events: none;
+  z-index: 9985;
+}
+
+@media (max-width: 768px) {
+  body:has(.cart-floating-bar) .footer-wrapper {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-width: 480px) {
+  body:has(.cart-floating-bar) .footer-wrapper {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Invalid field styling (user + admin forms) */
+input:user-invalid,
+textarea:user-invalid,
+select:user-invalid,
+input.invalid-field,
+textarea.invalid-field,
+select.invalid-field,
+.input-group input:user-invalid,
+.input-group textarea:user-invalid,
+.input-group select:user-invalid,
+.form-group input:user-invalid,
+.form-group textarea:user-invalid,
+.form-group select:user-invalid,
+.dashboard-input:user-invalid {
+  border-color: var(--error-color) !important;
+  box-shadow: 0 0 0 1px rgba(198, 40, 40, 0.2);
+}
+
+input:user-invalid:focus,
+textarea:user-invalid:focus,
+select:user-invalid:focus,
+.input-group input:user-invalid:focus,
+.form-group input:user-invalid:focus,
+.dashboard-input:user-invalid:focus {
+  border-color: var(--error-color) !important;
+  box-shadow: 0 0 0 2px rgba(198, 40, 40, 0.15);
 }
 
 /* Luxury custom scrollbar */
@@ -989,6 +1126,7 @@ button {
   position: relative;
   transition: var(--transition-fast);
   letter-spacing: 0.5px;
+  cursor: pointer;
 }
 
 .category-tab-btn:hover {
@@ -1524,6 +1662,10 @@ button {
   }
   .footer-wrapper {
     padding: 60px 5% 30px 5%;
+  }
+
+  body:has(.cart-floating-bar) .footer-wrapper {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   }
 }
 

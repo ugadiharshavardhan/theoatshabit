@@ -10,7 +10,7 @@ import CartDrawer from "./components/CartDrawer";
 import CheckoutStepper from "./components/CheckoutStepper";
 import UserDashboard from "./components/UserDashboard";
 import PhoneAccessModal from "./components/PhoneAccessModal";
-import { isValidPhone, getStoredPhone } from "./lib/phone";
+import { isValidPhone, getStoredPhone, getPhoneLast10 } from "./lib/phone";
 import { DEFAULT_SIZE_LABEL } from "./lib/productSizes";
 import { getCaloriesForSize } from "./lib/productCalories";
 import { getGramsForSize } from "./lib/productPortions";
@@ -22,6 +22,8 @@ import { resolveProductImage, BRAND_LOGO, HERO_FALLBACK_IMAGE } from "./lib/prod
 import SafeImage from "./components/SafeImage";
 import HeroInteractiveText from "./components/HeroInteractiveText";
 import { parseJsonResponse } from "./lib/fetchJson";
+import { hasCompletedAppBoot, markAppBootComplete } from "./lib/appBoot";
+import { notifyCartUpdate } from "./components/CartFloatingBar";
 
 const INITIAL_MENU = [
   { id: 1, name: "All Mix Oats (Fruits & Nuts)", price: 180.00, calories: 350, rating: 4.8, category: "Oats", subCategory: "oats signature", description: "Premium oats packed with a healthy mix of dry nuts and delicious fresh seasonal fruits.", image: resolveProductImage("/all_mix_oats.png", "Oats", "All Mix Oats (Fruits & Nuts)"), inStock: true },
@@ -244,10 +246,22 @@ export default function Home() {
     });
   }, [menuItems]);
 
-  // Save changes to localStorage
+  // Persist cart and notify floating bar / other tabs (home page owns cart state).
   useEffect(() => {
     localStorage.setItem("theoh_cart", JSON.stringify(cart));
+    notifyCartUpdate();
   }, [cart]);
+
+  useEffect(() => {
+    const syncCartFromStorage = () => {
+      const nextCart = readStoredJson("theoh_cart", []);
+      setCart((prev) =>
+        JSON.stringify(prev) === JSON.stringify(nextCart) ? prev : nextCart
+      );
+    };
+    window.addEventListener("theoh-cart-update", syncCartFromStorage);
+    return () => window.removeEventListener("theoh-cart-update", syncCartFromStorage);
+  }, []);
 
   useEffect(() => {
     if (!appBootComplete) return;
@@ -353,10 +367,19 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    if (hasCompletedAppBoot()) {
+      setBootVisible(false);
+      setAppBootComplete(true);
+      setSplashFade(true);
+    }
+  }, []);
+
+  useEffect(() => {
     if (!pageBootReady || !bootVisible) return;
 
     setSplashFade(true);
     const fadeTimer = setTimeout(() => {
+      markAppBootComplete();
       setBootVisible(false);
       setAppBootComplete(true);
     }, 1000);
@@ -631,27 +654,53 @@ export default function Home() {
   };
 
   // Stepper success operations
+  const refreshOrderHistoryAfterCheckout = (phone, expectedOrderId = null, attempt = 0) => {
+    const active = getPhoneLast10(phone);
+    if (!isValidPhone(active)) return;
+
+    fetch(`/api/user?phone=${encodeURIComponent(active)}`, { cache: "no-store" })
+      .then((res) => parseJsonResponse(res))
+      .then((data) => {
+        if (!data.success) return;
+
+        const orders = data.orders || [];
+        setUserCoins(data.wallet.balance);
+        setOrderHistory(orders);
+        setSyncedPhone(active);
+        if (typeof window !== "undefined") {
+          localStorage.setItem("theoh_history", JSON.stringify(orders));
+          localStorage.setItem("theoh_phone", active);
+        }
+
+        if (expectedOrderId && attempt < 5) {
+          const found = orders.some((order) => String(order.id) === String(expectedOrderId));
+          if (!found) {
+            setTimeout(
+              () => refreshOrderHistoryAfterCheckout(active, expectedOrderId, attempt + 1),
+              600 + attempt * 400
+            );
+          }
+        }
+      })
+      .catch((err) => {
+        console.error("Failsafe: error fetching profile after order:", err);
+        if (attempt < 3) {
+          setTimeout(
+            () => refreshOrderHistoryAfterCheckout(active, expectedOrderId, attempt + 1),
+            800
+          );
+        }
+      });
+  };
+
   const handleOrderConfirmed = (orderId, grandTotal, phone = "") => {
     setCart([]);
     if (typeof window !== "undefined") {
       localStorage.removeItem("theoh_cart");
     }
-    if (phone) {
-      const active = phone.trim();
-      setSyncedPhone(active);
-      if (typeof window !== "undefined") {
-        localStorage.setItem("theoh_phone", active);
-      }
-      fetch(`/api/user?phone=${encodeURIComponent(active)}`)
-        .then((res) => parseJsonResponse(res))
-        .then(data => {
-          if (data.success) {
-            setUserCoins(data.wallet.balance);
-            setOrderHistory(data.orders || []);
-          }
-        })
-        .catch(err => console.error("Failsafe: error fetching profile after order:", err));
-    }
+    const active = getPhoneLast10(phone || syncedPhone || getStoredPhone());
+    if (!isValidPhone(active)) return;
+    refreshOrderHistoryAfterCheckout(active, orderId);
   };
 
   const handleCheckoutClose = () => {
@@ -839,7 +888,20 @@ export default function Home() {
             onViewDashboard={() => setActiveDashboard("user")}
             onNavigateAfterSuccess={(target) => {
               handleCheckoutClose();
-              window.location.href = target === "history" ? "/profile" : "/?section=menu";
+              if (target === "history") {
+                window.location.href = "/profile";
+                return;
+              }
+              setActiveSection("menu");
+              requestAnimationFrame(() => {
+                const menuSection = document.getElementById("menu");
+                if (menuSection) {
+                  window.scrollTo({
+                    top: menuSection.offsetTop - 80,
+                    behavior: "smooth"
+                  });
+                }
+              });
             }}
             settings={settings || {}}
             syncedPhone={syncedPhone}
@@ -949,7 +1011,7 @@ export default function Home() {
           {/* SECTION 3: MENU FILTER & PRODUCTS CATALOG */}
           <section id="menu" className="menu-section section-padding">
             <div className="section-header catalog-section-header" style={{ textAlign: "left", alignItems: "flex-start", marginBottom: "30px" }}>
-              <h2 className="catalog-title">Our Signature Collection</h2>
+              <h2 className="catalog-title">Menu</h2>
             </div>
 
             {/* Category selection tabs */}

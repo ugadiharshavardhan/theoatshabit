@@ -2,10 +2,16 @@
 
 import { X } from "lucide-react";
 import OrderEnjoyDetails from "./OrderEnjoyDetails";
-import { isDeliveredOrderStatus } from "../lib/orderStatus";
+import LoadingButton from "./LoadingButton";
 import { getOrderDisplayId } from "../lib/orderNumber";
 
-export default function OrderDetailsModal({ order, onClose, settings = {} }) {
+export default function OrderDetailsModal({
+  order,
+  onClose,
+  settings = {},
+  onRepeatOrder = null,
+  repeatOrderLoading = false
+}) {
   if (!order) return null;
 
   return (
@@ -32,8 +38,21 @@ export default function OrderDetailsModal({ order, onClose, settings = {} }) {
         <OrderEnjoyDetails
           order={order}
           settings={settings}
-          showKitchenCountdown={!isDeliveredOrderStatus(order.status)}
         />
+
+        {onRepeatOrder && (
+          <div className="order-details-actions">
+            <LoadingButton
+              type="button"
+              className="order-repeat-btn order-repeat-btn-modal"
+              onClick={onRepeatOrder}
+              loading={repeatOrderLoading}
+              loadingText="Adding to cart…"
+            >
+              Repeat Order
+            </LoadingButton>
+          </div>
+        )}
       </div>
     </div>
   );

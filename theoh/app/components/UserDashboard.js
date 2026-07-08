@@ -1,20 +1,25 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Award, Package, MapPin, Coins, Phone, Mail } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Package, MapPin, Phone, Mail, User, Building2 } from "lucide-react";
 import LocationVerifierModal from "./LocationVerifierModal";
 import OrderDetailsModal from "./OrderDetailsModal";
 import { getOrderDisplayId } from "../lib/orderNumber";
 import { normalizeProfileAddress } from "../lib/profileAddress";
 import { hasMapLinkInAddress } from "../lib/delivery";
 import { getRestaurantMapLink } from "../lib/restaurantLocation";
-import { isActiveOrderStatus, isPreviousOrderStatus } from "../lib/orderStatus";
+import { isActiveOrderStatus, isPreviousOrderStatus, isDeliveredOrderStatus } from "../lib/orderStatus";
+import { repeatOrderItemsToCart } from "../lib/repeatOrder";
+import { notifyCartUpdate } from "./CartFloatingBar";
+import LoadingButton from "./LoadingButton";
 
 function getDisplayAddress(addr) {
   return normalizeProfileAddress(addr);
 }
 
 export default function UserDashboard({ userCoins, orderHistory, onFetchProfile, activePhone }) {
+  const router = useRouter();
   const [phoneInput, setPhoneInput] = useState("");
   const [syncedProfile, setSyncedProfile] = useState(null);
   const [errorMsg, setErrorMsg] = useState("");
@@ -23,6 +28,11 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [deskSettings, setDeskSettings] = useState(null);
   const [deskSettingsLoading, setDeskSettingsLoading] = useState(true);
+  const [menuItems, setMenuItems] = useState([]);
+  const [repeatOrderId, setRepeatOrderId] = useState(null);
+  const [syncLoading, setSyncLoading] = useState(false);
+  const [saveNameLoading, setSaveNameLoading] = useState(false);
+  const [saveAddressLoading, setSaveAddressLoading] = useState(false);
 
   useEffect(() => {
     fetch("/api/menu")
@@ -30,6 +40,9 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
       .then((data) => {
         if (data.success && data.settings) {
           setDeskSettings(data.settings);
+        }
+        if (data.success && Array.isArray(data.menu)) {
+          setMenuItems(data.menu);
         }
       })
       .catch((err) => console.error("Failed to load desk settings:", err))
@@ -51,6 +64,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
           deliveryAddress: data.wallet.deliveryAddress,
           phone: data.wallet.phone
         });
+        setEditName(data.wallet.customerName || "User");
         if (onFetchProfileRef.current) {
           onFetchProfileRef.current(
             data.wallet.balance,
@@ -92,31 +106,40 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
   const [editAddress, setEditAddress] = useState("");
 
   const handleSync = async () => {
-    if (!phoneInput.trim()) return;
+    if (!phoneInput.trim() || syncLoading) return;
     setErrorMsg("");
     setSuccessMsg("");
+    setSyncLoading(true);
     try {
       const data = await syncProfile(phoneInput);
       if (data?.success) {
-        setSuccessMsg(`Lounge profile synced! Active balance: ${data.wallet.balance} coins.`);
+        setSuccessMsg("Profile synced successfully.");
       } else {
         setErrorMsg(data?.error || "Profile not found.");
       }
     } catch (err) {
       console.error(err);
       setErrorMsg("Connection failure while querying guest database.");
+    } finally {
+      setSyncLoading(false);
     }
   };
 
-  const handleSaveProfile = async () => {
+  const getPhoneToSave = () => (phoneInput || syncedProfile?.phone || "").trim();
+
+  const validatePhone = (phoneToSave) => {
+    const digits = phoneToSave.replace(/[^0-9]/g, "");
+    return Boolean(phoneToSave && digits.length >= 10);
+  };
+
+  const handleSaveUserName = async () => {
+    if (saveNameLoading) return;
     setErrorMsg("");
     setSuccessMsg("");
 
-    const phoneToSave = (phoneInput || syncedProfile?.phone || "").trim();
-    const digits = phoneToSave.replace(/[^0-9]/g, "");
-
-    if (!phoneToSave || digits.length < 10) {
-      setErrorMsg("Please enter a valid phone number and click Access Suite before saving your profile.");
+    const phoneToSave = getPhoneToSave();
+    if (!validatePhone(phoneToSave)) {
+      setErrorMsg("Enter a valid phone number and tap Access My Profile first.");
       return;
     }
 
@@ -125,31 +148,24 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
       return;
     }
 
-    if (!editAddress.trim() || !hasMapLinkInAddress(editAddress)) {
-      setErrorMsg("Please pin your delivery location on the map.");
-      return;
-    }
-
+    setSaveNameLoading(true);
     try {
       const res = await fetch("/api/user", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           phone: phoneToSave,
-          customerName: editName.trim(),
-          deliveryAddress: editAddress.trim()
+          customerName: editName.trim()
         })
       });
       const data = await res.json();
       if (data.success) {
-        setPhoneInput(phoneToSave);
-        setSyncedProfile({
+        setSyncedProfile((prev) => ({
+          ...(prev || {}),
           customerName: editName.trim(),
-          deliveryAddress: editAddress.trim(),
           phone: phoneToSave
-        });
-        setIsEditing(false);
-        setSuccessMsg("Profile saved successfully!");
+        }));
+        setSuccessMsg("Name saved successfully!");
         if (onFetchProfile) {
           onFetchProfile(userCoins, orderHistory, phoneToSave);
         }
@@ -157,15 +173,71 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
           localStorage.setItem("theoh_phone", phoneToSave);
         }
       } else {
-        setErrorMsg(data.error || "Failed to update profile.");
+        setErrorMsg(data.error || "Failed to save your name.");
       }
     } catch (err) {
       console.error(err);
       setErrorMsg("Connection failure during profile update.");
+    } finally {
+      setSaveNameLoading(false);
     }
   };
 
+  const handleSaveAddress = async () => {
+    if (saveAddressLoading) return;
+    setErrorMsg("");
+    setSuccessMsg("");
 
+    const phoneToSave = getPhoneToSave();
+    if (!validatePhone(phoneToSave)) {
+      setErrorMsg("Enter a valid phone number and tap Access My Profile first.");
+      return;
+    }
+
+    if (!editAddress.trim() || !hasMapLinkInAddress(editAddress)) {
+      setErrorMsg("Please pin your delivery location on the map.");
+      return;
+    }
+
+    const customerName = editName.trim() || syncedProfile?.customerName || "User";
+
+    setSaveAddressLoading(true);
+    try {
+      const res = await fetch("/api/user", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          phone: phoneToSave,
+          customerName,
+          deliveryAddress: editAddress.trim()
+        })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setPhoneInput(phoneToSave);
+        setSyncedProfile({
+          customerName,
+          deliveryAddress: editAddress.trim(),
+          phone: phoneToSave
+        });
+        setIsEditing(false);
+        setSuccessMsg("Delivery address saved successfully!");
+        if (onFetchProfile) {
+          onFetchProfile(userCoins, orderHistory, phoneToSave);
+        }
+        if (typeof window !== "undefined") {
+          localStorage.setItem("theoh_phone", phoneToSave);
+        }
+      } else {
+        setErrorMsg(data.error || "Failed to update delivery address.");
+      }
+    } catch (err) {
+      console.error(err);
+      setErrorMsg("Connection failure during profile update.");
+    } finally {
+      setSaveAddressLoading(false);
+    }
+  };
 
   const formatAddressForDisplay = (addr) => {
     if (!addr) return "";
@@ -200,13 +272,10 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
   };
 
   const startEditing = () => {
-    const activePhone = (phoneInput || syncedProfile?.phone || "").trim();
-    if (!activePhone || activePhone.replace(/[^0-9]/g, "").length < 10) {
-      setErrorMsg("Enter your phone number and click Access Suite before updating your address.");
+    if (!validatePhone(getPhoneToSave())) {
+      setErrorMsg("Enter your phone number and tap Access My Profile before updating your address.");
       return;
     }
-    setPhoneInput(activePhone);
-    setEditName(syncedProfile ? syncedProfile.customerName : "User");
     setEditAddress(getDisplayAddress(syncedProfile?.deliveryAddress) || "");
     setIsEditing(true);
     setErrorMsg("");
@@ -233,26 +302,107 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
     setSelectedOrder(order);
   };
 
-  const renderOrderRow = (order, idx) => (
+  const loadMenuItems = async () => {
+    try {
+      const res = await fetch("/api/menu");
+      const data = await res.json();
+      if (data.success && Array.isArray(data.menu)) {
+        setMenuItems(data.menu);
+        return data.menu;
+      }
+    } catch (err) {
+      console.error("Failed to load menu for repeat order:", err);
+    }
+    return menuItems;
+  };
+
+  const handleRepeatOrder = async (order) => {
+    setErrorMsg("");
+    setSuccessMsg("");
+    setRepeatOrderId(order.id);
+
+    try {
+      const phone = (phoneInput || syncedProfile?.phone || activePhone || "").trim();
+      let orderToRepeat = order;
+
+      if (phone) {
+        const data = await syncProfile(phone);
+        const refreshed = data?.orders?.find((entry) => entry.id === order.id);
+        if (refreshed) {
+          orderToRepeat = refreshed;
+        }
+      } else if (!orderHasFullBreakdown(order)) {
+        setErrorMsg("Access your profile with your phone number before repeating an order.");
+        return;
+      }
+
+      const menu = await loadMenuItems();
+      if (!menu.length) {
+        setErrorMsg("Menu unavailable. Please try again.");
+        return;
+      }
+
+      const existingCart =
+        typeof window !== "undefined"
+          ? JSON.parse(localStorage.getItem("theoh_cart") || "[]")
+          : [];
+      const result = repeatOrderItemsToCart(orderToRepeat, menu, existingCart);
+
+      if (result.added === 0) {
+        setErrorMsg(
+          result.warnings.join(" ") || "Could not add items from this order to your cart."
+        );
+        return;
+      }
+
+      if (typeof window !== "undefined") {
+        localStorage.setItem("theoh_cart", JSON.stringify(result.cart));
+        notifyCartUpdate();
+      }
+
+      setSelectedOrder(null);
+      router.push("/cart");
+    } catch (err) {
+      console.error("Repeat order failed:", err);
+      setErrorMsg("Could not repeat this order. Please try again.");
+    } finally {
+      setRepeatOrderId(null);
+    }
+  };
+
+  const renderOrderRow = (order, idx, showRepeat = false) => (
     <div key={order.id || idx} className="order-row">
       <span className="order-id">{getOrderDisplayId(order) || "Confirmed"}</span>
       <span className="order-date">{order.date}</span>
       <span className="order-items" title={order.items}>{order.items}</span>
       <span className="order-total">₹{Number(order.total || order.grandTotal || 0).toFixed(2)}</span>
       <span className={`order-status ${order.statusClass || "processing"}`}>
-        <span className="status-dot"></span> {order.status}
+        <span className="status-dot"></span> {order.status || "Pending"}
       </span>
-      <button
-        type="button"
-        className="order-details-btn"
-        onClick={() => openOrderDetails(order)}
-      >
-        View Details
-      </button>
+      <div className="order-row-actions">
+        <button
+          type="button"
+          className="order-details-btn"
+          onClick={() => openOrderDetails(order)}
+        >
+          View Details
+        </button>
+        {showRepeat && isDeliveredOrderStatus(order.status) && (
+          <LoadingButton
+            type="button"
+            className="order-repeat-btn"
+            onClick={() => handleRepeatOrder(order)}
+            loading={repeatOrderId === order.id}
+            loadingText="Adding…"
+          >
+            Repeat Order
+          </LoadingButton>
+        )}
+      </div>
     </div>
   );
 
-  const renderOrdersSection = (title, orders, emptyTitle, emptyDesc) => (
+  const renderOrdersSection = (title, orders, emptyTitle, emptyDesc, showRepeat = false) => (
     <div className="orders-section-block">
       <h5 className="orders-section-title">{title}</h5>
       {orders.length > 0 && (
@@ -262,7 +412,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
           <span>Selections</span>
           <span>Total Bill</span>
           <span>Status</span>
-          <span>Details</span>
+          <span>Actions</span>
         </div>
       )}
       <div className="orders-list">
@@ -272,7 +422,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
             <p className="orders-empty-desc">{emptyDesc}</p>
           </div>
         ) : (
-          orders.map(renderOrderRow)
+          orders.map((order, idx) => renderOrderRow(order, idx, showRepeat))
         )}
       </div>
     </div>
@@ -285,122 +435,145 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
         <h2 className="dashboard-title">
           {syncedProfile ? `Welcome back, ${syncedProfile.customerName}` : "Your THE OH ! Profile"}
         </h2>
-        <p className="dashboard-welcome">Enter your phone number to access your loyalty rewards, order history, and saved delivery address.</p>
-        
-        <div className="dashboard-phone-sync">
-          <div className="dashboard-phone-row">
-            <input
-              type="text"
-              className="dashboard-phone-input"
-              placeholder="+91 9876543210"
-              value={phoneInput}
-              onChange={(e) => setPhoneInput(e.target.value)}
-            />
-            <button onClick={handleSync} className="user-panel-btn dashboard-sync-btn">
-              Access My Profile
-            </button>
-          </div>
-          {errorMsg && <p className="dashboard-msg dashboard-msg-error">{errorMsg}</p>}
-          {successMsg && <p className="dashboard-msg dashboard-msg-success">{successMsg}</p>}
-        </div>
+        <p className="dashboard-welcome">Manage your account details, delivery address, and order history.</p>
       </div>
 
-      <div className="dashboard-grid">
-        {/* Loyalty Reward Cards */}
-        <div className="dashboard-card reward-card glass-effect">
-          <div className="card-header-icon">
-            <Award className="icon-gold" size={20} />
-            <h4>Loyalty Rewards</h4>
-          </div>
-          <div className="reward-content">
-            <p className="coins-value">{userCoins}</p>
-            <p className="coins-label">Loyalty Coins Balance</p>
-            <div className="reward-progress-track">
-              <div className="reward-progress-fill" style={{ width: `${Math.min(100, (userCoins/1000)*100)}%` }}></div>
+      <div className="dashboard-grid dashboard-grid-profile">
+        <div className="dashboard-profile-left">
+          {/* User Information */}
+          <div className="dashboard-card dashboard-card-fit dashboard-profile-user-card glass-effect">
+            <div className="card-header-icon card-header-icon-compact">
+              <User size={20} className="icon-primary" />
+              <h4>User Information</h4>
             </div>
-            <p className="reward-footer-desc">Earn 2% of your order total as Loyalty Coins. Redeem 1 Coin for ₹1 on your next order.</p>
-          </div>
-        </div>
-
-        {/* Reserve Desk — synced from admin Console Settings */}
-        <div className="dashboard-card glass-effect">
-          <div className="card-header-icon">
-            <Phone size={20} className="icon-primary" />
-            <h4>Contact Us</h4>
-          </div>
-          <div className="address-content" style={{ marginTop: "10px" }}>
-            {deskSettingsLoading ? (
-              <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                <div className="skeleton" style={{ height: "16px", width: "45%", marginBottom: "4px" }} />
-                <div className="skeleton" style={{ height: "14px", width: "70%" }} />
-                <div className="skeleton" style={{ height: "14px", width: "85%" }} />
-                <div className="skeleton" style={{ height: "14px", width: "90%" }} />
-                <div className="skeleton" style={{ height: "12px", width: "50%", marginTop: "4px" }} />
+            <div className="dashboard-user-info-fields">
+              <div className="dashboard-phone-row">
+                <input
+                  type="tel"
+                  className="dashboard-phone-input"
+                  placeholder="+91 9876543210"
+                  value={phoneInput}
+                  onChange={(e) => setPhoneInput(e.target.value)}
+                  disabled={syncLoading}
+                />
+                <LoadingButton
+                  onClick={handleSync}
+                  className="user-panel-btn dashboard-sync-btn"
+                  loading={syncLoading}
+                  loadingText="Accessing…"
+                  disabled={!phoneInput.trim()}
+                >
+                  Access My Profile
+                </LoadingButton>
               </div>
-            ) : deskSettings ? (
-              <>
-                <p style={{ fontWeight: 600, fontSize: "14px", color: "#111", margin: "0 0 12px" }}>
-                  {deskSettings.restaurant_name || "THE OH !"}
-                </p>
-                <div style={{ display: "flex", flexDirection: "column", gap: "10px", fontSize: "13px", color: "#444" }}>
-                  {deskSettings.restaurant_phone && (
-                    <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
-                      <Phone size={14} style={{ marginTop: "2px", flexShrink: 0, color: "var(--primary-brand)" }} />
-                      <a href={`tel:${deskSettings.restaurant_phone.replace(/\s/g, "")}`} style={{ color: "#111", textDecoration: "none" }}>
-                        {deskSettings.restaurant_phone}
-                      </a>
-                    </div>
-                  )}
-                  {deskSettings.restaurant_email && (
-                    <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
-                      <Mail size={14} style={{ marginTop: "2px", flexShrink: 0, color: "var(--primary-brand)" }} />
-                      <a href={`mailto:${deskSettings.restaurant_email}`} style={{ color: "#111", textDecoration: "none" }}>
-                        {deskSettings.restaurant_email}
-                      </a>
-                    </div>
-                  )}
-                  {deskSettings.restaurant_address && (
-                    <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
-                      <MapPin size={14} style={{ marginTop: "2px", flexShrink: 0, color: "var(--primary-brand)" }} />
-                      <a
-                        href={getRestaurantMapLink(deskSettings)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={{ color: "#111", textDecoration: "none" }}
-                      >
-                        {deskSettings.restaurant_address}
-                      </a>
-                    </div>
-                  )}
+              <div className="dashboard-field-group">
+                <label className="dashboard-field-label" htmlFor="profile-user-name">
+                  User Name
+                </label>
+                <div className="dashboard-name-row">
+                  <input
+                    id="profile-user-name"
+                    type="text"
+                    className="dashboard-input"
+                    placeholder="Your name"
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    minLength={2}
+                  />
+                  <LoadingButton
+                    type="button"
+                    onClick={handleSaveUserName}
+                    className="user-panel-btn dashboard-action-btn dashboard-save-name-btn"
+                    loading={saveNameLoading}
+                    loadingText="Saving…"
+                  >
+                    Save Name
+                  </LoadingButton>
                 </div>
-                {(deskSettings.open_time || deskSettings.close_time) && (
-                  <p style={{ fontSize: "12px", color: "#666", marginTop: "12px", marginBottom: 0 }}>
-                    Hours: {deskSettings.open_time || "—"} – {deskSettings.close_time || "—"}
-                  </p>
-                )}
-              </>
-            ) : (
-              <p style={{ fontSize: "13px", color: "#666", margin: 0 }}>Contact details are temporarily unavailable.</p>
-            )}
+              </div>
+              {errorMsg && <p className="dashboard-msg dashboard-msg-error">{errorMsg}</p>}
+              {successMsg && <p className="dashboard-msg dashboard-msg-success">{successMsg}</p>}
+            </div>
+          </div>
+
+          {/* Contact Us */}
+          <div className="dashboard-card dashboard-card-fit dashboard-contact-card glass-effect">
+            <div className="card-header-icon card-header-icon-compact">
+              <Phone size={20} className="icon-primary" />
+              <h4>Contact Us</h4>
+            </div>
+            <div className="address-content">
+              {deskSettingsLoading ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                  <div className="skeleton" style={{ height: "14px", width: "70%" }} />
+                  <div className="skeleton" style={{ height: "14px", width: "85%" }} />
+                  <div className="skeleton" style={{ height: "14px", width: "90%" }} />
+                  <div className="skeleton" style={{ height: "12px", width: "50%", marginTop: "4px" }} />
+                </div>
+              ) : deskSettings ? (
+                <>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "10px", fontSize: "13px", color: "#444" }}>
+                    <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
+                      <Building2 size={14} style={{ marginTop: "2px", flexShrink: 0, color: "var(--primary-brand)" }} />
+                      <div>
+                        <span style={{ display: "block", fontSize: "11px", fontWeight: 600, color: "#666", marginBottom: "2px" }}>
+                          Business Name
+                        </span>
+                        <span style={{ color: "#111" }}>The OH ! (Oats Habit)</span>
+                      </div>
+                    </div>
+                    {deskSettings.restaurant_phone && (
+                      <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
+                        <Phone size={14} style={{ marginTop: "2px", flexShrink: 0, color: "var(--primary-brand)" }} />
+                        <a href={`tel:${deskSettings.restaurant_phone.replace(/\s/g, "")}`} style={{ color: "#111", textDecoration: "none" }}>
+                          {deskSettings.restaurant_phone}
+                        </a>
+                      </div>
+                    )}
+                    {deskSettings.restaurant_email && (
+                      <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
+                        <Mail size={14} style={{ marginTop: "2px", flexShrink: 0, color: "var(--primary-brand)" }} />
+                        <a href={`mailto:${deskSettings.restaurant_email}`} style={{ color: "#111", textDecoration: "none" }}>
+                          {deskSettings.restaurant_email}
+                        </a>
+                      </div>
+                    )}
+                    {deskSettings.restaurant_address && (
+                      <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
+                        <MapPin size={14} style={{ marginTop: "2px", flexShrink: 0, color: "var(--primary-brand)" }} />
+                        <a
+                          href={getRestaurantMapLink(deskSettings)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ color: "#111", textDecoration: "none" }}
+                        >
+                          {deskSettings.restaurant_address}
+                        </a>
+                      </div>
+                    )}
+                  </div>
+                  {(deskSettings.open_time || deskSettings.close_time) && (
+                    <p style={{ fontSize: "12px", color: "#666", marginTop: "12px", marginBottom: 0 }}>
+                      Hours: {deskSettings.open_time || "—"} – {deskSettings.close_time || "—"}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p style={{ fontSize: "13px", color: "#666", margin: 0 }}>Contact details are temporarily unavailable.</p>
+              )}
+            </div>
           </div>
         </div>
 
-        {/* Address Card */}
-        <div className="dashboard-card address-card glass-effect">
-          <div className="card-header-icon">
+        {/* Delivery Address — right column, full height */}
+        <div className="dashboard-card dashboard-card-fit address-card dashboard-profile-address glass-effect">
+          <div className="card-header-icon card-header-icon-compact">
             <MapPin size={20} className="icon-primary" />
             <h4>My Delivery Address</h4>
           </div>
-          
+
           {isEditing ? (
-            <div className="address-content" style={{ display: "flex", flexDirection: "column", gap: "10px", marginTop: "10px" }}>
-              <input 
-                type="text" 
-                placeholder="Resident Name" 
-                value={editName} 
-                onChange={(e) => setEditName(e.target.value)}
-                style={{ background: "rgba(0, 0, 0, 0.05)", border: "1px solid rgba(0, 0, 0, 0.15)", color: "#111", padding: "8px", borderRadius: "4px", fontSize: "13px" }}
-              />
+            <div className="address-content dashboard-profile-address-body">
               <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                 <span style={{ fontSize: "11px", color: "#111", fontWeight: "600" }}>Delivery Address (map pin required)</span>
                 <p style={{ fontSize: "11px", color: "#666", margin: 0, lineHeight: 1.5 }}>
@@ -416,7 +589,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
                 {editAddress && hasMapLinkInAddress(editAddress) && (
                   <>
                     <p style={{ fontSize: "12px", color: "#444", margin: "4px 0 0" }}>{formatAddressForDisplay(editAddress)}</p>
-                    <div style={{ width: "100%", height: "120px", borderRadius: "8px", overflow: "hidden", border: "1px solid rgba(0,0,0,0.08)" }}>
+                    <div className="dashboard-address-map dashboard-address-map-tall">
                       <iframe
                         title="Edit Profile Address Map"
                         width="100%"
@@ -430,33 +603,34 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
                 )}
               </div>
               <div className="dashboard-profile-actions">
-                <button 
-                  onClick={handleSaveProfile}
+                <LoadingButton
+                  onClick={handleSaveAddress}
                   className="user-panel-btn dashboard-action-btn"
+                  loading={saveAddressLoading}
+                  loadingText="Saving…"
                 >
-                  Save
-                </button>
-                <button 
+                  Save Address
+                </LoadingButton>
+                <button
+                  type="button"
                   onClick={() => setIsEditing(false)}
                   className="dashboard-action-btn dashboard-action-btn-secondary"
+                  disabled={saveAddressLoading}
                 >
                   Cancel
                 </button>
               </div>
             </div>
           ) : (
-            <div className="address-content">
-              <p className="resident-name">
-                {syncedProfile ? syncedProfile.customerName : "User"}
-              </p>
-              <p className="resident-address" style={{ fontSize: "13px", color: "#444", margin: "5px 0" }}>
+            <div className="address-content dashboard-profile-address-body">
+              <p className="resident-address" style={{ fontSize: "13px", color: "#444", margin: "0 0 10px" }}>
                 {getDisplayAddress(syncedProfile?.deliveryAddress)
                   ? formatAddressForDisplay(syncedProfile.deliveryAddress)
                   : "Not added"}
               </p>
-              
+
               {getDisplayAddress(syncedProfile?.deliveryAddress) && (
-                <div style={{ width: "100%", height: "140px", borderRadius: "8px", overflow: "hidden", marginTop: "10px", border: "1px solid rgba(0,0,0,0.08)", marginBottom: "10px" }}>
+                <div className="dashboard-address-map dashboard-address-map-tall">
                   <iframe
                     title="Profile View Address Map"
                     width="100%"
@@ -470,9 +644,9 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
 
               {getMapLink(getDisplayAddress(syncedProfile?.deliveryAddress)) && (
                 <div style={{ marginBottom: "10px" }}>
-                  <a 
+                  <a
                     href={getMapLink(syncedProfile.deliveryAddress)}
-                    target="_blank" 
+                    target="_blank"
                     rel="noopener noreferrer"
                     style={{ fontSize: "11px", color: "var(--primary-brand)", textDecoration: "underline", fontWeight: "600", display: "inline-flex", alignItems: "center", gap: "4px" }}
                   >
@@ -481,15 +655,12 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
                 </div>
               )}
 
-              <p className="resident-phone" style={{ marginBottom: "10px" }}>
-                Phone: {syncedProfile ? syncedProfile.phone : "+91 9876543210"}
-              </p>
               <button onClick={startEditing} className="edit-address-btn">Update Delivery Address</button>
             </div>
           )}
         </div>
 
-        {/* Recent Orders Card */}
+        {/* Order History */}
         <div className="dashboard-card orders-card span-2 glass-effect">
           <div className="card-header-icon">
             <Package size={20} className="icon-primary" />
@@ -525,7 +696,8 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
                   "Previous Orders",
                   previousOrders,
                   "No previous orders",
-                  "Completed orders move here after admin marks them as delivered."
+                  "Completed orders move here after admin marks them as delivered.",
+                  true
                 )}
               </>
             )}
@@ -544,6 +716,12 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
           order={selectedOrder}
           settings={deskSettings || {}}
           onClose={() => setSelectedOrder(null)}
+          onRepeatOrder={
+            isDeliveredOrderStatus(selectedOrder.status)
+              ? () => handleRepeatOrder(selectedOrder)
+              : null
+          }
+          repeatOrderLoading={repeatOrderId === selectedOrder.id}
         />
       )}
     </div>

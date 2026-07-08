@@ -25,9 +25,14 @@ import {
   isValidDateRangeInput,
   resolveDateRangeBounds
 } from "../lib/adminDateRange";
+import {
+  parseAdditionalRequests,
+  parseScheduleFromInstructions
+} from "../lib/orderEnjoyDetails";
 import AdminDateRangeFilter from "./AdminDateRangeFilter";
 import ItemSizeBadge from "./ItemSizeBadge";
 import ProductImageUpload from "./ProductImageUpload";
+import LoadingButton from "./LoadingButton";
 import { 
   IndianRupee, Inbox, Users, Plus, Check, ChevronRight, Trash2, 
   Settings, Award, Sparkles, LogOut, Lock, Search, Filter, 
@@ -217,6 +222,7 @@ export default function AdminDashboard({
   const [upcomingItemForm, setUpcomingItemForm] = useState(null); // null or { mode: 'create'|'edit', id?: number, name, description, image }
   const [upcomingImageUploading, setUpcomingImageUploading] = useState(false);
   const [selectedEventRegs, setSelectedEventRegs] = useState(null); // null or { eventTitle, list: [] }
+  const [actionLoading, setActionLoading] = useState(null);
 
   // Local copy of products for optimistic stock toggle (instant UI update)
   const [localProducts, setLocalProducts] = useState(products);
@@ -249,14 +255,6 @@ export default function AdminDashboard({
     []
   );
   const prevTabRef = useRef(activeTab);
-  const initialDateAppliedRef = useRef(false);
-
-  useEffect(() => {
-    if (!isAuthenticated || !onRefreshData || initialDateAppliedRef.current) return;
-    initialDateAppliedRef.current = true;
-    const todayRange = resolveDateRangeBounds({ preset: "today", from: "", to: "" });
-    onRefreshData("dashboard", todayRange.from ? { preset: "today", from: "", to: "" } : null);
-  }, [isAuthenticated, onRefreshData]);
 
   useEffect(() => {
     if (!isAuthenticated || !onRefreshData) return;
@@ -512,7 +510,9 @@ export default function AdminDashboard({
   };
 
   // Generic DB mutation post handler
-  const executeAction = async (payload) => {
+  const executeAction = async (payload, loadingKey) => {
+    const key = loadingKey || payload?.action || "admin-action";
+    setActionLoading(key);
     try {
       const res = await fetch("/api/admin", {
         method: "POST",
@@ -531,8 +531,12 @@ export default function AdminDashboard({
       console.error(err);
       alert("Network communication error.");
       return { success: false, error: err.message };
+    } finally {
+      setActionLoading(null);
     }
   };
+
+  const isActionLoading = (key) => actionLoading === key;
 
   const DELIVERED_STATUS = "Delivered & Plated";
   const DELIVERED_CLASS = "delivered";
@@ -570,10 +574,61 @@ export default function AdminDashboard({
       orderId,
       status: nextStatus,
       statusClass: nextClass
-    });
+    }, `order-status-${orderId}`);
     if (res.success && selectedOrder && selectedOrder.id === orderId) {
       setSelectedOrder(prev => ({ ...prev, status: nextStatus, statusClass: nextClass }));
     }
+  };
+
+  const toggleOrderCompletion = async (orderId, currentStatus) => {
+    if (isOrderDelivered(currentStatus)) {
+      await triggerStatusUpdate(orderId, PENDING_STATUS, PENDING_CLASS);
+      return;
+    }
+    if (!isOrderCompleted(currentStatus)) {
+      await triggerStatusUpdate(orderId, DELIVERED_STATUS, DELIVERED_CLASS);
+    }
+  };
+
+  const renderOrderStatusControl = (order) => {
+    const loadingKey = `order-status-${order.id}`;
+    const loading = isActionLoading(loadingKey);
+    const statusLabel =
+      order.status || (isOrderDelivered(order.status) ? DELIVERED_STATUS : PENDING_STATUS);
+
+    if ((order.status || "").toLowerCase() === "cancelled") {
+      return <span className={`status-pill ${order.statusClass}`}>{order.status}</span>;
+    }
+
+    return (
+      <button
+        type="button"
+        className={`order-status-toggle ${isOrderDelivered(order.status) ? "is-completed" : "is-pending"}`}
+        disabled={loading}
+        aria-busy={loading || undefined}
+        title={
+          isOrderDelivered(order.status)
+            ? "Click to revert to Pending"
+            : "Click to mark as completed"
+        }
+        style={
+          isOrderDelivered(order.status)
+            ? {
+                background: "#2E7D32",
+                color: "#FFFFFF",
+                border: "1px solid #A5D6A7"
+              }
+            : {
+                background: "#D4AF37",
+                color: "#011E02",
+                border: "1px solid #F0D875"
+              }
+        }
+        onClick={() => toggleOrderCompletion(order.id, order.status)}
+      >
+        {loading ? "Updating…" : statusLabel}
+      </button>
+    );
   };
 
   // Product CRUD
@@ -615,7 +670,7 @@ export default function AdminDashboard({
     if (productForm.mode === "edit") {
       payload.id = productForm.id;
     }
-    const res = await executeAction(payload);
+    const res = await executeAction(payload, "product-submit");
     if (res.success) {
       setProductImageUploading(false);
       setProductForm(null);
@@ -626,19 +681,22 @@ export default function AdminDashboard({
     setAppConfirm({
       message: "Are you sure you want to delete this product?",
       onConfirm: async () => {
-        await executeAction({ action: "product-delete", id });
+        await executeAction({ action: "product-delete", id }, `product-delete-${id}`);
       }
     });
   };
 
   // Optimistic stock toggle — update UI instantly, sync API in background
   const handleStockToggle = async (prod) => {
+    const stockKey = `stock-${prod.id}`;
+    if (isActionLoading(stockKey)) return;
     const newStockState = !prod.in_stock;
     // 1. Flip immediately in local state (zero-latency)
     setLocalProducts(prev =>
       prev.map(p => p.id === prod.id ? { ...p, in_stock: newStockState } : p)
     );
     // 2. Persist to DB in background
+    setActionLoading(stockKey);
     try {
       const res = await fetch("/api/admin", {
         method: "POST",
@@ -682,6 +740,8 @@ export default function AdminDashboard({
         prev.map(p => p.id === prod.id ? { ...p, in_stock: prod.in_stock } : p)
       );
       console.error("Stock toggle error:", err);
+    } finally {
+      setActionLoading(null);
     }
   };
 
@@ -696,7 +756,7 @@ export default function AdminDashboard({
     if (categoryForm.mode === "edit") {
       payload.id = categoryForm.id;
     }
-    const res = await executeAction(payload);
+    const res = await executeAction(payload, "category-submit");
     if (res.success) {
       setCategoryForm(null);
     }
@@ -706,7 +766,7 @@ export default function AdminDashboard({
     setAppConfirm({
       message: "Are you sure you want to delete this category? All its products will be orphaned.",
       onConfirm: async () => {
-        await executeAction({ action: "category-delete", id });
+        await executeAction({ action: "category-delete", id }, `category-delete-${id}`);
       }
     });
   };
@@ -739,7 +799,7 @@ export default function AdminDashboard({
       }
       payload.addon.category_id = addonForm.category_id === "all" ? "all" : parseInt(addonForm.category_id, 10);
     }
-    const res = await executeAction(payload);
+    const res = await executeAction(payload, "addon-submit");
     if (res.success) {
       setAddonForm(null);
     }
@@ -750,9 +810,9 @@ export default function AdminDashboard({
       message: "Are you sure you want to delete this addon?",
       onConfirm: async () => {
         if (Array.isArray(idOrIds)) {
-          await executeAction({ action: "addon-delete", ids: idOrIds });
+          await executeAction({ action: "addon-delete", ids: idOrIds }, `addon-delete-${idOrIds.join("-")}`);
         } else {
-          await executeAction({ action: "addon-delete", id: idOrIds });
+          await executeAction({ action: "addon-delete", id: idOrIds }, `addon-delete-${idOrIds}`);
         }
       }
     });
@@ -774,7 +834,7 @@ export default function AdminDashboard({
         min_order_amount: parseFloat(couponForm.min_order_amount || 0)
       }
     };
-    const res = await executeAction(payload);
+    const res = await executeAction(payload, "coupon-submit");
     if (res.success) {
       setCouponForm(null);
     }
@@ -784,7 +844,7 @@ export default function AdminDashboard({
     setAppConfirm({
       message: `Are you sure you want to delete coupon ${code}?`,
       onConfirm: async () => {
-        await executeAction({ action: "coupon-delete", code });
+        await executeAction({ action: "coupon-delete", code }, `coupon-delete-${code}`);
       }
     });
   };
@@ -797,7 +857,7 @@ export default function AdminDashboard({
       phone: coinAdjustForm.phone,
       actionType: coinAdjustForm.actionType,
       amount: parseInt(coinAdjustForm.amount, 10)
-    });
+    }, "coin-adjust");
     if (res.success) {
       setCoinAdjustForm(null);
     }
@@ -809,7 +869,7 @@ export default function AdminDashboard({
     const res = await executeAction({
       action: "settings-update",
       settings: settingsState
-    });
+    }, "settings-submit");
     if (res.success) {
       settingsDirtyRef.current = false;
       alert("System Settings saved successfully!");
@@ -831,7 +891,7 @@ export default function AdminDashboard({
         image_url: updateForm.image_url || "/masala_oats.png"
       }
     };
-    const res = await executeAction(payload);
+    const res = await executeAction(payload, "update-submit");
     if (res.success) {
       setUpdateForm(null);
     }
@@ -841,7 +901,7 @@ export default function AdminDashboard({
     setAppConfirm({
       message: "Are you sure you want to delete this business update?",
       onConfirm: async () => {
-        await executeAction({ action: "update-delete", id });
+        await executeAction({ action: "update-delete", id }, `update-delete-${id}`);
       }
     });
   };
@@ -862,7 +922,7 @@ export default function AdminDashboard({
         image_url: eventForm.image_url || "/south_indian_upma.png"
       }
     };
-    const res = await executeAction(payload);
+    const res = await executeAction(payload, "event-submit");
     if (res.success) {
       setEventForm(null);
     }
@@ -872,7 +932,7 @@ export default function AdminDashboard({
     setAppConfirm({
       message: "Are you sure you want to delete this event?",
       onConfirm: async () => {
-        await executeAction({ action: "event-delete", id });
+        await executeAction({ action: "event-delete", id }, `event-delete-${id}`);
       }
     });
   };
@@ -900,7 +960,7 @@ export default function AdminDashboard({
         image: upcomingItemForm.image
       }
     };
-    const res = await executeAction(payload);
+    const res = await executeAction(payload, "upcoming-submit");
     if (res.success) {
       setUpcomingImageUploading(false);
       setUpcomingItemForm(null);
@@ -911,13 +971,13 @@ export default function AdminDashboard({
     setAppConfirm({
       message: "Are you sure you want to delete this upcoming item?",
       onConfirm: async () => {
-        await executeAction({ action: "upcoming-delete", id });
+        await executeAction({ action: "upcoming-delete", id }, `upcoming-delete-${id}`);
       }
     });
   };
 
   const handleViewRegistrations = async (eventId, eventTitle) => {
-    const res = await executeAction({ action: "event-registrations-get", eventId });
+    const res = await executeAction({ action: "event-registrations-get", eventId }, `event-regs-${eventId}`);
     if (res.success && res.data) {
       setSelectedEventRegs({
         eventTitle,
@@ -1079,30 +1139,34 @@ export default function AdminDashboard({
 
                 <div className="auth-submit-wrap">
                   {!otpSent ? (
-                    <button
+                    <LoadingButton
                       type="submit"
                       className="btn-primary auth-submit-btn"
-                      disabled={authLoading}
+                      loading={authLoading}
+                      loadingText="Sending…"
                     >
-                      {authLoading ? "Sending..." : "Authenticate"} <Sparkles size={16} />
-                    </button>
+                      Authenticate <Sparkles size={16} />
+                    </LoadingButton>
                   ) : (
                     <div className="auth-actions">
-                      <button
+                      <LoadingButton
                         type="submit"
                         className="btn-primary auth-submit-btn"
-                        disabled={authLoading || otp.length !== 6}
+                        loading={authLoading}
+                        loadingText="Verifying…"
+                        disabled={otp.length !== 6}
                       >
-                        {authLoading ? "Verifying..." : "Verify OTP"}
-                      </button>
-                      <button
+                        Verify OTP
+                      </LoadingButton>
+                      <LoadingButton
                         type="button"
                         className="auth-resend-btn"
-                        disabled={authLoading}
+                        loading={authLoading}
+                        loadingText="Sending…"
                         onClick={handleSendOtp}
                       >
                         Resend OTP
-                      </button>
+                      </LoadingButton>
                     </div>
                   )}
                 </div>
@@ -1632,15 +1696,16 @@ export default function AdminDashboard({
             </div>
           </div>
           <div className="header-actions">
-            <button
+            <LoadingButton
               type="button"
               className={`refresh-sync-btn${isSyncing ? " syncing" : ""}`}
               onClick={handleSyncLiveData}
-              disabled={isSyncing}
+              loading={isSyncing}
+              loadingText="Syncing…"
               title="Refresh database indices"
             >
-              <RefreshCw size={16} className="refresh-sync-icon" /> {isSyncing ? "Syncing…" : "Sync Live Data"}
-            </button>
+              <RefreshCw size={16} className="refresh-sync-icon" /> Sync Live Data
+            </LoadingButton>
           </div>
         </header>
 
@@ -1846,32 +1911,14 @@ export default function AdminDashboard({
                           ) : order.location}
                         </td>
                         <td>₹{formatPrice(order?.grandTotal)}</td>
-                        <td><span className={`status-pill ${order.statusClass}`}>{order.status}</span></td>
+                        <td>
+                          {renderOrderStatusControl(order)}
+                        </td>
                         <td>{order.date}</td>
                         <td>
-                          <div style={{ display: "flex", gap: "5px" }}>
-                            <button className="icon-action-btn" onClick={() => setSelectedOrder(order)} title="View full details">
-                              <Eye size={14} />
-                            </button>
-                            {!isOrderCompleted(order.status) && (
-                              <button 
-                                className="btn-status-transition delivered"
-                                onClick={() => markOrderDelivered(order.id)}
-                                title="Mark order as delivered"
-                              >
-                                Mark Delivered
-                              </button>
-                            )}
-                            {isOrderDelivered(order.status) && (
-                              <button
-                                className="btn-status-transition preparing"
-                                onClick={() => markOrderPending(order.id)}
-                                title="Revert order to pending"
-                              >
-                                Revert to Pending
-                              </button>
-                            )}
-                          </div>
+                          <button className="icon-action-btn" onClick={() => setSelectedOrder(order)} title="View full details">
+                            <Eye size={14} />
+                          </button>
                         </td>
                       </tr>
                     ))}
@@ -1941,12 +1988,14 @@ export default function AdminDashboard({
                           </span>
                         </td>
                         <td>
-                          <button 
+                          <LoadingButton
                             onClick={() => handleStockToggle(prod)}
                             className={`stock-toggle-pill ${prod.in_stock ? "active" : "sold-out"}`}
+                            loading={isActionLoading(`stock-${prod.id}`)}
+                            loadingText="Updating…"
                           >
                             {prod.in_stock ? "In Stock" : "Sold Out"}
-                          </button>
+                          </LoadingButton>
                         </td>
                         <td>
                           <div style={{ display: "flex", gap: "8px" }}>
@@ -2114,9 +2163,9 @@ export default function AdminDashboard({
                     </div>
                     <div className="form-actions">
                       <button type="button" className="btn-secondary" onClick={() => { setProductImageUploading(false); setProductForm(null); }}>Cancel</button>
-                      <button type="submit" className="btn-primary" disabled={productImageUploading}>
-                        {productImageUploading ? "Uploading Image..." : "Save Changes"}
-                      </button>
+                      <LoadingButton type="submit" className="btn-primary" loading={isActionLoading("product-submit") || productImageUploading} loadingText={productImageUploading ? "Uploading Image…" : "Saving…"}>
+                        Save Changes
+                      </LoadingButton>
                     </div>
                   </form>
                 </div>
@@ -2191,7 +2240,7 @@ export default function AdminDashboard({
                     </div>
                     <div className="form-actions" style={{ marginTop: "20px" }}>
                       <button type="button" className="btn-secondary" onClick={()=>setCategoryForm(null)}>Cancel</button>
-                      <button type="submit" className="btn-primary">Save</button>
+                      <LoadingButton type="submit" className="btn-primary" loading={isActionLoading("category-submit")} loadingText="Saving…">Save</LoadingButton>
                     </div>
                   </form>
                 </div>
@@ -2314,7 +2363,7 @@ export default function AdminDashboard({
                     </div>
                     <div className="form-actions" style={{ marginTop: "20px" }}>
                       <button type="button" className="btn-secondary" onClick={()=>setAddonForm(null)}>Cancel</button>
-                      <button type="submit" className="btn-primary">Save</button>
+                      <LoadingButton type="submit" className="btn-primary" loading={isActionLoading("addon-submit")} loadingText="Saving…">Save</LoadingButton>
                     </div>
                   </form>
                 </div>
@@ -2422,7 +2471,7 @@ export default function AdminDashboard({
                     </div>
                     <div className="form-actions">
                       <button type="button" className="btn-secondary" onClick={()=>setCouponForm(null)}>Cancel</button>
-                      <button type="submit" className="btn-primary">Save Coupon</button>
+                      <LoadingButton type="submit" className="btn-primary" loading={isActionLoading("coupon-submit")} loadingText="Saving…">Save Coupon</LoadingButton>
                     </div>
                   </form>
                 </div>
@@ -2558,7 +2607,7 @@ export default function AdminDashboard({
                     </div>
                     <div className="form-actions" style={{ marginTop: "20px" }}>
                       <button type="button" className="btn-secondary" onClick={()=>setCoinAdjustForm(null)}>Cancel</button>
-                      <button type="submit" className="btn-primary">Execute</button>
+                      <LoadingButton type="submit" className="btn-primary" loading={isActionLoading("coin-adjust")} loadingText="Executing…">Execute</LoadingButton>
                     </div>
                   </form>
                 </div>
@@ -3120,9 +3169,9 @@ export default function AdminDashboard({
             <form onSubmit={handleSettingsSubmit} className="glass-effect" style={{ padding: "30px", borderRadius: "8px", maxWidth: "800px" }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "16px", flexWrap: "wrap", borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: "16px", marginBottom: "24px" }}>
                 <h4 style={{ margin: 0 }}>Operational Settings parameters</h4>
-                <button type="submit" className="btn-primary" style={{ padding: "10px 20px", whiteSpace: "nowrap" }}>
+                <LoadingButton type="submit" className="btn-primary" style={{ padding: "10px 20px", whiteSpace: "nowrap" }} loading={isActionLoading("settings-submit")} loadingText="Saving…">
                   Save Console Configurations
-                </button>
+                </LoadingButton>
               </div>
 
               <h5 style={{ margin: "0 0 15px 0", color: "#ffffff", fontSize: "14px" }}>Hero Section Video</h5>
@@ -3300,7 +3349,7 @@ export default function AdminDashboard({
         <div className="details-overlay-backdrop" style={{ zIndex: 2000 }} onClick={() => setSelectedOrder(null)}>
           <div className="details-drawer glass-dark-effect" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
-              <h4>Suite Booking Details</h4>
+              <h4>Order Details</h4>
               <button className="btn-close" onClick={() => setSelectedOrder(null)}>×</button>
             </div>
             <div className="drawer-body">
@@ -3308,7 +3357,10 @@ export default function AdminDashboard({
                 <span className="section-label">ORDER METADATA</span>
                 <p><strong>Order ID:</strong> {selectedOrder.displayOrderId || formatOrderNumber(selectedOrder.orderNumber) || selectedOrder.id}</p>
                 <p><strong>Created At:</strong> {new Date(selectedOrder.createdAt).toLocaleString()}</p>
-                <p><strong>Status:</strong> <span className={`status-pill ${selectedOrder.statusClass}`}>{selectedOrder.status}</span></p>
+                <p className="drawer-status-row">
+                  <strong>Status:</strong>
+                  {renderOrderStatusControl(selectedOrder)}
+                </p>
               </div>
 
               <div className="drawer-section">
@@ -3344,12 +3396,29 @@ export default function AdminDashboard({
                     <p><strong>Pincode:</strong> {selectedOrder.pincode}</p>
                   </>
                 )}
-                {selectedOrder.specialInstructions && (
-                  <div className="special-notes-box">
-                    <strong>Concierge Notes:</strong>
-                    <p>{selectedOrder.specialInstructions}</p>
-                  </div>
-                )}
+                {(() => {
+                  const scheduled =
+                    selectedOrder.deliveryDateTime ||
+                    parseScheduleFromInstructions(selectedOrder.specialInstructions);
+                  const additionalRequests = parseAdditionalRequests(
+                    selectedOrder.specialInstructions
+                  );
+                  return (
+                    <>
+                      {scheduled && (
+                        <p style={{ marginTop: "8px" }}>
+                          <strong>Scheduled:</strong> {scheduled}
+                        </p>
+                      )}
+                      {additionalRequests && (
+                        <div className="special-notes-box">
+                          <strong>Additional Requests:</strong>
+                          <p>{additionalRequests}</p>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
 
               <div className="drawer-section">
@@ -3382,32 +3451,6 @@ export default function AdminDashboard({
                 <div className="bill-row total"><span>Grand Total Bill</span><span className="font-gold">₹{formatPrice(selectedOrder?.grandTotal)}</span></div>
                 <div className="bill-row coins-earned"><span style={{ color: "rgba(255,255,255,0.5)", fontSize: "11px" }}>★ Earned {selectedOrder.coinsEarned} Reserve coins</span></div>
               </div>
-
-              {!isOrderCompleted(selectedOrder.status) && (
-                <div style={{ marginTop: "20px", paddingTop: "16px", borderTop: "1px solid rgba(255,255,255,0.1)" }}>
-                  <button
-                    type="button"
-                    className="btn-status-transition delivered"
-                    style={{ width: "100%", justifyContent: "center", padding: "10px 16px" }}
-                    onClick={() => markOrderDelivered(selectedOrder.id)}
-                  >
-                    Mark Delivered — Complete Order
-                  </button>
-                </div>
-              )}
-
-              {isOrderDelivered(selectedOrder.status) && (
-                <div style={{ marginTop: "20px", paddingTop: "16px", borderTop: "1px solid rgba(255,255,255,0.1)" }}>
-                  <button
-                    type="button"
-                    className="btn-status-transition preparing"
-                    style={{ width: "100%", justifyContent: "center", padding: "10px 16px" }}
-                    onClick={() => markOrderPending(selectedOrder.id)}
-                  >
-                    Revert to Pending
-                  </button>
-                </div>
-              )}
             </div>
           </div>
         </div>
@@ -3480,7 +3523,7 @@ export default function AdminDashboard({
 
               <div className="form-actions">
                 <button type="button" className="btn-secondary" onClick={() => setUpdateForm(null)}>Cancel</button>
-                <button type="submit" className="btn-primary">{updateForm.mode === "create" ? "Save Announcement" : "Save Changes"}</button>
+                <LoadingButton type="submit" className="btn-primary" loading={isActionLoading("update-submit")} loadingText="Saving…">{updateForm.mode === "create" ? "Save Announcement" : "Save Changes"}</LoadingButton>
               </div>
             </form>
           </div>
@@ -3561,7 +3604,7 @@ export default function AdminDashboard({
 
               <div className="form-actions">
                 <button type="button" className="btn-secondary" onClick={() => setEventForm(null)}>Cancel</button>
-                <button type="submit" className="btn-primary">{eventForm.mode === "create" ? "Save Event" : "Save Changes"}</button>
+                <LoadingButton type="submit" className="btn-primary" loading={isActionLoading("event-submit")} loadingText="Saving…">{eventForm.mode === "create" ? "Save Event" : "Save Changes"}</LoadingButton>
               </div>
             </form>
           </div>
@@ -3605,7 +3648,7 @@ export default function AdminDashboard({
                 </div>
 
                 <div className="form-actions" style={{ justifyContent: 'flex-start', gap: '15px' }}>
-                  <button type="submit" className="btn-primary">{upcomingItemForm.mode === "create" ? "Save Item" : "Save Changes"}</button>
+                  <LoadingButton type="submit" className="btn-primary" loading={isActionLoading("upcoming-submit") || upcomingImageUploading} loadingText={upcomingImageUploading ? "Uploading Image…" : "Saving…"}>{upcomingItemForm.mode === "create" ? "Save Item" : "Save Changes"}</LoadingButton>
                   <button type="button" className="btn-secondary" onClick={() => { setUpcomingImageUploading(false); setUpcomingItemForm(null); }}>Cancel</button>
                 </div>
               </form>
@@ -3984,6 +4027,15 @@ export default function AdminDashboard({
         .metric-panel .value {
           font-size: 22px;
           font-weight: 700;
+          font-family: 'Poppins', 'Inter', sans-serif;
+          font-variant-numeric: tabular-nums;
+          letter-spacing: 0.02em;
+        }
+        .item-price,
+        .billing-summary .bill-row span:last-child {
+          font-family: 'Poppins', 'Inter', sans-serif !important;
+          font-variant-numeric: tabular-nums;
+          letter-spacing: 0.02em;
         }
         .font-gold { color: #d4af37 !important; }
         .font-green { color: #ffffff !important; }
@@ -4208,11 +4260,50 @@ export default function AdminDashboard({
           padding: 20px;
           border-bottom: 1px solid rgba(255,255,255,0.08);
         }
-        .drawer-header h4 { font-family: "Playfair Display", serif; font-size: 18px; margin: 0; }
+        .drawer-header h4 { font-family: "Playfair Display", serif; font-size: 24px; margin: 0; font-weight: 700; }
         .btn-close { border: none; background: transparent; color: #fff; font-size: 24px; cursor: pointer; }
         .drawer-body { padding: 20px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 20px; }
-        .drawer-section { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
-        .section-label { font-size: 9px; color: rgba(255,255,255,0.65) !important; font-weight: 700; letter-spacing: 1px; margin-bottom: 5px; }
+        .drawer-section { display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+        .drawer-section p { margin: 0; font-size: 14px; line-height: 1.55; color: rgba(255,255,255,0.92); }
+        .drawer-section p strong { font-size: 13px; font-weight: 700; color: #ffffff; letter-spacing: 0.02em; }
+        .section-label { font-size: 12px; color: rgba(255,255,255,0.72) !important; font-weight: 800; letter-spacing: 1.4px; margin-bottom: 6px; text-transform: uppercase; }
+        .drawer-status-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+        .order-status-toggle {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          border-radius: 4px;
+          padding: 4px 10px !important;
+          font-size: 10px !important;
+          font-weight: 700 !important;
+          letter-spacing: 0.04em;
+          text-transform: uppercase;
+          min-width: 96px;
+          cursor: pointer;
+          border: 1px solid rgba(255,255,255,0.22) !important;
+          background: rgba(255,255,255,0.12) !important;
+          color: #ffffff !important;
+        }
+        .order-status-toggle:disabled {
+          opacity: 0.75;
+          cursor: wait;
+        }
+        .order-status-toggle.is-pending {
+          background: rgba(255,255,255,0.12) !important;
+          color: #ffffff !important;
+        }
+        .order-status-toggle.is-pending:hover:not(:disabled) {
+          background: rgba(46, 125, 50, 0.35) !important;
+          border-color: rgba(129, 199, 132, 0.55) !important;
+        }
+        .order-status-toggle.is-completed {
+          background: rgba(46, 125, 50, 0.45) !important;
+          border-color: rgba(129, 199, 132, 0.65) !important;
+          color: #ffffff !important;
+        }
+        .order-status-toggle.is-completed:hover:not(:disabled) {
+          background: rgba(255,255,255,0.16) !important;
+        }
         .special-notes-box { background: rgba(255, 255, 255, 0.02); border-left: 2px solid rgba(255,255,255,0.3); padding: 8px; margin-top: 5px; }
         .drawer-items-list { display: flex; flex-direction: column; gap: 10px; }
         .drawer-item-row { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.03); padding-bottom: 5px; }
@@ -4297,6 +4388,18 @@ export default function AdminDashboard({
         .input-group input:focus, .input-group select:focus, .input-group textarea:focus {
           border-color: #011E02;
         }
+        .input-group input:user-invalid,
+        .input-group select:user-invalid,
+        .input-group textarea:user-invalid {
+          border-color: #ef5350 !important;
+          box-shadow: 0 0 0 1px rgba(239, 83, 80, 0.35);
+        }
+        .input-group input:user-invalid:focus,
+        .input-group select:user-invalid:focus,
+        .input-group textarea:user-invalid:focus {
+          border-color: #ef5350 !important;
+          box-shadow: 0 0 0 2px rgba(239, 83, 80, 0.2);
+        }
         .input-group input.decimal-input {
           -moz-appearance: textfield;
         }
@@ -4305,7 +4408,7 @@ export default function AdminDashboard({
           -webkit-appearance: none;
           margin: 0;
         }
-        input[type="date"], input[type="datetime-local"] {
+        input[type="date"], input[type="datetime-local"], input[type="time"] {
           color-scheme: dark !important;
           background: rgba(10, 15, 12, 0.6) !important;
           border: 1px solid rgba(1, 30, 2, 0.2) !important;
@@ -4314,7 +4417,9 @@ export default function AdminDashboard({
           border-radius: 4px !important;
           outline: none !important;
           font-family: 'Inter', sans-serif !important;
+          cursor: pointer !important;
         }
+        .admin-console-layout select,
         button, select, input[type="checkbox"], input[type="date"], input[type="datetime-local"], input[type="time"] {
           cursor: pointer !important;
         }

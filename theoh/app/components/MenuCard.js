@@ -1,9 +1,7 @@
 "use client";
 
 import { DEFAULT_SIZE_LABEL } from "../lib/productSizes";
-import { formatCaloriesRange, getCaloriesForSize } from "../lib/productCalories";
-import CartLinePortionMeta from "./CartLinePortionMeta";
-import { Star, Flame, Eye, Heart, Plus } from "lucide-react";
+import { Star, Eye, Heart, Plus } from "lucide-react";
 import SafeImage from "./SafeImage";
 
 function isItemInStock(item) {
@@ -62,30 +60,15 @@ export default function MenuCard({
   };
 
   const singleSize = sizes[0];
-  const caloriesLabel = formatCaloriesRange(item.calories, sizes);
 
   const renderCartedSizeRow = (sizeOption) => {
     const qty = getQtyForSize(sizeOption.label);
-    const lineItem = {
-      ...item,
-      quantity: qty,
-      sizeLabel: sizeOption.label,
-      price: sizeOption.price,
-      portionGrams: sizeOption.grams,
-      calories: sizeOption.calories ?? getCaloriesForSize(item.calories, sizeOption.label)
-    };
 
     return (
       <div key={sizeOption.label} className="menu-card-carted-size-row">
         <div className="menu-card-carted-size-info">
           <span className="menu-size-label">{sizeOption.label}</span>
           <span className="menu-size-price">₹{Number(sizeOption.price || 0).toFixed(0)}</span>
-          <CartLinePortionMeta
-            item={lineItem}
-            variant="inline"
-            includePrice={false}
-            className="menu-card-portion-meta"
-          />
         </div>
         <div className="card-qty-selector card-qty-selector-compact">
           <button
@@ -152,10 +135,6 @@ export default function MenuCard({
           <span className="card-rating">
             <Star size={12} fill="var(--accent-gold)" color="var(--accent-gold)" />
             {item.rating}
-          </span>
-          <span className="card-calories">
-            <Flame size={12} />
-            {caloriesLabel || `${item.calories} kcal`}
           </span>
         </div>
 

@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import UserDashboard from "../components/UserDashboard";
+import { getPhoneLast10, isValidPhone } from "../lib/phone";
 
 export default function ProfilePage() {
   const [userCoins, setUserCoins] = useState(0);
@@ -29,6 +30,24 @@ export default function ProfilePage() {
     }
   }, []);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const storedPhone = localStorage.getItem("theoh_phone");
+    if (!storedPhone || !isValidPhone(storedPhone)) return;
+
+    const active = getPhoneLast10(storedPhone);
+    fetch(`/api/user?phone=${encodeURIComponent(active)}`, { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (!data.success) return;
+        setUserCoins(data.wallet.balance);
+        setOrderHistory(data.orders || []);
+        localStorage.setItem("theoh_history", JSON.stringify(data.orders || []));
+        localStorage.setItem("theoh_phone", active);
+      })
+      .catch((err) => console.error("Error refreshing order history:", err));
+  }, []);
+
   // Save to localStorage when state changes
   useEffect(() => {
     localStorage.setItem("theoh_coins", userCoins.toString());
@@ -41,6 +60,23 @@ export default function ProfilePage() {
   useEffect(() => {
     localStorage.setItem("theoh_phone", syncedPhone);
   }, [syncedPhone]);
+
+  useEffect(() => {
+    const syncCartFromStorage = () => {
+      if (typeof window === "undefined") return;
+      try {
+        const storedCart = localStorage.getItem("theoh_cart");
+        const nextCart = storedCart ? JSON.parse(storedCart) : [];
+        setCart((prev) =>
+          JSON.stringify(prev) === JSON.stringify(nextCart) ? prev : nextCart
+        );
+      } catch {
+        setCart([]);
+      }
+    };
+    window.addEventListener("theoh-cart-update", syncCartFromStorage);
+    return () => window.removeEventListener("theoh-cart-update", syncCartFromStorage);
+  }, []);
 
   const handleFetchProfile = (coins, history, phone, dbFavorites) => {
     setUserCoins(coins);

@@ -2,12 +2,20 @@
 
 import { useState, useEffect } from "react";
 import { DEFAULT_SIZE_LABEL } from "../lib/productSizes";
-import { getCaloriesForSize, formatCaloriesRange } from "../lib/productCalories";
-import { formatSizePortionLabel } from "../lib/productPortions";
+import { getCaloriesForSize } from "../lib/productCalories";
 import { resolveProductImage } from "../lib/productImages";
 import SafeImage from "./SafeImage";
 import { lookupAddonCalories } from "../lib/addonCalories";
-import { X, Star, Flame, Check, Plus, Minus } from "lucide-react";
+import { X, Star, Check, Plus, Minus } from "lucide-react";
+
+function formatSizeCustomerGets(sizeOption, baseCalories) {
+  const calories =
+    sizeOption.calories ?? getCaloriesForSize(baseCalories, sizeOption.label);
+  const parts = [];
+  if (calories != null) parts.push(`${calories} kcal`);
+  if (sizeOption.grams != null) parts.push(`${sizeOption.grams}g`);
+  return parts.length ? parts.join(" · ") : null;
+}
 
 export default function ProductDetailsModal({
   item,
@@ -158,48 +166,16 @@ export default function ProductDetailsModal({
                   <span className="rating-bold">{item.rating}</span>
                   <span className="text-muted">(48 reviews)</span>
                 </div>
-                <div className="meta-item">
-                  <Flame size={14} className="icon-burn" />
-                  <span>
-                    {selectedCalories} kcal · {selectedSize.grams != null ? `${selectedSize.grams}g` : "—"} ({selectedSize.label})
-                  </span>
-                </div>
               </div>
 
               <p className="details-intro-desc">{item.description}</p>
 
               <div className="details-size-section">
-                <h4 className="details-size-heading">Size, Portion &amp; Price</h4>
-                <div className="details-portion-list">
+                <h4 className="details-size-heading">Choose Size</h4>
+                <div className="details-size-options">
                   {sizes.map((sizeOption) => {
-                    const sizeCalories =
-                      sizeOption.calories ?? getCaloriesForSize(item.calories, sizeOption.label);
+                    const customerGets = formatSizeCustomerGets(sizeOption, item.calories);
                     return (
-                      <div
-                        key={sizeOption.label}
-                        role="button"
-                        tabIndex={0}
-                        className={`details-portion-row${selectedSize.label === sizeOption.label ? " active" : ""}`}
-                        onClick={() => setSelectedSize(sizeOption)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            setSelectedSize(sizeOption);
-                          }
-                        }}
-                      >
-                        <span className="details-portion-label">{sizeOption.label}</span>
-                        <span className="details-portion-meta">{formatSizePortionLabel({ ...sizeOption, calories: sizeCalories })}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-                {sizes.length > 1 ? (
-                  <div className="details-size-options">
-                    {sizes.map((sizeOption) => {
-                      const sizeCalories =
-                        sizeOption.calories ?? getCaloriesForSize(item.calories, sizeOption.label);
-                      return (
                       <button
                         key={sizeOption.label}
                         type="button"
@@ -208,20 +184,13 @@ export default function ProductDetailsModal({
                       >
                         <span>{sizeOption.label}</span>
                         <strong>₹{Number(sizeOption.price).toFixed(0)}</strong>
-                        <span className="details-size-calories">
-                          {sizeOption.grams != null ? `${sizeOption.grams}g · ` : ""}{sizeCalories} kcal
-                        </span>
+                        {customerGets && (
+                          <span className="details-size-calories">{customerGets}</span>
+                        )}
                       </button>
-                    );})}
-                  </div>
-                ) : (
-                  <div className="details-price-row">
-                    <span className="details-base-price">₹{Number(selectedSize.price).toFixed(2)}</span>
-                    <span className="details-label">
-                      {selectedSize.label} — {selectedSize.grams != null ? `${selectedSize.grams}g · ` : ""}{selectedCalories} kcal
-                    </span>
-                  </div>
-                )}
+                    );
+                  })}
+                </div>
               </div>
             </div>
 
@@ -278,10 +247,6 @@ export default function ProductDetailsModal({
                 {activeTab === "nutrition" && (
                   <table className="nutrition-table">
                     <tbody>
-                      <tr>
-                        <td>Calories</td>
-                        <td>{selectedCalories} kcal ({selectedSize.label})</td>
-                      </tr>
                       <tr>
                         <td>Protein</td>
                         <td>{item.protein ?? Math.round(item.price * 1.5)}g</td>

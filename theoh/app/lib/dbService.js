@@ -524,38 +524,24 @@ export async function createOrder(orderData, items) {
     throw orderError;
   }
 
-  // Upsert user profile details separately into the user_details table
+  // Upsert user profile on order — update name only; never overwrite saved profile address from checkout pins
   try {
     const cleanPhone = normalizedCustomerPhone;
-    const isTakeaway = delivery_address && (delivery_address.startsWith("Takeaway") || delivery_address.includes("Pickup:"));
 
-    if (isTakeaway) {
-      // For takeaway, only update name, keeping the existing permanent address intact
-      const { data: existingUser } = await supabase
-        .from("user_details")
-        .select("delivery_address")
-        .eq("phone", cleanPhone)
-        .maybeSingle();
+    const { data: existingUser } = await supabase
+      .from("user_details")
+      .select("delivery_address")
+      .eq("phone", cleanPhone)
+      .maybeSingle();
 
-      await supabase
-        .from("user_details")
-        .upsert({
-          phone: cleanPhone,
-          customer_name: customer_name,
-          delivery_address: existingUser?.delivery_address || null,
-          updated_at: new Date().toISOString()
-        });
-    } else {
-      // Update name and new permanent delivery address
-      await supabase
-        .from("user_details")
-        .upsert({
-          phone: cleanPhone,
-          customer_name: customer_name,
-          delivery_address: delivery_address,
-          updated_at: new Date().toISOString()
-        });
-    }
+    await supabase
+      .from("user_details")
+      .upsert({
+        phone: cleanPhone,
+        customer_name: customer_name,
+        delivery_address: existingUser?.delivery_address || null,
+        updated_at: new Date().toISOString()
+      });
   } catch (err) {
     console.error("Failsafe warning: Failed to upsert user_details on order creation:", err);
   }

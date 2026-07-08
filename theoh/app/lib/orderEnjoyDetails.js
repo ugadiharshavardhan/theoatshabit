@@ -45,6 +45,15 @@ export function parseScheduleFromInstructions(instructions = "") {
   return match ? match[1].trim() : "";
 }
 
+export function parseAdditionalRequests(instructions = "") {
+  return String(instructions || "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && !/^Scheduled delivery\/pickup:/i.test(line))
+    .join("\n")
+    .trim();
+}
+
 export function formatScheduleLabel(order = {}) {
   return (
     order.deliveryDateTime ||
@@ -81,9 +90,18 @@ export function parseItemsFromSummary(summary = "") {
 
   return summary.split(",").map((part) => {
     const trimmed = part.trim();
-    const match = trimmed.match(/^(.+?)\s+x(\d+)$/i);
-    const name = match ? match[1].trim() : trimmed;
-    const quantity = match ? parseInt(match[2], 10) || 1 : 1;
+    const qtyFirst = trimmed.match(/^(\d+)x\s+(.+)$/i);
+    const qtyLast = trimmed.match(/^(.+?)\s+x(\d+)$/i);
+    let name = trimmed;
+    let quantity = 1;
+
+    if (qtyFirst) {
+      quantity = parseInt(qtyFirst[1], 10) || 1;
+      name = qtyFirst[2].trim();
+    } else if (qtyLast) {
+      name = qtyLast[1].trim();
+      quantity = parseInt(qtyLast[2], 10) || 1;
+    }
 
     return normalizeOrderItem({
       name,

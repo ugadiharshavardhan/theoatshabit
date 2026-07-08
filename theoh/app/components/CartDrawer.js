@@ -4,7 +4,6 @@ import { X, Trash2, ArrowRight, Award, Plus, Minus, ExternalLink } from "lucide-
 import { getItemBaseName } from "../lib/cartDisplay";
 import { canRedeemCoins, getCoinsRedemptionSettings } from "../lib/settings";
 import ItemSizeBadge from "./ItemSizeBadge";
-import CartLinePortionMeta from "./CartLinePortionMeta";
 
 export default function CartDrawer({ 
   isOpen, 
@@ -95,7 +94,6 @@ export default function CartDrawer({
                         {getItemBaseName(item)}
                         <ItemSizeBadge item={item} className="cart-item-size-badge" />
                       </h4>
-                      <CartLinePortionMeta item={item} variant="checkout" />
                       {item.selectedAddons && item.selectedAddons.length > 0 ? (
                         <div className="cart-item-addons">
                           {item.selectedAddons.map((a) => (

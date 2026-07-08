@@ -33,7 +33,8 @@ export default function AdminDateRangeFilter({
           padding: "6px 10px",
           borderRadius: "6px",
           fontSize: "12px",
-          outline: "none"
+          outline: "none",
+          cursor: "pointer"
         }}
       >
         <option value="today">Today</option>
@@ -55,7 +56,8 @@ export default function AdminDateRangeFilter({
               color: "#fff",
               padding: "5px 8px",
               borderRadius: "6px",
-              fontSize: "12px"
+              fontSize: "12px",
+              cursor: "pointer"
             }}
           />
           <span style={{ fontSize: "12px", color: "rgba(255,255,255,0.55)" }}>to</span>
@@ -70,7 +72,8 @@ export default function AdminDateRangeFilter({
               color: "#fff",
               padding: "5px 8px",
               borderRadius: "6px",
-              fontSize: "12px"
+              fontSize: "12px",
+              cursor: "pointer"
             }}
           />
         </>

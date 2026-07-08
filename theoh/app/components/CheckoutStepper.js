@@ -1,11 +1,10 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { Check, CreditCard, Landmark, Truck, ShieldCheck, ShoppingCart, Award, ExternalLink, Trash2, MapPin } from "lucide-react";
 import LocationVerifierModal from "./LocationVerifierModal";
 import ProductDetailsModal from "./ProductDetailsModal";
 import TermsOfServiceBlock from "./TermsOfServiceBlock";
-import CartLinePortionMeta from "./CartLinePortionMeta";
 import { hasMapLinkInAddress, getDeliveryRouteMapEmbedUrl, getDeliveryRouteMapLink } from "../lib/delivery";
 import { calculateCoinsEarned } from "../lib/coins";
 import { getSettingNumber, hasSettingsLoaded, canRedeemCoins, getCoinsRedemptionSettings, getDeliveryPricingSettings, formatDeliveryPricingLabel } from "../lib/settings";
@@ -30,6 +29,7 @@ export default function CheckoutStepper({
   userCoins = 0
 }) {
   const [step, setStep] = useState(1); // 1: Dining/Suite, 2: Selections, 3: Payment, 4: Confirmation
+  const stepperTopRef = useRef(null);
   const [addressData, setAddressData] = useState({
     name: "",
     phone: syncedPhone,
@@ -67,13 +67,15 @@ export default function CheckoutStepper({
             }
             if (data.addresses && Array.isArray(data.addresses)) {
               setSavedAddresses(data.addresses);
-              if (data.addresses.length > 0) {
-                setAddressData(prev => ({
-                  ...prev,
-                  location: prev.location || data.addresses[0]
-                }));
-              }
-              }
+              setAddressData(prev => ({
+                ...prev,
+                location:
+                  prev.location ||
+                  (data.addresses.length > 0 && hasMapLinkInAddress(data.addresses[0])
+                    ? data.addresses[0]
+                    : prev.location)
+              }));
+            }
             }
           } catch (e) {
             console.error("JSON parse error:", e);
@@ -114,7 +116,15 @@ export default function CheckoutStepper({
   const deliveryPricing = useMemo(() => getDeliveryPricingSettings(settings), [settings]);
   const deliveryPricingLabel = useMemo(() => formatDeliveryPricingLabel(settings), [settings]);
   const defaultDeliveryFee = deliveryPricing.baseFee;
-  const [deliveryFeeInfo, setDeliveryFeeInfo] = useState({ deliveryFee: defaultDeliveryFee, distanceKm: null, coordsFound: false, distanceMethod: "bike", coordSource: null });
+  const [deliveryFeeInfo, setDeliveryFeeInfo] = useState({
+    deliveryFee: defaultDeliveryFee,
+    distanceKm: null,
+    coordsFound: false,
+    distanceMethod: "bike",
+    coordSource: null,
+    routeEmbedUrl: null,
+    routeMapLink: null
+  });
   const [deliveryFeeLoading, setDeliveryFeeLoading] = useState(false);
   const [detailItem, setDetailItem] = useState(null);
   const [detailCartIndex, setDetailCartIndex] = useState(null);
@@ -137,13 +147,17 @@ export default function CheckoutStepper({
   const deliveryDistanceLabel =
     deliveryFeeInfo.distanceKm != null
       ? deliveryFeeInfo.distanceMethod === "bike"
-        ? `${deliveryFeeInfo.distanceKm} km bike route from kitchen`
+        ? `${deliveryFeeInfo.distanceKm} km shortest two-wheeler route`
         : `${deliveryFeeInfo.distanceKm} km from kitchen`
       : null;
+  const routeEmbedUrl =
+    deliveryFeeInfo.routeEmbedUrl || getDeliveryRouteMapEmbedUrl(addressData.location);
+  const routeMapLink =
+    deliveryFeeInfo.routeMapLink || getDeliveryRouteMapLink(addressData.location);
 
   useEffect(() => {
     if (addressData.diningMode !== "delivery" || !addressData.location.trim()) {
-      setDeliveryFeeInfo({ deliveryFee: 0, distanceKm: null, coordsFound: false, distanceMethod: "bike" });
+      setDeliveryFeeInfo({ deliveryFee: 0, distanceKm: null, coordsFound: false, distanceMethod: "bike", routeEmbedUrl: null, routeMapLink: null });
       return;
     }
 
@@ -153,7 +167,9 @@ export default function CheckoutStepper({
         distanceKm: null,
         coordsFound: false,
         distanceMethod: "unknown",
-        coordSource: null
+        coordSource: null,
+        routeEmbedUrl: null,
+        routeMapLink: null
       });
       setDeliveryFeeLoading(false);
       return;
@@ -177,7 +193,9 @@ export default function CheckoutStepper({
               distanceKm: data.distanceKm,
               coordsFound: data.coordsFound,
               distanceMethod: data.distanceMethod || "bike",
-              coordSource: data.coordSource || "map_link"
+              coordSource: data.coordSource || "map_link",
+              routeEmbedUrl: data.routeEmbedUrl || null,
+              routeMapLink: data.routeMapLink || null
             });
             setDeliveryFeeLoading(false);
             return;
@@ -195,7 +213,9 @@ export default function CheckoutStepper({
           distanceKm: null,
           coordsFound: false,
           distanceMethod: "unknown",
-          coordSource: null
+          coordSource: null,
+          routeEmbedUrl: null,
+          routeMapLink: null
         });
       }
     };
@@ -537,6 +557,20 @@ export default function CheckoutStepper({
     }
   }, [cartItems.length, step, onClose, confirmedSnapshot]);
 
+  useEffect(() => {
+    const scrollToStepTop = () => {
+      const el = stepperTopRef.current;
+      const navbarOffset = 96;
+      if (el) {
+        const top = el.getBoundingClientRect().top + window.scrollY - navbarOffset;
+        window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+        return;
+      }
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+    requestAnimationFrame(scrollToStepTop);
+  }, [step]);
+
   const handleNextStep = () => {
     if (step === 1) {
       if (!addressData.name.trim()) {
@@ -544,7 +578,7 @@ export default function CheckoutStepper({
         return;
       }
       if (!addressData.phone.trim()) {
-        showAlert("Please enter your Concierge Phone number.");
+        showAlert("Please enter your Phone Number.");
         return;
       }
       // Simple phone format validation (needs to be at least 10 characters or digits)
@@ -709,7 +743,6 @@ export default function CheckoutStepper({
                     <span className="order-summary-item-name">
                       {item.quantity}x {item.name}{item.sizeLabel ? ` (${item.sizeLabel})` : ""}
                     </span>
-                    <CartLinePortionMeta item={item} variant="checkout" className="order-summary-item-portion" />
                     {item.selectedAddons?.length > 0 && (
                       <span className="order-summary-item-addons">
                         + {item.selectedAddons.map((a) => `${a.name} (₹${parseFloat(a.price).toFixed(0)})`).join(", ")}
@@ -1028,12 +1061,12 @@ export default function CheckoutStepper({
   };
 
   return (
-    <div className="checkout-stepper-wrapper glass-effect">
+    <div ref={stepperTopRef} className="checkout-stepper-wrapper glass-effect">
       {/* Progress Stepper Bar */}
       <div className="stepper-progress-header">
         <div className="stepper-steps">
           {[
-            { label: "Dining/Suite", icon: <Truck size={14} />, num: 1 },
+            { label: "Customer Details", icon: <Truck size={14} />, num: 1 },
             { label: "Selections", icon: <ShoppingCart size={14} />, num: 2 },
             { label: "Payment", icon: <CreditCard size={14} />, num: 3 },
             { label: "Enjoy", icon: <Check size={14} />, num: 4 }
@@ -1073,7 +1106,6 @@ export default function CheckoutStepper({
                       <p className="item-name">
                         {item.name}{item.sizeLabel ? ` (${item.sizeLabel})` : ""}
                       </p>
-                      <CartLinePortionMeta item={item} variant="checkout" className="checkout-item-portion" />
                       {item.selectedAddons && item.selectedAddons.length > 0 ? (
                         <p className="addons-subtext">
                           Add-ons: {item.selectedAddons.map((a) => `${a.name} (+₹${parseFloat(a.price).toFixed(0)})`).join(", ")}
@@ -1211,7 +1243,7 @@ export default function CheckoutStepper({
                     })
                   ) : (
                     <option value="" disabled>
-                      Enter phone in Dining step to view coupons
+                      Enter phone in Customer Details step to view coupons
                     </option>
                   )}
                 </select>
@@ -1222,7 +1254,7 @@ export default function CheckoutStepper({
                 )}
                 {addressData.phone.replace(/[^0-9]/g, "").length < 10 && (
                   <p style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "15px" }}>
-                    Enter your phone in the Dining step to see personalized coupons.
+                    Enter your phone in the Customer Details step to see personalized coupons.
                   </p>
                 )}
                 {couponSuccess && <p style={{ fontSize: "12px", color: "#4CAF50", marginTop: "10px" }}>{couponSuccess}</p>}
@@ -1296,7 +1328,7 @@ export default function CheckoutStepper({
           </div>
         )}
 
-        {/* STEP 1: DINING / SUITE */}
+        {/* STEP 1: CUSTOMER DETAILS */}
         {step === 1 && (
           <div className="stepper-slide">
             <h3 className="stepper-title">Delivery Details</h3>
@@ -1332,18 +1364,23 @@ export default function CheckoutStepper({
                   placeholder="e.g. User"
                   value={addressData.name} 
                   onChange={(e) => setAddressData({...addressData, name: e.target.value})}
+                  required
+                  minLength={2}
                 />
               </div>
 
               <div className="input-group">
-                <label>Concierge Phone</label>
+                <label>Phone Number</label>
                 <input 
-                  type="text" 
+                  type="tel" 
                   name="tel"
                   autoComplete="tel"
                   placeholder="e.g. +91 9876543210"
                   value={addressData.phone} 
                   onChange={(e) => setAddressData({...addressData, phone: e.target.value})}
+                  required
+                  minLength={10}
+                  pattern="[\d\s+\-()]{10,}"
                 />
               </div>
 
@@ -1351,13 +1388,13 @@ export default function CheckoutStepper({
                 <div className="input-group span-2">
                   <label>Residence Address</label>
                   <p className="address-field-hint">
-                    Location must be pinned on the map. Allow GPS access, then tap the map or drag the pin to your exact delivery spot.
+                    Pin your delivery spot on the map for this order. This address is saved with the order only — your profile address in My Profile is not changed unless you update it there.
                   </p>
 
                   {savedAddresses.filter(hasMapLinkInAddress).length > 0 && (
                     <div style={{ marginBottom: "12px" }}>
                       <span style={{ fontSize: "11px", color: "rgba(15, 77, 47, 0.7)", display: "block", marginBottom: "4px", fontWeight: "600" }}>
-                        Previously pinned addresses:
+                        Previously saved profile addresses:
                       </span>
                       <select
                         name="saved-address"
@@ -1397,15 +1434,32 @@ export default function CheckoutStepper({
                   ) : (
                     <div className="confirmed-location-block">
                       <p className="confirmed-location-text">{getDeliveryDisplayAddress()}</p>
-                      {getDeliveryRouteMapEmbedUrl(addressData.location) && (
-                        <div className="confirmed-location-map">
-                          <iframe
-                            title="Confirmed delivery pin"
-                            src={getDeliveryRouteMapEmbedUrl(addressData.location)}
-                            loading="lazy"
-                            referrerPolicy="no-referrer-when-downgrade"
-                          />
-                        </div>
+                      {routeEmbedUrl && (
+                        <>
+                          <p className="delivery-route-caption">
+                            Route from kitchen to your pinned location
+                          </p>
+                          <div className="confirmed-location-map delivery-route-map">
+                            <iframe
+                              title="Confirmed delivery route"
+                              src={routeEmbedUrl}
+                              loading="lazy"
+                              referrerPolicy="no-referrer-when-downgrade"
+                              allowFullScreen
+                            />
+                          </div>
+                        </>
+                      )}
+                      {routeMapLink && (
+                        <a
+                          href={routeMapLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="enjoy-route-link"
+                          style={{ display: "inline-block", marginBottom: "8px" }}
+                        >
+                          Open in Maps
+                        </a>
                       )}
                       <button
                         type="button"
@@ -1416,9 +1470,9 @@ export default function CheckoutStepper({
                       </button>
                       <p style={{ fontSize: "12px", color: "var(--primary-brand)", marginTop: "8px", marginBottom: 0 }}>
                         {deliveryFeeLoading
-                          ? "Calculating bike delivery distance from kitchen..."
+                          ? "Calculating shortest two-wheeler delivery distance..."
                           : deliveryDistanceLabel
-                          ? `Delivery: ₹${deliveryFeeInfo.deliveryFee} (${deliveryDistanceLabel} — ${deliveryPricingLabel})`
+                          ? `Delivery: ₹${deliveryFeeInfo.deliveryFee} (${deliveryDistanceLabel} — ${deliveryPricingLabel}). Map and link use the same route.`
                           : `Delivery fee: ₹${deliveryFeeInfo.deliveryFee}`}
                       </p>
                     </div>
@@ -1433,6 +1487,7 @@ export default function CheckoutStepper({
                     placeholder="e.g. In 15 minutes / 6:30 PM"
                     value={addressData.tableNo} 
                     onChange={(e) => setAddressData({...addressData, tableNo: e.target.value})}
+                    required
                   />
                 </div>
               )}
@@ -1443,9 +1498,11 @@ export default function CheckoutStepper({
                   <input 
                     type="date" 
                     name="delivery-date"
+                    className="checkout-datetime-input"
                     value={addressData.deliveryDate} 
                     onChange={(e) => setAddressData({...addressData, deliveryDate: e.target.value, deliveryTimeSlot: ""})}
                     min={new Date().toISOString().slice(0, 10)}
+                    required
                     style={{
                       background: "#fff",
                       border: "1px solid var(--border-color)",
@@ -1459,8 +1516,10 @@ export default function CheckoutStepper({
                   />
                   <select
                     name="delivery-time-slot"
+                    className="checkout-datetime-input"
                     value={addressData.deliveryTimeSlot}
                     onChange={(e) => setAddressData({...addressData, deliveryTimeSlot: e.target.value})}
+                    required={availableTimeSlots.length > 0}
                     style={{
                       background: "#fff",
                       border: "1px solid var(--border-color)",
@@ -1486,7 +1545,7 @@ export default function CheckoutStepper({
               </div>
 
               <div className="input-group span-2">
-                <label>Tasting / Dietary Requests</label>
+                <label>Additional Requests</label>
                 <textarea 
                   rows="2"
                   placeholder="e.g. Ensure hygienic packaging. Serve hot."
@@ -1551,7 +1610,7 @@ export default function CheckoutStepper({
                     </div>
                     <div style={{ display: "flex", justifyContent: "space-between", fontSize: "1.3rem", marginTop: "10px", paddingTop: "10px", borderTop: "1px dashed rgba(255,255,255,0.2)" }}>
                       <span>Total Bill:</span>
-                      <strong className="text-gold">{settingsReady ? `₹${currentGrandTotal.toFixed(2)}` : "—"}</strong>
+                      <strong className="text-gold price-text">{settingsReady ? `₹${currentGrandTotal.toFixed(2)}` : "—"}</strong>
                     </div>
                   </div>
 
@@ -1597,7 +1656,6 @@ export default function CheckoutStepper({
                       <span className="enjoy-item-name">
                         {item.quantity}x {item.name}{item.sizeLabel ? ` (${item.sizeLabel})` : ""}
                       </span>
-                      <CartLinePortionMeta item={item} variant="checkout" className="enjoy-item-portion" />
                       {item.selectedAddons?.length > 0 && (
                         <span className="enjoy-item-addons">
                           + {item.selectedAddons.map((a) => `${a.name} (₹${parseFloat(a.price).toFixed(0)})`).join(", ")}
@@ -1686,9 +1744,9 @@ export default function CheckoutStepper({
               <div className="enjoy-route-block">
                 <h4 className="enjoy-block-title">Delivery Route</h4>
                 <p className="enjoy-route-caption">
-                  From {snapshot.restaurantAddress} to your location
+                  Shortest two-wheeler route from {snapshot.restaurantAddress} to your location
                 </p>
-                <div className="enjoy-route-map">
+                <div className="enjoy-route-map delivery-route-map">
                   <iframe
                     title="Delivery route map"
                     src={getDeliveryRouteMapEmbedUrl(displayAddress.location)}
@@ -1702,18 +1760,10 @@ export default function CheckoutStepper({
                   rel="noopener noreferrer"
                   className="enjoy-route-link"
                 >
-                  Open full route in Google Maps
+                  Open in Maps
                 </a>
               </div>
             )}
-
-            <p className="kitchen-countdown">
-              {displayAddress.diningMode === "delivery" ? (
-                <>Our culinary team has initiated plating. Projected arrival in <strong>35 minutes</strong>.</>
-              ) : (
-                <>Your order is being prepared. Ready for pickup in <strong>20 minutes</strong>.</>
-              )}
-            </p>
 
             <div className="enjoy-actions">
               <button type="button" className="btn-primary btn-compact enjoy-nav-btn" onClick={() => handleSuccessNavigate("menu")}>
@@ -1750,7 +1800,7 @@ export default function CheckoutStepper({
               <div style={{ background: "rgba(0,0,0,0.2)", borderRadius: "6px", padding: "15px", marginBottom: "20px", textAlign: "left", fontSize: "0.9rem" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
                   <span style={{ color: "var(--text-muted)" }}>Grand Total</span>
-                  <span className="text-gold" style={{ fontWeight: "bold" }}>₹{mockOrderDetails.totals.grandTotal.toFixed(2)}</span>
+                  <span className="text-gold price-text" style={{ fontWeight: "bold" }}>₹{mockOrderDetails.totals.grandTotal.toFixed(2)}</span>
                 </div>
                 <div style={{ display: "flex", justifyContent: "space-between" }}>
                   <span style={{ color: "var(--text-muted)" }}>Currency</span>

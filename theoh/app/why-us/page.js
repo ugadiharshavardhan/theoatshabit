@@ -43,7 +43,7 @@ export default function WhyUsPage() {
 
         <section className="why-us-section">
           <div className="why-us-section-header">
-            <span className="why-us-eyebrow">The THE OH ! Difference</span>
+            <span className="why-us-eyebrow">The OH ! Difference</span>
             <h2 className="why-us-section-title">An Uncompromising Commitment to Excellence.</h2>
             <div className="why-us-divider"></div>
           </div>
