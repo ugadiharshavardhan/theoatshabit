@@ -55,3 +55,5 @@ get_*.js
 lookup_*.js
 resolve_*.js
 install.log
+
+.vercel

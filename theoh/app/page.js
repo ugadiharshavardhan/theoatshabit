@@ -643,7 +643,7 @@ export default function Home() {
         localStorage.setItem("theoh_phone", active);
       }
       fetch(`/api/user?phone=${encodeURIComponent(active)}`)
-        .then(res => res.json())
+        .then((res) => parseJsonResponse(res))
         .then(data => {
           if (data.success) {
             setUserCoins(data.wallet.balance);
