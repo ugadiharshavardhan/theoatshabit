@@ -12,6 +12,8 @@ import { getItemBaseName } from "../lib/cartDisplay";
 import { formatOrderNumber } from "../lib/orderNumber";
 import {
   DEFAULT_DELIVERY_TIME_SLOTS,
+  generateDeliveryTimeSlotsFromTimings,
+  mergeSlotEnabledState,
   parseDeliveryTimeSlots,
   serializeDeliveryTimeSlots
 } from "../lib/deliveryTimeSlots";
@@ -289,9 +291,35 @@ export default function AdminDashboard({
   const settingsDirtyRef = useRef(false);
 
   const configuredTimeSlots = useMemo(
-    () => parseDeliveryTimeSlots(settingsState.delivery_time_slots),
-    [settingsState.delivery_time_slots]
+    () =>
+      parseDeliveryTimeSlots(settingsState.delivery_time_slots, {
+        openTime: settingsState.open_time,
+        closeTime: settingsState.close_time
+      }),
+    [settingsState.delivery_time_slots, settingsState.open_time, settingsState.close_time]
   );
+
+  const handleRestaurantTimingChange = (field, value) => {
+    settingsDirtyRef.current = true;
+    setSettingsState((prev) => {
+      const nextOpen = field === "open_time" ? value : prev.open_time;
+      const nextClose = field === "close_time" ? value : prev.close_time;
+      const regenerated = generateDeliveryTimeSlotsFromTimings(nextOpen, nextClose);
+      const merged = mergeSlotEnabledState(
+        regenerated,
+        parseDeliveryTimeSlots(prev.delivery_time_slots, {
+          openTime: prev.open_time,
+          closeTime: prev.close_time
+        })
+      );
+
+      return {
+        ...prev,
+        [field]: value,
+        delivery_time_slots: serializeDeliveryTimeSlots(merged)
+      };
+    });
+  };
 
   const updateSettingsField = (key, value) => {
     settingsDirtyRef.current = true;
@@ -3202,6 +3230,21 @@ export default function AdminDashboard({
                 </div>
               </div>
 
+              <h5 style={{ margin: "25px 0 15px 0", color: "#ffffff", fontSize: "14px" }}>Restaurant Timings</h5>
+              <div className="form-row" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px", marginBottom: "12px" }}>
+                <div className="input-group">
+                  <label>Opening hour (Open)</label>
+                  <input type="time" value={settingsState.open_time} onChange={(e) => handleRestaurantTimingChange("open_time", e.target.value)} required />
+                </div>
+                <div className="input-group">
+                  <label>Closing hour (Close)</label>
+                  <input type="time" value={settingsState.close_time} onChange={(e) => handleRestaurantTimingChange("close_time", e.target.value)} required />
+                </div>
+              </div>
+              <p style={{ fontSize: "11px", color: "rgba(255,255,255,0.5)", margin: "0 0 20px 0" }}>
+                Delivery and pickup slots are generated automatically in 2-hour intervals from opening to closing time.
+              </p>
+
               <h5 style={{ margin: "25px 0 15px 0", color: "#ffffff", fontSize: "14px" }}>Delivery / Pickup Time Slots</h5>
               <div style={{ marginBottom: "20px" }}>
                 {configuredTimeSlots.length === 0 ? (
@@ -3243,18 +3286,6 @@ export default function AdminDashboard({
                     ))}
                   </div>
                 )}
-              </div>
-
-              <h5 style={{ margin: "25px 0 15px 0", color: "#ffffff", fontSize: "14px" }}>Restaurant Timings</h5>
-              <div className="form-row" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px", marginBottom: "25px" }}>
-                <div className="input-group">
-                  <label>Opening hour (Open)</label>
-                  <input type="time" value={settingsState.open_time} onChange={(e) => updateSettingsField("open_time", e.target.value)} required />
-                </div>
-                <div className="input-group">
-                  <label>Closing hour (Close)</label>
-                  <input type="time" value={settingsState.close_time} onChange={(e) => updateSettingsField("close_time", e.target.value)} required />
-                </div>
               </div>
 
             </form>

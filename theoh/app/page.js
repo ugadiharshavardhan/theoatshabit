@@ -21,6 +21,7 @@ import HeroBrandLogo from "./components/HeroBrandLogo";
 import { resolveProductImage, BRAND_LOGO, HERO_FALLBACK_IMAGE } from "./lib/productImages";
 import SafeImage from "./components/SafeImage";
 import HeroInteractiveText from "./components/HeroInteractiveText";
+import { parseJsonResponse } from "./lib/fetchJson";
 
 const INITIAL_MENU = [
   { id: 1, name: "All Mix Oats (Fruits & Nuts)", price: 180.00, calories: 350, rating: 4.8, category: "Oats", subCategory: "oats signature", description: "Premium oats packed with a healthy mix of dry nuts and delicious fresh seasonal fruits.", image: resolveProductImage("/all_mix_oats.png", "Oats", "All Mix Oats (Fruits & Nuts)"), inStock: true },
@@ -145,7 +146,7 @@ export default function Home() {
     async function fetchMenuOnly() {
       try {
         const res = await fetch("/api/menu", { cache: "no-store" });
-        const data = await res.json();
+        const data = await parseJsonResponse(res);
         if (!cancelled) applyMenuPayload(data);
       } catch (err) {
         console.error("Failed to load catalog menu:", err);
@@ -158,13 +159,13 @@ export default function Home() {
       const profilePromise =
         phone && isValidPhone(phone)
           ? fetch(`/api/user?phone=${encodeURIComponent(phone)}`, { cache: "no-store" }).then(
-              (res) => res.json()
+              (res) => parseJsonResponse(res)
             )
           : Promise.resolve(null);
 
       try {
         const [menuResult, profileResult] = await Promise.allSettled([
-          fetch("/api/menu", { cache: "no-store" }).then((res) => res.json()),
+          fetch("/api/menu", { cache: "no-store" }).then((res) => parseJsonResponse(res)),
           profilePromise
         ]);
 

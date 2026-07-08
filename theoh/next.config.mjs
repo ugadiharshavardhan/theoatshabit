@@ -1,12 +1,13 @@
 import path from "path";
 import { fileURLToPath } from "url";
 
-const appDir = path.dirname(fileURLToPath(import.meta.url));
+const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  outputFileTracingRoot: projectRoot,
   turbopack: {
-    root: appDir
+    root: projectRoot
   }
 };
 

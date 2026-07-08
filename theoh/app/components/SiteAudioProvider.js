@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { getHeroAudioUrl } from "../lib/heroMedia";
+import { parseJsonResponse } from "../lib/fetchJson";
 
 const STORAGE_KEY = "theoh_hero_audio_muted";
 
@@ -27,7 +28,7 @@ export default function SiteAudioProvider({ children }) {
     let cancelled = false;
 
     fetch("/api/menu", { cache: "no-store" })
-      .then((res) => res.json())
+      .then((res) => parseJsonResponse(res))
       .then((data) => {
         if (cancelled || !data.success) return;
         const url = getHeroAudioUrl(data.settings || {});

@@ -897,7 +897,7 @@ export default function CheckoutStepper({
           amount: orderData.amount,
           currency: orderData.currency,
           name: "THE OH !",
-          description: "Premium Oats Dining Selection",
+          description: "THE OH Delivery Order",
           order_id: orderData.orderId,
           handler: async function (response) {
             setPaymentStatus("processing");
@@ -1299,14 +1299,14 @@ export default function CheckoutStepper({
         {/* STEP 1: DINING / SUITE */}
         {step === 1 && (
           <div className="stepper-slide">
-            <h3 className="stepper-title">Dining Logistics & Concierge</h3>
+            <h3 className="stepper-title">Delivery Details</h3>
             
             <div className="dining-mode-tabs" style={{ marginBottom: "8px" }}>
               <button 
                 className={`dining-mode-btn ${addressData.diningMode === "delivery" ? "active" : ""}`}
                 onClick={() => setAddressData({...addressData, diningMode: "delivery"})}
               >
-                In-Suite Premium Delivery
+                Delivery
               </button>
               <button 
                 className={`dining-mode-btn ${addressData.diningMode === "takeaway" ? "active" : ""}`}

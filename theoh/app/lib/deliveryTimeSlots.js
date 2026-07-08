@@ -1,18 +1,7 @@
-export const DEFAULT_DELIVERY_TIME_SLOTS = [
-  { label: "10:00 AM - 11:00 AM", startHour: 10, enabled: true },
-  { label: "11:00 AM - 12:00 PM", startHour: 11, enabled: true },
-  { label: "12:00 PM - 1:00 PM", startHour: 12, enabled: true },
-  { label: "1:00 PM - 2:00 PM", startHour: 13, enabled: true },
-  { label: "2:00 PM - 3:00 PM", startHour: 14, enabled: true },
-  { label: "3:00 PM - 4:00 PM", startHour: 15, enabled: true },
-  { label: "4:00 PM - 5:00 PM", startHour: 16, enabled: true },
-  { label: "5:00 PM - 6:00 PM", startHour: 17, enabled: true },
-  { label: "6:00 PM - 7:00 PM", startHour: 18, enabled: true },
-  { label: "7:00 PM - 8:00 PM", startHour: 19, enabled: true },
-  { label: "8:00 PM - 9:00 PM", startHour: 20, enabled: true },
-  { label: "9:00 PM - 10:00 PM", startHour: 21, enabled: true },
-  { label: "10:00 PM - 11:00 PM", startHour: 22, enabled: true }
-];
+const SLOT_DURATION_MINUTES = 120;
+
+export const DEFAULT_OPEN_TIME = "12:00";
+export const DEFAULT_CLOSE_TIME = "23:00";
 
 function isSlotEnabled(slot) {
   if (slot == null || typeof slot !== "object") return true;
@@ -21,27 +10,114 @@ function isSlotEnabled(slot) {
   return true;
 }
 
-export function parseDeliveryTimeSlots(rawValue) {
-  if (!rawValue) return [...DEFAULT_DELIVERY_TIME_SLOTS];
+function parseTimeStringToMinutes(timeStr) {
+  if (!timeStr || typeof timeStr !== "string") return null;
+  const [hourPart, minutePart = "0"] = timeStr.trim().split(":");
+  const hour = Number(hourPart);
+  const minute = Number(minutePart);
+  if (Number.isNaN(hour) || Number.isNaN(minute) || hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+    return null;
+  }
+  return hour * 60 + minute;
+}
+
+function formatMinutesTo12HourLabel(totalMinutes) {
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  const period = hours >= 12 ? "PM" : "AM";
+  const hour12 = hours % 12 === 0 ? 12 : hours % 12;
+  const minuteLabel = String(minutes).padStart(2, "0");
+  return `${hour12}:${minuteLabel} ${period}`;
+}
+
+function formatSlotLabelFromMinutes(startMinutes, endMinutes) {
+  return `${formatMinutesTo12HourLabel(startMinutes)} - ${formatMinutesTo12HourLabel(endMinutes)}`;
+}
+
+export function generateDeliveryTimeSlotsFromTimings(
+  openTime = DEFAULT_OPEN_TIME,
+  closeTime = DEFAULT_CLOSE_TIME
+) {
+  const openMinutes = parseTimeStringToMinutes(openTime);
+  const closeMinutes = parseTimeStringToMinutes(closeTime);
+
+  if (openMinutes == null || closeMinutes == null || closeMinutes <= openMinutes) {
+    return [];
+  }
+
+  const lastStartMinutes = closeMinutes - SLOT_DURATION_MINUTES;
+  if (lastStartMinutes < openMinutes) {
+    return [];
+  }
+
+  const slots = [];
+  for (let start = openMinutes; start < lastStartMinutes; start += SLOT_DURATION_MINUTES) {
+    const end = start + SLOT_DURATION_MINUTES;
+    slots.push({
+      label: formatSlotLabelFromMinutes(start, end),
+      startHour: Math.floor(start / 60),
+      enabled: true
+    });
+  }
+
+  slots.push({
+    label: formatSlotLabelFromMinutes(lastStartMinutes, closeMinutes),
+    startHour: Math.floor(lastStartMinutes / 60),
+    enabled: true
+  });
+
+  return slots;
+}
+
+export const DEFAULT_DELIVERY_TIME_SLOTS = generateDeliveryTimeSlotsFromTimings(
+  DEFAULT_OPEN_TIME,
+  DEFAULT_CLOSE_TIME
+);
+
+function normalizeStoredSlots(rawValue) {
+  if (!rawValue) return [];
 
   try {
     const parsed = typeof rawValue === "string" ? JSON.parse(rawValue) : rawValue;
-    if (!Array.isArray(parsed) || parsed.length === 0) {
-      return [...DEFAULT_DELIVERY_TIME_SLOTS];
-    }
+    if (!Array.isArray(parsed)) return [];
 
-    const slots = parsed
+    return parsed
       .map((slot) => ({
         label: String(slot.label || "").trim(),
         startHour: Number(slot.startHour),
         enabled: isSlotEnabled(slot)
       }))
-      .filter((slot) => slot.label && !Number.isNaN(slot.startHour) && /AM|PM/i.test(slot.label));
-
-    return slots.length > 0 ? slots : [...DEFAULT_DELIVERY_TIME_SLOTS];
+      .filter((slot) => slot.label && !Number.isNaN(slot.startHour));
   } catch {
-    return [...DEFAULT_DELIVERY_TIME_SLOTS];
+    return [];
   }
+}
+
+export function mergeSlotEnabledState(generatedSlots, storedSlots = []) {
+  const enabledByStartHour = new Map();
+  normalizeStoredSlots(storedSlots).forEach((slot) => {
+    enabledByStartHour.set(slot.startHour, slot.enabled);
+  });
+
+  return generatedSlots.map((slot) => ({
+    ...slot,
+    enabled: enabledByStartHour.has(slot.startHour) ? enabledByStartHour.get(slot.startHour) : true
+  }));
+}
+
+export function parseDeliveryTimeSlots(rawValue, { openTime, closeTime } = {}) {
+  const generated = generateDeliveryTimeSlotsFromTimings(
+    openTime || DEFAULT_OPEN_TIME,
+    closeTime || DEFAULT_CLOSE_TIME
+  );
+
+  if (generated.length > 0) {
+    const stored = normalizeStoredSlots(rawValue);
+    return stored.length > 0 ? mergeSlotEnabledState(generated, stored) : generated;
+  }
+
+  const stored = normalizeStoredSlots(rawValue);
+  return stored.length > 0 ? stored : [...DEFAULT_DELIVERY_TIME_SLOTS];
 }
 
 export function serializeDeliveryTimeSlots(slots) {
@@ -57,7 +133,10 @@ export function serializeDeliveryTimeSlots(slots) {
 }
 
 export function getDeliveryTimeSlots(settings = {}, { enabledOnly = true } = {}) {
-  const slots = parseDeliveryTimeSlots(settings.delivery_time_slots);
+  const slots = parseDeliveryTimeSlots(settings.delivery_time_slots, {
+    openTime: settings.open_time,
+    closeTime: settings.close_time
+  });
   return enabledOnly ? slots.filter((slot) => isSlotEnabled(slot)) : slots;
 }
 
