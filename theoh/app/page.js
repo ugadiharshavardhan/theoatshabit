@@ -38,6 +38,40 @@ const INITIAL_MENU = [
   { id: 13, name: "Oatmeal Raisin Cookie", price: 80.00, calories: 220, rating: 4.8, category: "Cookies", description: "Chewy organic rolled oats cookie with raisins and a hint of sweet cinnamon.", image: resolveProductImage("/oatmeal_raisin_cookie.png", "Cookies", "Oatmeal Raisin Cookie"), inStock: true }
 ];
 
+/** Persists hero video load state across dashboard/checkout unmounts */
+const heroVideoSessionCache = {
+  url: "",
+  ready: false,
+  failed: false
+};
+
+function markHeroVideoReady(url, setReady, setFailed) {
+  heroVideoSessionCache.url = url;
+  heroVideoSessionCache.ready = true;
+  heroVideoSessionCache.failed = false;
+  setReady(true);
+  setFailed(false);
+}
+
+function markHeroVideoFailed(url, setReady, setFailed) {
+  heroVideoSessionCache.url = url;
+  heroVideoSessionCache.ready = false;
+  heroVideoSessionCache.failed = true;
+  setReady(false);
+  setFailed(true);
+}
+
+function tryPlayHeroVideo(video) {
+  if (!video) return;
+  video.muted = true;
+  const playPromise = video.play();
+  if (playPromise?.catch) playPromise.catch(() => {});
+}
+
+function heroVideoHasData(video) {
+  return Boolean(video && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA);
+}
+
 function readStoredNumber(key, fallback = 0) {
   if (typeof window === "undefined") return fallback;
   const raw = localStorage.getItem(key);
@@ -111,7 +145,6 @@ export default function Home() {
   const postCheckoutScrollRef = useRef(null);
   const heroVideoRef = useRef(null);
   const heroRef = useRef(null);
-  const lastPreloadedVideoUrlRef = useRef("");
 
   const heroVideoUrl = getHeroVideoUrl(settings || {});
   const pageBootReady =
@@ -313,31 +346,118 @@ export default function Home() {
     }
   }, [activeDashboard, checkoutSummary, activeSection]);
 
+  const isLandingVisible = !activeDashboard && !checkoutSummary;
+
   useEffect(() => {
     if (!heroVideoUrl) {
-      setHeroVideoFailed(true);
-      return undefined;
+      markHeroVideoFailed("", setHeroVideoReady, setHeroVideoFailed);
+      return;
     }
 
-    const sameUrl = lastPreloadedVideoUrlRef.current === heroVideoUrl;
-    if (!sameUrl) {
-      lastPreloadedVideoUrlRef.current = heroVideoUrl;
+    if (heroVideoSessionCache.url !== heroVideoUrl) {
+      heroVideoSessionCache.url = heroVideoUrl;
+      heroVideoSessionCache.ready = false;
+      heroVideoSessionCache.failed = false;
       setHeroVideoReady(false);
       setHeroVideoFailed(false);
+      return;
     }
 
-    return undefined;
+    if (heroVideoSessionCache.ready) {
+      setHeroVideoReady(true);
+      setHeroVideoFailed(false);
+    } else if (heroVideoSessionCache.failed) {
+      setHeroVideoFailed(true);
+      setHeroVideoReady(false);
+    }
   }, [heroVideoUrl]);
 
   useEffect(() => {
-    if (checkoutSummary || activeDashboard || !heroVideoReady) return;
+    if (!isLandingVisible || !heroVideoUrl) return undefined;
 
-    const video = heroVideoRef.current;
-    if (!video) return;
+    let cancelled = false;
+    let removeListeners = null;
 
-    video.muted = true;
-    video.play().catch(() => {});
-  }, [checkoutSummary, activeDashboard, heroVideoReady]);
+    const attachHeroVideo = () => {
+      const video = heroVideoRef.current;
+      if (!video || cancelled) return;
+
+      const handleReady = () => {
+        if (cancelled || !heroVideoHasData(video)) return;
+        markHeroVideoReady(heroVideoUrl, setHeroVideoReady, setHeroVideoFailed);
+        tryPlayHeroVideo(video);
+      };
+
+      const handleError = () => {
+        if (cancelled) return;
+        markHeroVideoFailed(heroVideoUrl, setHeroVideoReady, setHeroVideoFailed);
+      };
+
+      removeListeners?.();
+      video.addEventListener("loadeddata", handleReady);
+      video.addEventListener("canplay", handleReady);
+      video.addEventListener("canplaythrough", handleReady);
+      video.addEventListener("error", handleError);
+
+      removeListeners = () => {
+        video.removeEventListener("loadeddata", handleReady);
+        video.removeEventListener("canplay", handleReady);
+        video.removeEventListener("canplaythrough", handleReady);
+        video.removeEventListener("error", handleError);
+      };
+
+      if (heroVideoHasData(video)) {
+        handleReady();
+        return;
+      }
+
+      if (video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) {
+        video.load();
+      }
+    };
+
+    const rafId = requestAnimationFrame(attachHeroVideo);
+    const retryId = window.setTimeout(attachHeroVideo, 80);
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafId);
+      window.clearTimeout(retryId);
+      removeListeners?.();
+    };
+  }, [isLandingVisible, heroVideoUrl]);
+
+  useEffect(() => {
+    if (!isLandingVisible || !heroVideoReady) return undefined;
+
+    const hero = heroRef.current;
+    if (!hero) return undefined;
+
+    const resumeIfVisible = () => {
+      if (!heroVideoHasData(heroVideoRef.current)) return;
+      tryPlayHeroVideo(heroVideoRef.current);
+    };
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) resumeIfVisible();
+      },
+      { threshold: 0.2 }
+    );
+
+    observer.observe(hero);
+    resumeIfVisible();
+
+    const onVisible = () => {
+      if (document.visibilityState === "visible") resumeIfVisible();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [isLandingVisible, heroVideoReady, activeSection]);
 
   useLayoutEffect(() => {
     setTypedText("");
@@ -949,9 +1069,6 @@ export default function Home() {
                 playsInline
                 preload="auto"
                 className={`hero-video-bg${heroVideoReady ? " is-ready" : ""}`}
-                onCanPlay={() => setHeroVideoReady(true)}
-                onCanPlayThrough={() => setHeroVideoReady(true)}
-                onError={() => setHeroVideoFailed(true)}
               >
                 <source src={heroVideoUrl} type="video/mp4" />
               </video>
