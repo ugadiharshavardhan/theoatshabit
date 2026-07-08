@@ -204,14 +204,19 @@ export async function GET(request) {
       ? orders
       : orders.filter((o) => new Date(o.created_at).getTime() >= startOfToday);
 
-    const todayRevenue = todayOrders.reduce((sum, o) => sum + parseFloat(o.grand_total || 0), 0);
-    const todayCoinsIssued = todayOrders.reduce((sum, o) => sum + (o.coins_earned || 0), 0);
-    const todayCustomers = new Set(todayOrders.map((o) => o.customer_phone)).size;
+    const isCancelledOrderStatus = (status) => (status || "").toLowerCase() === "cancelled";
 
-    const totalOrders = orders.length;
-    const totalRevenue = orders.reduce((sum, o) => sum + parseFloat(o.grand_total || 0), 0);
+    const revenueOrders = orders.filter((o) => !isCancelledOrderStatus(o.status));
+    const todayRevenueOrders = todayOrders.filter((o) => !isCancelledOrderStatus(o.status));
+
+    const todayRevenue = todayRevenueOrders.reduce((sum, o) => sum + parseFloat(o.grand_total || 0), 0);
+    const todayCoinsIssued = todayRevenueOrders.reduce((sum, o) => sum + (o.coins_earned || 0), 0);
+    const todayCustomers = new Set(todayRevenueOrders.map((o) => o.customer_phone)).size;
+
+    const totalOrders = revenueOrders.length;
+    const totalRevenue = revenueOrders.reduce((sum, o) => sum + parseFloat(o.grand_total || 0), 0);
     const avgOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
-    const totalCoinsAwarded = orders.reduce((sum, o) => sum + (o.coins_earned || 0), 0);
+    const totalCoinsAwarded = revenueOrders.reduce((sum, o) => sum + (o.coins_earned || 0), 0);
 
     const isPendingOrderStatus = (status) => {
       const s = (status || "").toLowerCase();
@@ -225,11 +230,11 @@ export async function GET(request) {
     const deliveredOrdersCount = orders.filter(
       (o) => o.status === "Delivered & Plated" || o.status === "Delivered"
     ).length;
-    const cancelledOrdersCount = orders.filter((o) => o.status === "Cancelled").length;
+    const cancelledOrdersCount = orders.filter((o) => isCancelledOrderStatus(o.status)).length;
 
     const stats = {
       todayRevenue: parseFloat(todayRevenue.toFixed(2)),
-      todayOrdersCount: todayOrders.length,
+      todayOrdersCount: todayRevenueOrders.length,
       pendingOrdersCount,
       preparingOrdersCount,
       deliveredOrdersCount,
@@ -330,6 +335,7 @@ export async function GET(request) {
           lastOrderDate: null
         };
       }
+      if (isCancelledOrderStatus(ord.status)) return;
       const c = customerMap[phone];
       c.ordersCount += 1;
       c.totalSpend += parseFloat(ord.grand_total || 0);

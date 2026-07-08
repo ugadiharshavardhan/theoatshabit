@@ -877,7 +877,7 @@ export default function Home() {
         </main>
       ) : checkoutSummary ? (
         /* CHECKOUT STEPPER SCREEN */
-        <main className="section-padding" style={{ background: "linear-gradient(135deg, #FAF8F5 0%, #F5F1EB 100%)", minHeight: "85vh", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <main className="section-padding checkout-page-main" style={{ background: "linear-gradient(135deg, #FAF8F5 0%, #F5F1EB 100%)", minHeight: "85vh", display: "flex", alignItems: "center", justifyContent: "center" }}>
           <CheckoutStepper 
             orderSummary={checkoutSummary}
             cartItems={cart}
@@ -1227,8 +1227,9 @@ export default function Home() {
         </main>
       )}
 
-      {/* Global Footer */}
-      <Footer onDashboardToggle={setActiveDashboard} setActiveSection={setActiveSection} />
+      {!checkoutSummary && (
+        <Footer onDashboardToggle={setActiveDashboard} setActiveSection={setActiveSection} />
+      )}
 
       {/* Side Cart Drawer */}
       <CartDrawer 

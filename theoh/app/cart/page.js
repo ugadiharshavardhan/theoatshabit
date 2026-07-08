@@ -230,6 +230,10 @@ export default function CartPage() {
     setCheckoutSummary(null);
   };
 
+  const handleAddMoreItemsFromCart = () => {
+    router.push("/?section=menu");
+  };
+
   const handleAddMoreItems = () => {
     setCheckoutSummary(null);
     setCoinDiscountApplied(false);
@@ -296,7 +300,7 @@ export default function CartPage() {
         activeSection="cart"
         setActiveSection={() => {}}
       />
-      <main className="section-padding" style={{ marginTop: "100px", minHeight: "70vh" }}>
+      <main className="section-padding checkout-page-main" style={{ marginTop: "100px", minHeight: "70vh" }}>
         {checkoutSummary ? (
           <CheckoutStepper 
             orderSummary={checkoutSummary}
@@ -338,99 +342,105 @@ export default function CartPage() {
             </button>
           </div>
         ) : (
-          <div className="cart-page-content" style={{ maxWidth: "1200px", margin: "0 auto", padding: "20px" }}>
-            <h2 className="section-title" style={{ marginBottom: "30px" }}>Fine Dining Cart Selections</h2>
+          <div className="cart-page-content">
+            <h2 className="cart-page-title">Cart Selections</h2>
             <div className="cart-layout-grid">
-              
-              {/* Cart List */}
-              <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+              <div className="cart-page-list">
                 {cart.map((item, idx) => {
                   const unitCost = item.price + (item.addonsTotal || 0);
                   return (
-                  <div key={idx} className="checkout-summary-row" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "rgba(0,0,0,0.02)", padding: "20px", borderRadius: "8px", border: "1px solid rgba(0,0,0,0.08)" }}>
-                    <div style={{ display: "flex", gap: "15px", alignItems: "center" }}>
-                      <img src={item.image} alt={item.name} style={{ width: "80px", height: "80px", objectFit: "cover", borderRadius: "6px" }} />
-                      <div>
-                        <h4 style={{ margin: 0, fontSize: "16px", color: "var(--primary-brand)", display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                          {getItemBaseName(item)}
-                          <ItemSizeBadge item={item} />
-                        </h4>
-                        {item.selectedAddons && item.selectedAddons.length > 0 ? (
-                          <div style={{ display: "flex", flexWrap: "wrap", gap: "4px", marginTop: "6px" }}>
-                            {item.selectedAddons.map((a) => (
-                              <span key={`${a.name}-${a.price}`} className="addon-tag">
-                                +{a.name} ₹{parseFloat(a.price).toFixed(0)}
-                              </span>
-                            ))}
-                          </div>
-                        ) : (
-                          <p style={{ margin: "5px 0 0 0", fontSize: "12px", color: "rgba(0,0,0,0.45)" }}>No add-ons selected</p>
-                        )}
-                        <p style={{ margin: "6px 0 0 0", fontSize: "12px", color: "rgba(0,0,0,0.55)" }}>
-                          Base ₹{item.price.toFixed(2)}
-                          {(item.addonsTotal || 0) > 0 && ` · Add-ons ₹${item.addonsTotal.toFixed(2)}`}
-                          {` · ₹${unitCost.toFixed(2)} each`}
-                        </p>
-                        <button
-                          type="button"
-                          className="cart-view-item-btn"
-                          style={{ color: "var(--accent-gold)" }}
-                          onClick={() => handleViewCartItem(idx)}
-                        >
-                          <ExternalLink size={11} /> View item & add-ons
-                        </button>
-                        <div style={{ display: "flex", gap: "10px", alignItems: "center", marginTop: "10px" }}>
-                          <button onClick={() => handleUpdateQty(idx, item.quantity - 1)} style={{ background: "rgba(0,0,0,0.05)", border: "none", color: "#111", width: "24px", height: "24px", borderRadius: "4px", cursor: "pointer" }}>-</button>
-                          <span style={{ color: "#111", fontSize: "14px" }}>{item.quantity}</span>
-                          <button onClick={() => handleUpdateQty(idx, item.quantity + 1)} style={{ background: "rgba(0,0,0,0.05)", border: "none", color: "#111", width: "24px", height: "24px", borderRadius: "4px", cursor: "pointer" }}>+</button>
+                    <div key={idx} className="cart-page-item">
+                      <div className="cart-page-item-top">
+                        <img src={item.image} alt={item.name} className="cart-page-item-img" />
+                        <div className="cart-page-item-body">
+                          <h4 className="cart-page-item-name">
+                            {getItemBaseName(item)}
+                            <ItemSizeBadge item={item} />
+                          </h4>
+                          {item.selectedAddons && item.selectedAddons.length > 0 ? (
+                            <div className="cart-page-item-addons">
+                              {item.selectedAddons.map((a) => (
+                                <span key={`${a.name}-${a.price}`} className="addon-tag cart-page-addon-tag">
+                                  +{a.name} ₹{parseFloat(a.price).toFixed(0)}
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="cart-page-no-addons">No add-ons selected</p>
+                          )}
+                          <p className="cart-page-item-meta">
+                            Base ₹{item.price.toFixed(2)}
+                            {(item.addonsTotal || 0) > 0 && ` · Add-ons ₹${item.addonsTotal.toFixed(2)}`}
+                            {` · ₹${unitCost.toFixed(2)} each`}
+                          </p>
+                          <button
+                            type="button"
+                            className="cart-view-item-btn cart-page-view-btn"
+                            onClick={() => handleViewCartItem(idx)}
+                          >
+                            <ExternalLink size={11} /> View item & add-ons
+                          </button>
+                        </div>
+                      </div>
+                      <div className="cart-page-item-bottom">
+                        <div className="cart-page-qty">
+                          <button type="button" className="cart-page-qty-btn" onClick={() => handleUpdateQty(idx, item.quantity - 1)} aria-label="Decrease quantity">−</button>
+                          <span className="cart-page-qty-val">{item.quantity}</span>
+                          <button type="button" className="cart-page-qty-btn" onClick={() => handleUpdateQty(idx, item.quantity + 1)} aria-label="Increase quantity">+</button>
+                        </div>
+                        <div className="cart-page-price-col">
+                          <span className="cart-page-item-price price-text">
+                            ₹{(unitCost * item.quantity).toFixed(2)}
+                          </span>
+                          <button type="button" className="cart-page-remove-btn" onClick={() => handleRemoveCartItem(idx)}>Remove</button>
                         </div>
                       </div>
                     </div>
-                    <div style={{ textAlign: "right" }}>
-                      <span className="price-text" style={{ fontSize: "18px", fontWeight: "600", color: "var(--accent-gold)", display: "block" }}>
-                        ₹{(unitCost * item.quantity).toFixed(2)}
-                      </span>
-                      <button onClick={() => handleRemoveCartItem(idx)} style={{ background: "transparent", border: "none", color: "#C62828", fontSize: "13px", cursor: "pointer", marginTop: "10px" }}>Remove</button>
-                    </div>
-                  </div>
-                );})}
+                  );
+                })}
               </div>
 
-              {/* Summary Panel */}
-              <div className="glass-effect" style={{ padding: "30px", borderRadius: "8px", height: "fit-content", border: "1px solid rgba(255,255,255,0.1)" }}>
-                <h3 style={{ fontSize: "18px", marginBottom: "20px", borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: "10px" }}>Bill Details</h3>
-                <div style={{ display: "flex", flexDirection: "column", gap: "15px" }} className="price-text">
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "14px" }}>
+              <div className="cart-page-summary glass-effect">
+                <h3 className="cart-page-summary-title">Bill Details</h3>
+                <div className="cart-page-summary-rows price-text">
+                  <div className="cart-page-summary-row">
                     <span>Subtotal:</span>
                     <span>₹{subtotal.toFixed(2)}</span>
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "14px", color: "var(--accent-gold)" }}>
+                  <div className="cart-page-summary-row cart-page-summary-row-accent">
                     <span>GST{gstPercent !== null ? ` (${gstPercent}%)` : ""}:</span>
                     <span>{settingsReady ? `₹${tax.toFixed(2)}` : "—"}</span>
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "18px", fontWeight: "700", borderTop: "1px solid rgba(255,255,255,0.1)", paddingTop: "15px", marginTop: "5px" }}>
+                  <div className="cart-page-summary-row cart-page-summary-total">
                     <span>Total Amount:</span>
-                    <span style={{ color: "var(--accent-gold)" }}>{settingsReady ? `₹${grandTotal.toFixed(2)}` : "—"}</span>
+                    <span>{settingsReady ? `₹${grandTotal.toFixed(2)}` : "—"}</span>
                   </div>
                   {!settingsReady && (
-                    <p style={{ fontSize: "12px", color: "rgba(0,0,0,0.45)", margin: 0 }}>Loading GST from kitchen settings…</p>
+                    <p className="cart-page-summary-note">Loading GST from kitchen settings…</p>
                   )}
-                  <button 
+                  <button
+                    type="button"
+                    onClick={handleAddMoreItemsFromCart}
+                    className="btn-secondary cart-page-add-more-btn"
+                  >
+                    Add More Items
+                  </button>
+                  <button
                     onClick={triggerCheckout}
-                    className="btn-primary" 
+                    className="btn-primary cart-page-checkout-btn"
                     disabled={!settingsReady}
-                    style={{ width: "100%", marginTop: "20px", display: "flex", alignItems: "center", justifyContent: "center", gap: "10px" }}
                   >
                     Proceed to Checkout <ArrowRight size={16} />
                   </button>
                 </div>
               </div>
-
             </div>
           </div>
         )}
       </main>
-      <Footer onDashboardToggle={() => {}} setActiveSection={() => {}} />
+      {!checkoutSummary && (
+        <Footer onDashboardToggle={() => {}} setActiveSection={() => {}} />
+      )}
 
       {selectedItem && (
         <ProductDetailsModal

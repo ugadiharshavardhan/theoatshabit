@@ -1,21 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import { Send } from "lucide-react";
-
 export default function Footer({ onDashboardToggle, setActiveSection }) {
-  const [email, setEmail] = useState("");
-  const [subscribed, setSubscribed] = useState(false);
-
-  const handleSubscribe = (e) => {
-    e.preventDefault();
-    if (email.trim()) {
-      setSubscribed(true);
-      setEmail("");
-      setTimeout(() => setSubscribed(false), 5000);
-    }
-  };
-
   const handleLinkClick = (id) => {
     if (onDashboardToggle) onDashboardToggle(null);
     if (setActiveSection) setActiveSection(id);
@@ -79,28 +64,6 @@ export default function Footer({ onDashboardToggle, setActiveSection }) {
             <li><button onClick={() => { if (typeof window !== "undefined") window.location.href = "/delivery-map"; }} className="footer-btn">Delivery Coverage</button></li>
             <li><button type="button" onClick={() => { if (typeof window !== "undefined") window.location.href = "/terms"; }} className="footer-btn">Terms of Service</button></li>
           </ul>
-        </div>
-
-        {/* Newsletter Column */}
-        <div className="footer-column newsletter-column">
-          <h4 className="footer-heading">Stay in the Loop</h4>
-          <p className="newsletter-desc">
-            Be the first to know about new flavours, seasonal drops, and exclusive THE OH ! moments.
-          </p>
-          <form className="newsletter-form" onSubmit={handleSubscribe}>
-            <input
-              type="email"
-              placeholder="Your email address"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              className="newsletter-input"
-            />
-            <button type="submit" className="newsletter-submit" aria-label="Submit">
-              <Send size={16} />
-            </button>
-          </form>
-          {subscribed && <span className="newsletter-success">You’re in. Welcome to THE OH !</span>}
         </div>
 
       </div>

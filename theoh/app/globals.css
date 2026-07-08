@@ -1643,22 +1643,29 @@ button {
 }
 
 .footer-container {
-  display: grid;
-  grid-template-columns: 1.5fr 1fr 1fr 1.5fr;
-  gap: 40px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-around;
+  align-items: flex-start;
+  gap: 32px 24px;
   max-width: 1440px;
   margin: 0 auto;
+  width: 100%;
 }
 
 @media (max-width: 1024px) {
   .footer-container {
-    grid-template-columns: 1fr 1fr;
+    justify-content: space-around;
+    gap: 28px 20px;
   }
 }
 
 @media (max-width: 600px) {
   .footer-container {
-    grid-template-columns: 1fr;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 28px;
   }
   .footer-wrapper {
     padding: 60px 5% 30px 5%;
@@ -1667,15 +1674,31 @@ button {
   body:has(.cart-floating-bar) .footer-wrapper {
     padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   }
+
+  .footer-column {
+    max-width: none;
+    width: 100%;
+  }
+}
+
+@media (min-width: 601px) {
+  .footer-container {
+    flex-wrap: nowrap;
+    justify-content: space-around;
+  }
 }
 
 .footer-column {
   display: flex;
   flex-direction: column;
+  flex: 0 1 260px;
+  max-width: 320px;
 }
 
 .brand-column {
   gap: 20px;
+  flex: 0 1 300px;
+  max-width: 340px;
 }
 
 .footer-logo {

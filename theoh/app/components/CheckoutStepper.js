@@ -91,10 +91,70 @@ export default function CheckoutStepper({
 
   const [isLocationVerifierOpen, setIsLocationVerifierOpen] = useState(false);
   const [appAlert, setAppAlert] = useState(null);
+  const [fieldErrors, setFieldErrors] = useState({});
   const showAlert = (message) => setAppAlert({ message });
 
+  const clearFieldError = (field) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
 
-  
+  const inputInvalidClass = (field) => (fieldErrors[field] ? " input-invalid" : "");
+
+  const validateStep1 = () => {
+    const errors = {};
+    const name = addressData.name.trim();
+    const phone = addressData.phone.trim();
+    const cleanPhone = phone.replace(/[^0-9]/g, "");
+
+    if (!name) {
+      errors.name = "Please enter your guest name.";
+    } else if (name.length < 2) {
+      errors.name = "Name must be at least 2 characters.";
+    }
+
+    if (!phone) {
+      errors.phone = "Please enter your phone number.";
+    } else if (cleanPhone.length < 10) {
+      errors.phone = "Enter a valid 10-digit phone number.";
+    }
+
+    if (addressData.diningMode === "delivery") {
+      if (!hasMapLinkInAddress(addressData.location)) {
+        errors.location = "Pin your delivery location on the map.";
+      }
+    } else if (!addressData.tableNo.trim()) {
+      errors.tableNo = "Enter your preferred pickup time.";
+    }
+
+    if (!addressData.deliveryDate.trim()) {
+      errors.deliveryDate = "Select a delivery or pickup date.";
+    }
+
+    if (!addressData.deliveryTimeSlot.trim()) {
+      errors.deliveryTimeSlot =
+        availableTimeSlots.length > 0
+          ? "Select a time slot."
+          : "No time slots are available for this date.";
+    }
+
+    return errors;
+  };
+
+  const scrollToFirstFieldError = (errors) => {
+    const order = ["name", "phone", "location", "tableNo", "deliveryDate", "deliveryTimeSlot"];
+    const firstField = order.find((field) => errors[field]);
+    if (!firstField || typeof document === "undefined") return;
+    requestAnimationFrame(() => {
+      document
+        .querySelector(`[data-checkout-field="${firstField}"]`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  };
   const [paymentMethod, setPaymentMethod] = useState("card"); // card, netbanking, upi
   const [cardData, setCardData] = useState({
     number: "•••• •••• •••• 9284",
@@ -573,34 +633,13 @@ export default function CheckoutStepper({
 
   const handleNextStep = () => {
     if (step === 1) {
-      if (!addressData.name.trim()) {
-        showAlert("Please enter your Guest Name.");
+      const errors = validateStep1();
+      if (Object.keys(errors).length > 0) {
+        setFieldErrors(errors);
+        scrollToFirstFieldError(errors);
         return;
       }
-      if (!addressData.phone.trim()) {
-        showAlert("Please enter your Phone Number.");
-        return;
-      }
-      // Simple phone format validation (needs to be at least 10 characters or digits)
-      const cleanPhone = addressData.phone.replace(/[^0-9]/g, "");
-      if (cleanPhone.length < 10) {
-        showAlert("Please enter a valid 10-digit phone number (e.g. +91 98765 43210). Empty or incomplete formats will cause payment systems to fail.");
-        return;
-      }
-      if (addressData.diningMode === "delivery") {
-        if (!hasMapLinkInAddress(addressData.location)) {
-          showAlert("Please pin your delivery location on the map. Text address entry is not allowed.");
-          return;
-        }
-      }
-      if (addressData.diningMode === "takeaway" && !addressData.tableNo.trim()) {
-        showAlert("Please enter your Preferred Pickup Time.");
-        return;
-      }
-      if (!addressData.deliveryDate.trim() || !addressData.deliveryTimeSlot.trim()) {
-        showAlert("Please select a valid Date and Time Slot for delivery/pickup.");
-        return;
-      }
+      setFieldErrors({});
     }
     setStep(prev => prev + 1);
   };
@@ -1209,56 +1248,64 @@ export default function CheckoutStepper({
                   </p>
                 )}
 
-                {/* Offer / Coupon Dropdown */}
-                <p style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "8px", textTransform: "uppercase", letterSpacing: "0.5px" }}>Coupons</p>
-                <select
-                  value={localPromoCode}
-                  onChange={(e) => handleOfferSelect(e.target.value)}
-                  style={{
-                    width: "100%",
-                    background: "#fff",
-                    border: "1px solid var(--border-color)",
-                    color: "var(--text-charcoal)",
-                    padding: "10px 14px",
-                    borderRadius: "8px",
-                    outline: "none",
-                    fontFamily: "var(--font-body)",
-                    fontSize: "13px",
-                    marginBottom: "10px"
-                  }}
-                >
-                  <option value="">Select a coupon</option>
-                  {addressData.phone.replace(/[^0-9]/g, "").length >= 10 ? (
-                    visibleCoupons.map((coupon) => {
-                      const eligible = applicableCoupons.some(
-                        (c) => c.code.toUpperCase() === coupon.code.toUpperCase()
-                      );
-                      const hint = getCouponDropdownHint(coupon);
-                      return (
-                        <option key={coupon.code} value={coupon.code} disabled={!eligible}>
-                          {coupon.label ? `${coupon.label} — ` : ""}
-                          {coupon.code} ({parseFloat(coupon.discount_percent)}% off) — {hint}
-                        </option>
-                      );
-                    })
-                  ) : (
-                    <option value="" disabled>
+                {/* Offer / Coupon picker — inline list (avoids native select overflow on mobile) */}
+                <p className="checkout-coupon-label">Coupons</p>
+                <div className="checkout-coupon-picker">
+                  {addressData.phone.replace(/[^0-9]/g, "").length < 10 ? (
+                    <p className="checkout-coupon-empty-msg">
                       Enter phone in Customer Details step to view coupons
-                    </option>
+                    </p>
+                  ) : visibleCoupons.length === 0 ? (
+                    <p className="checkout-coupon-empty-msg">
+                      No coupons are available for your account.
+                    </p>
+                  ) : (
+                    <div className="checkout-coupon-list" role="listbox" aria-label="Available coupons">
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={!localPromoCode}
+                        className={`checkout-coupon-card checkout-coupon-none${!localPromoCode ? " selected" : ""}`}
+                        onClick={() => handleOfferSelect("")}
+                      >
+                        <span className="checkout-coupon-code">No coupon</span>
+                        <span className="checkout-coupon-hint">Continue without a discount code</span>
+                      </button>
+                      {visibleCoupons.map((coupon) => {
+                        const eligible = applicableCoupons.some(
+                          (c) => c.code.toUpperCase() === coupon.code.toUpperCase()
+                        );
+                        const hint = getCouponDropdownHint(coupon);
+                        const isSelected =
+                          localPromoCode.toUpperCase() === coupon.code.toUpperCase();
+                        return (
+                          <button
+                            type="button"
+                            key={coupon.code}
+                            role="option"
+                            aria-selected={isSelected}
+                            disabled={!eligible}
+                            className={`checkout-coupon-card${isSelected ? " selected" : ""}${!eligible ? " is-disabled" : ""}`}
+                            onClick={() => handleOfferSelect(coupon.code)}
+                          >
+                            <div className="checkout-coupon-card-head">
+                              <span className="checkout-coupon-code">
+                                {coupon.label ? `${coupon.label} · ` : ""}
+                                {coupon.code}
+                              </span>
+                              <span className="checkout-coupon-discount">
+                                {parseFloat(coupon.discount_percent)}% off
+                              </span>
+                            </div>
+                            <span className="checkout-coupon-hint">{hint}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   )}
-                </select>
-                {addressData.phone.replace(/[^0-9]/g, "").length >= 10 && visibleCoupons.length === 0 && (
-                  <p style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "15px" }}>
-                    No coupons are available for your account.
-                  </p>
-                )}
-                {addressData.phone.replace(/[^0-9]/g, "").length < 10 && (
-                  <p style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "15px" }}>
-                    Enter your phone in the Customer Details step to see personalized coupons.
-                  </p>
-                )}
-                {couponSuccess && <p style={{ fontSize: "12px", color: "#4CAF50", marginTop: "10px" }}>{couponSuccess}</p>}
-                {couponError && <p style={{ fontSize: "12px", color: "#F44336", marginTop: "10px" }}>{couponError}</p>}
+                </div>
+                {couponSuccess && <p className="checkout-coupon-msg success">{couponSuccess}</p>}
+                {couponError && <p className="checkout-coupon-msg error">{couponError}</p>}
               </div>
 
               <div className="math-row">
@@ -1330,32 +1377,38 @@ export default function CheckoutStepper({
 
         {/* STEP 1: CUSTOMER DETAILS */}
         {step === 1 && (
-          <div className="stepper-slide">
+          <div className="stepper-slide checkout-step-delivery">
             <h3 className="stepper-title">Delivery Details</h3>
             
-            <div className="dining-mode-tabs" style={{ marginBottom: "8px" }}>
+            <div className="dining-mode-tabs checkout-dining-tabs">
               <button 
                 className={`dining-mode-btn ${addressData.diningMode === "delivery" ? "active" : ""}`}
-                onClick={() => setAddressData({...addressData, diningMode: "delivery"})}
+                onClick={() => {
+                  setAddressData({...addressData, diningMode: "delivery"});
+                  clearFieldError("tableNo");
+                }}
               >
                 Delivery
               </button>
               <button 
                 className={`dining-mode-btn ${addressData.diningMode === "takeaway" ? "active" : ""}`}
-                onClick={() => setAddressData({...addressData, diningMode: "takeaway"})}
+                onClick={() => {
+                  setAddressData({...addressData, diningMode: "takeaway"});
+                  clearFieldError("location");
+                }}
               >
                 Takeaway
               </button>
             </div>
             
-            <div style={{ marginBottom: "20px", fontSize: "0.85rem", color: "var(--accent-gold)", textAlign: "center", fontStyle: "italic" }}>
+            <div className="checkout-dispatch-note">
               {addressData.diningMode === "delivery" 
                 ? `Dispatching from: ${settings.restaurant_address || "THE OH ! Kitchen"}`
                 : `Permanent Pickup Location: ${settings.restaurant_address || "THE OH ! Kitchen"}`}
             </div>
 
             <div className="input-form-grid">
-              <div className="input-group">
+              <div className="input-group" data-checkout-field="name">
                 <label>Guest Name</label>
                 <input 
                   type="text" 
@@ -1363,13 +1416,18 @@ export default function CheckoutStepper({
                   autoComplete="name"
                   placeholder="e.g. User"
                   value={addressData.name} 
-                  onChange={(e) => setAddressData({...addressData, name: e.target.value})}
+                  onChange={(e) => {
+                    setAddressData({...addressData, name: e.target.value});
+                    clearFieldError("name");
+                  }}
+                  className={inputInvalidClass("name").trim()}
                   required
                   minLength={2}
                 />
+                {fieldErrors.name && <p className="field-error-msg">{fieldErrors.name}</p>}
               </div>
 
-              <div className="input-group">
+              <div className="input-group" data-checkout-field="phone">
                 <label>Phone Number</label>
                 <input 
                   type="tel" 
@@ -1377,15 +1435,20 @@ export default function CheckoutStepper({
                   autoComplete="tel"
                   placeholder="e.g. +91 9876543210"
                   value={addressData.phone} 
-                  onChange={(e) => setAddressData({...addressData, phone: e.target.value})}
+                  onChange={(e) => {
+                    setAddressData({...addressData, phone: e.target.value});
+                    clearFieldError("phone");
+                  }}
+                  className={inputInvalidClass("phone").trim()}
                   required
                   minLength={10}
                   pattern="[\d\s+\-()]{10,}"
                 />
+                {fieldErrors.phone && <p className="field-error-msg">{fieldErrors.phone}</p>}
               </div>
 
               {addressData.diningMode === "delivery" ? (
-                <div className="input-group span-2">
+                <div className="input-group span-2" data-checkout-field="location">
                   <label>Residence Address</label>
                   <p className="address-field-hint">
                     Pin your delivery spot on the map for this order. This address is saved with the order only — your profile address in My Profile is not changed unless you update it there.
@@ -1393,27 +1456,19 @@ export default function CheckoutStepper({
 
                   {savedAddresses.filter(hasMapLinkInAddress).length > 0 && (
                     <div style={{ marginBottom: "12px" }}>
-                      <span style={{ fontSize: "11px", color: "rgba(15, 77, 47, 0.7)", display: "block", marginBottom: "4px", fontWeight: "600" }}>
+                      <span className="saved-address-label">
                         Previously saved profile addresses:
                       </span>
                       <select
                         name="saved-address"
                         value={savedAddresses.includes(addressData.location) ? addressData.location : ""}
                         onChange={(e) => {
-                          if (e.target.value) setAddressData({ ...addressData, location: e.target.value });
+                          if (e.target.value) {
+                            setAddressData({ ...addressData, location: e.target.value });
+                            clearFieldError("location");
+                          }
                         }}
-                        style={{
-                          background: "#fff",
-                          border: "1px solid var(--border-color)",
-                          color: "var(--text-charcoal)",
-                          padding: "8px 12px",
-                          borderRadius: "8px",
-                          width: "100%",
-                          outline: "none",
-                          fontSize: "13px",
-                          fontFamily: "var(--font-body)",
-                          marginBottom: "10px"
-                        }}
+                        className={`checkout-saved-address-select${inputInvalidClass("location")}`}
                       >
                         <option value="">— Select a saved pin —</option>
                         {savedAddresses.filter(hasMapLinkInAddress).map((addr, i) => (
@@ -1424,13 +1479,18 @@ export default function CheckoutStepper({
                   )}
 
                   {!hasMapLinkInAddress(addressData.location) ? (
-                    <button
-                      type="button"
-                      className="use-current-location-btn"
-                      onClick={() => setIsLocationVerifierOpen(true)}
-                    >
-                      <MapPin size={14} /> Pin Delivery Location on Map
-                    </button>
+                    <div className={`location-pin-block${fieldErrors.location ? " input-invalid-block" : ""}`}>
+                      <button
+                        type="button"
+                        className="use-current-location-btn"
+                        onClick={() => {
+                          setIsLocationVerifierOpen(true);
+                          clearFieldError("location");
+                        }}
+                      >
+                        <MapPin size={14} /> Pin Delivery Location on Map
+                      </button>
+                    </div>
                   ) : (
                     <div className="confirmed-location-block">
                       <p className="confirmed-location-text">{getDeliveryDisplayAddress()}</p>
@@ -1455,8 +1515,7 @@ export default function CheckoutStepper({
                           href={routeMapLink}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="enjoy-route-link"
-                          style={{ display: "inline-block", marginBottom: "8px" }}
+                          className="enjoy-route-link checkout-map-link"
                         >
                           Open in Maps
                         </a>
@@ -1468,7 +1527,7 @@ export default function CheckoutStepper({
                       >
                         <MapPin size={14} /> Change Pin on Map
                       </button>
-                      <p style={{ fontSize: "12px", color: "var(--primary-brand)", marginTop: "8px", marginBottom: 0 }}>
+                      <p className="checkout-delivery-fee-note">
                         {deliveryFeeLoading
                           ? "Calculating shortest two-wheeler delivery distance..."
                           : deliveryDistanceLabel
@@ -1477,68 +1536,69 @@ export default function CheckoutStepper({
                       </p>
                     </div>
                   )}
+                  {fieldErrors.location && <p className="field-error-msg">{fieldErrors.location}</p>}
                 </div>
               ) : (
-                <div className="input-group span-2">
+                <div className="input-group span-2" data-checkout-field="tableNo">
                   <label>Preferred Pickup Time</label>
                   <input 
                     type="text" 
                     name="pickup-time"
                     placeholder="e.g. In 15 minutes / 6:30 PM"
                     value={addressData.tableNo} 
-                    onChange={(e) => setAddressData({...addressData, tableNo: e.target.value})}
+                    onChange={(e) => {
+                      setAddressData({...addressData, tableNo: e.target.value});
+                      clearFieldError("tableNo");
+                    }}
+                    className={inputInvalidClass("tableNo").trim()}
                     required
                   />
+                  {fieldErrors.tableNo && <p className="field-error-msg">{fieldErrors.tableNo}</p>}
                 </div>
               )}
 
-              <div className="input-group span-2">
+              <div className="input-group span-2 checkout-datetime-group" data-checkout-field="deliveryDate">
                 <label>Date and Time for Delivery / Pickup</label>
-                <div style={{ display: "flex", gap: "10px" }}>
-                  <input 
-                    type="date" 
-                    name="delivery-date"
-                    className="checkout-datetime-input"
-                    value={addressData.deliveryDate} 
-                    onChange={(e) => setAddressData({...addressData, deliveryDate: e.target.value, deliveryTimeSlot: ""})}
-                    min={new Date().toISOString().slice(0, 10)}
-                    required
-                    style={{
-                      background: "#fff",
-                      border: "1px solid var(--border-color)",
-                      color: "var(--text-charcoal)",
-                      padding: "10px 14px",
-                      borderRadius: "8px",
-                      flex: 1,
-                      outline: "none",
-                      fontFamily: "var(--font-body)"
-                    }}
-                  />
-                  <select
-                    name="delivery-time-slot"
-                    className="checkout-datetime-input"
-                    value={addressData.deliveryTimeSlot}
-                    onChange={(e) => setAddressData({...addressData, deliveryTimeSlot: e.target.value})}
-                    required={availableTimeSlots.length > 0}
-                    style={{
-                      background: "#fff",
-                      border: "1px solid var(--border-color)",
-                      color: "var(--text-charcoal)",
-                      padding: "10px 14px",
-                      borderRadius: "8px",
-                      flex: 1,
-                      outline: "none",
-                      fontFamily: "var(--font-body)"
-                    }}
-                  >
-                    <option value="">Select Time</option>
-                    {availableTimeSlots.map((slot) => (
-                      <option key={`${slot.startHour}-${slot.label}`} value={slot.label}>{slot.label}</option>
-                    ))}
-                  </select>
+                <div className="checkout-datetime-row">
+                  <div className="checkout-datetime-field" data-checkout-field="deliveryDate">
+                    <span className="checkout-datetime-sublabel">Date</span>
+                    <input
+                      type="date"
+                      name="delivery-date"
+                      className={`checkout-datetime-input${inputInvalidClass("deliveryDate")}`}
+                      value={addressData.deliveryDate}
+                      onChange={(e) => {
+                        setAddressData({ ...addressData, deliveryDate: e.target.value, deliveryTimeSlot: "" });
+                        clearFieldError("deliveryDate");
+                        clearFieldError("deliveryTimeSlot");
+                      }}
+                      min={new Date().toISOString().slice(0, 10)}
+                      required
+                    />
+                  </div>
+                  <div className="checkout-datetime-field" data-checkout-field="deliveryTimeSlot">
+                    <span className="checkout-datetime-sublabel">Time slot</span>
+                    <select
+                      name="delivery-time-slot"
+                      className={`checkout-datetime-input${inputInvalidClass("deliveryTimeSlot")}`}
+                      value={addressData.deliveryTimeSlot}
+                      onChange={(e) => {
+                        setAddressData({ ...addressData, deliveryTimeSlot: e.target.value });
+                        clearFieldError("deliveryTimeSlot");
+                      }}
+                      required={availableTimeSlots.length > 0}
+                    >
+                      <option value="">Select time</option>
+                      {availableTimeSlots.map((slot) => (
+                        <option key={`${slot.startHour}-${slot.label}`} value={slot.label}>{slot.label}</option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
+                {fieldErrors.deliveryDate && <p className="field-error-msg">{fieldErrors.deliveryDate}</p>}
+                {fieldErrors.deliveryTimeSlot && <p className="field-error-msg">{fieldErrors.deliveryTimeSlot}</p>}
                 {addressData.deliveryDate && availableTimeSlots.length === 0 && (
-                  <p style={{ fontSize: "11px", color: "#b45309", marginTop: "8px" }}>
+                  <p className="field-warning-msg">
                     No delivery time slots are available for this date. Choose another date or contact the restaurant.
                   </p>
                 )}
@@ -1555,7 +1615,7 @@ export default function CheckoutStepper({
               </div>
             </div>
 
-            <div className="stepper-actions">
+            <div className="stepper-actions checkout-step-actions">
               <button className="btn-secondary" onClick={handleLeaveCheckout}>Return to Menu</button>
               <button className="btn-primary" onClick={handleNextStep}>Review Selections <ShoppingCart size={14} /></button>
             </div>
@@ -1869,7 +1929,10 @@ export default function CheckoutStepper({
       <LocationVerifierModal 
         isOpen={isLocationVerifierOpen} 
         onClose={() => setIsLocationVerifierOpen(false)} 
-        onConfirm={(addr) => setAddressData(prev => ({ ...prev, location: addr }))} 
+        onConfirm={(addr) => {
+          setAddressData(prev => ({ ...prev, location: addr }));
+          clearFieldError("location");
+        }} 
       />
 
       {appAlert && (

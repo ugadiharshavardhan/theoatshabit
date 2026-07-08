@@ -542,6 +542,10 @@ export default function AdminDashboard({
   const DELIVERED_CLASS = "delivered";
   const PENDING_STATUS = "Pending";
   const PENDING_CLASS = "accepted";
+  const CANCELLED_STATUS = "Cancelled";
+  const CANCELLED_CLASS = "cancelled";
+
+  const isOrderCancelled = (status) => (status || "").toLowerCase() === "cancelled";
 
   const isOrderDelivered = (status) => {
     const s = (status || "").toLowerCase();
@@ -568,6 +572,30 @@ export default function AdminDashboard({
     });
   };
 
+  const markOrderCancelled = (order) => {
+    const label = order.displayOrderId || formatOrderNumber(order.orderNumber) || order.id;
+    setAppConfirm({
+      message: `Cancel order ${label}? This will move it to Cancelled and exclude it from revenue totals.`,
+      onConfirm: async () => {
+        await triggerStatusUpdate(order.id, CANCELLED_STATUS, CANCELLED_CLASS);
+      }
+    });
+  };
+
+  const undoCancelledOrder = (order) => {
+    const orderRef = typeof order === "string" ? order : order.id;
+    const label =
+      typeof order === "string"
+        ? orderRef
+        : order.displayOrderId || formatOrderNumber(order.orderNumber) || order.id;
+    setAppConfirm({
+      message: `Restore order ${label} to Pending?`,
+      onConfirm: async () => {
+        await triggerStatusUpdate(orderRef, PENDING_STATUS, PENDING_CLASS);
+      }
+    });
+  };
+
   const triggerStatusUpdate = async (orderId, nextStatus, nextClass) => {
     const res = await executeAction({
       action: "update-order-status",
@@ -575,8 +603,13 @@ export default function AdminDashboard({
       status: nextStatus,
       statusClass: nextClass
     }, `order-status-${orderId}`);
-    if (res.success && selectedOrder && selectedOrder.id === orderId) {
-      setSelectedOrder(prev => ({ ...prev, status: nextStatus, statusClass: nextClass }));
+    if (res.success) {
+      if (selectedOrder && selectedOrder.id === orderId) {
+        setSelectedOrder(prev => ({ ...prev, status: nextStatus, statusClass: nextClass }));
+      }
+      if (onRefreshData && activeTab !== "dashboard") {
+        onRefreshData("dashboard");
+      }
     }
   };
 
@@ -596,8 +629,19 @@ export default function AdminDashboard({
     const statusLabel =
       order.status || (isOrderDelivered(order.status) ? DELIVERED_STATUS : PENDING_STATUS);
 
-    if ((order.status || "").toLowerCase() === "cancelled") {
-      return <span className={`status-pill ${order.statusClass}`}>{order.status}</span>;
+    if (isOrderCancelled(order.status)) {
+      return (
+        <button
+          type="button"
+          className="order-status-toggle is-undo-pending admin-surface-light"
+          disabled={loading}
+          aria-busy={loading || undefined}
+          title="Restore this order to Pending"
+          onClick={() => undoCancelledOrder(order)}
+        >
+          {loading ? "Updating…" : "Undo to Pending"}
+        </button>
+      );
     }
 
     return (
@@ -614,9 +658,9 @@ export default function AdminDashboard({
         style={
           isOrderDelivered(order.status)
             ? {
-                background: "#2E7D32",
-                color: "#FFFFFF",
-                border: "1px solid #A5D6A7"
+                background: "#FFFFFF",
+                color: "#000000",
+                border: "1px solid rgba(0, 0, 0, 0.15)"
               }
             : {
                 background: "#D4AF37",
@@ -1297,7 +1341,8 @@ export default function AdminDashboard({
           .auth-input-group :global(input) {
             width: 100%;
             box-sizing: border-box;
-            padding: 14px 16px;
+            height: 48px;
+            padding: 0 16px;
             border-radius: 10px;
             border: 1px solid rgba(255, 255, 255, 0.12);
             background: rgba(255, 255, 255, 0.04);
@@ -1305,6 +1350,13 @@ export default function AdminDashboard({
             font-size: 14px;
             outline: none;
             transition: border-color 0.2s ease, box-shadow 0.2s ease;
+            text-align: left;
+            line-height: calc(48px - 2px);
+          }
+
+          .auth-input-group :global(input::placeholder) {
+            text-align: left;
+            color: rgba(255, 255, 255, 0.45);
           }
 
           .auth-input-group :global(input:focus) {
@@ -1419,7 +1471,7 @@ export default function AdminDashboard({
   const getTopSellingCreations = () => {
     const itemsMap = {};
     activeOrders.forEach((order) => {
-      if (!order.createdAt) return;
+      if (!order.createdAt || isOrderCancelled(order.status)) return;
       if (order.itemsList && Array.isArray(order.itemsList)) {
         order.itemsList.forEach((item) => {
           const addonTotal = (item.selected_addons || []).reduce(
@@ -1492,7 +1544,7 @@ export default function AdminDashboard({
       list = list.filter(o => {
         if (orderFilter === "Pending") return isPendingOrderStatus(o.status);
         if (orderFilter === "Delivered") return o.status === "Delivered & Plated" || o.status === "Delivered";
-        if (orderFilter === "Cancelled") return o.status === "Cancelled";
+        if (orderFilter === "Cancelled") return isOrderCancelled(o.status);
         return true;
       });
     }
@@ -1860,18 +1912,9 @@ export default function AdminDashboard({
                 {["All", "Pending", "Delivered", "Cancelled"].map(f => (
                   <button 
                     key={f}
+                    type="button"
                     onClick={() => setOrderFilter(f)}
                     className={`filter-tab-btn ${orderFilter === f ? "active" : ""}`}
-                    style={{
-                      background: orderFilter === f ? "#011E02" : "rgba(255,255,255,0.05)",
-                      color: "#fff",
-                      border: "none",
-                      padding: "6px 12px",
-                      borderRadius: "4px",
-                      fontSize: "12px",
-                      fontWeight: "600",
-                      cursor: "pointer"
-                    }}
                   >
                     {f}
                   </button>
@@ -1916,9 +1959,32 @@ export default function AdminDashboard({
                         </td>
                         <td>{order.date}</td>
                         <td>
-                          <button className="icon-action-btn" onClick={() => setSelectedOrder(order)} title="View full details">
-                            <Eye size={14} />
-                          </button>
+                          <div className="order-row-actions-cell">
+                            <button className="icon-action-btn" onClick={() => setSelectedOrder(order)} title="View full details">
+                              <Eye size={14} />
+                            </button>
+                            {!isOrderCancelled(order.status) ? (
+                              <button
+                                type="button"
+                                className="icon-action-btn delete order-cancel-btn"
+                                disabled={isActionLoading(`order-status-${order.id}`)}
+                                onClick={() => markOrderCancelled(order)}
+                                title="Cancel order"
+                              >
+                                Cancel
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className="icon-action-btn order-undo-btn admin-surface-light"
+                                disabled={isActionLoading(`order-status-${order.id}`)}
+                                onClick={() => undoCancelledOrder(order)}
+                                title="Restore to Pending"
+                              >
+                                Undo
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -2733,9 +2799,10 @@ export default function AdminDashboard({
                         <div className="input-group">
                           <label style={{ fontSize: "11px", color: "rgba(255,255,255,0.6)" }}>Residence Address</label>
                           <textarea 
+                            className="admin-fixed-textarea"
                             value={editingCustomerFields.address} 
                             onChange={(e) => setEditingCustomerFields({ ...editingCustomerFields, address: e.target.value })} 
-                            style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.15)", color: "#fff", padding: "8px", borderRadius: "4px", fontSize: "13px", width: "100%", height: "60px", resize: "none" }}
+                            style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.15)", color: "#fff", borderRadius: "4px", fontSize: "13px", width: "100%" }}
                           />
                           {editingCustomerFields.address && (
                             <AdminAddressMapBlock address={editingCustomerFields.address} compact />
@@ -3361,6 +3428,25 @@ export default function AdminDashboard({
                   <strong>Status:</strong>
                   {renderOrderStatusControl(selectedOrder)}
                 </p>
+                {!isOrderCancelled(selectedOrder.status) ? (
+                  <button
+                    type="button"
+                    className="order-cancel-drawer-btn"
+                    disabled={isActionLoading(`order-status-${selectedOrder.id}`)}
+                    onClick={() => markOrderCancelled(selectedOrder)}
+                  >
+                    Cancel Order
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="order-undo-drawer-btn admin-surface-light"
+                    disabled={isActionLoading(`order-status-${selectedOrder.id}`)}
+                    onClick={() => undoCancelledOrder(selectedOrder)}
+                  >
+                    Undo to Pending
+                  </button>
+                )}
               </div>
 
               <div className="drawer-section">
@@ -3779,6 +3865,26 @@ export default function AdminDashboard({
         .admin-console-layout .chart-card h4 {
           color: #ffffff !important;
         }
+        /* White/light surfaces — black text & icons */
+        .admin-console-layout .admin-surface-light,
+        .admin-console-layout .sidebar-tab-btn.active,
+        .admin-console-layout .sidebar-tab-btn.active span,
+        .admin-console-layout .filter-tab-btn.active,
+        .admin-console-layout .order-status-toggle.is-completed,
+        .admin-console-layout .order-status-toggle.is-undo-pending,
+        .admin-console-layout .icon-action-btn.order-undo-btn {
+          color: #000000 !important;
+          -webkit-text-fill-color: #000000 !important;
+        }
+        .admin-console-layout .sidebar-tab-btn.active svg,
+        .admin-console-layout .order-status-toggle.is-completed svg,
+        .admin-console-layout .order-status-toggle.is-undo-pending svg {
+          color: #000000 !important;
+          stroke: #000000 !important;
+        }
+        .admin-console-layout .admin-surface-light {
+          background: #ffffff !important;
+        }
         .console-custom-table th {
           color: #ffffff !important;
           border-bottom: 1px solid rgba(255, 255, 255, 0.15) !important;
@@ -3911,8 +4017,8 @@ export default function AdminDashboard({
           background: rgba(255, 255, 255, 0.03);
         }
         .sidebar-tab-btn.active {
-          color: #ffffff;
-          background: rgba(1, 30, 2, 0.4);
+          color: #000000 !important;
+          background: #ffffff;
           font-weight: 600;
         }
         .sidebar-footer {
@@ -4145,11 +4251,86 @@ export default function AdminDashboard({
           width: 100%;
           font-size: 12px;
           color-scheme: dark;
+          text-align: left;
+        }
+        .orders-search-date-row input::placeholder {
+          text-align: left;
+          color: rgba(255, 255, 255, 0.45);
+        }
+        .search-box-wrapper input {
+          border: none;
+          background: transparent;
+          color: #fff;
+          outline: none;
+          width: 100%;
+          font-size: 12px;
+          text-align: left;
+          line-height: 28px;
+          min-height: 28px;
+        }
+        .search-box-wrapper input::placeholder {
+          text-align: left;
+          color: rgba(255, 255, 255, 0.45);
         }
         .orders-filters-bar .filter-tabs {
           display: flex;
           gap: 8px;
           flex-wrap: wrap;
+        }
+        .filter-tab-btn {
+          background: rgba(255, 255, 255, 0.05);
+          color: #ffffff;
+          border: none;
+          padding: 6px 12px;
+          border-radius: 4px;
+          font-size: 12px;
+          font-weight: 600;
+          cursor: pointer;
+          transition: background 0.2s ease, color 0.2s ease;
+        }
+        .filter-tab-btn:hover:not(.active) {
+          background: rgba(255, 255, 255, 0.1);
+          color: #ffffff;
+        }
+        .filter-tab-btn.active {
+          background: #ffffff !important;
+          color: #000000 !important;
+          -webkit-text-fill-color: #000000 !important;
+        }
+        .order-status-toggle.is-undo-pending {
+          background: #ffffff !important;
+          border: 1px solid rgba(0, 0, 0, 0.15) !important;
+          color: #000000 !important;
+        }
+        .order-status-toggle.is-undo-pending:hover:not(:disabled) {
+          background: #f0f0f0 !important;
+        }
+        .icon-action-btn.order-undo-btn {
+          background: #ffffff !important;
+          border: 1px solid rgba(0, 0, 0, 0.15) !important;
+          color: #000000 !important;
+        }
+        .icon-action-btn.order-undo-btn:hover:not(:disabled) {
+          background: #f0f0f0 !important;
+        }
+        .order-undo-drawer-btn {
+          margin-top: 10px;
+          padding: 8px 14px;
+          border-radius: 6px;
+          border: 1px solid rgba(0, 0, 0, 0.15);
+          background: #ffffff;
+          color: #000000;
+          font-size: 12px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: background 0.2s, border-color 0.2s;
+        }
+        .order-undo-drawer-btn:hover:not(:disabled) {
+          background: #f0f0f0;
+        }
+        .order-undo-drawer-btn:disabled {
+          opacity: 0.55;
+          cursor: not-allowed;
         }
         .order-id-cell {
           display: flex;
@@ -4209,6 +4390,39 @@ export default function AdminDashboard({
         .icon-action-btn.delete:hover {
           background: rgba(255, 255, 255, 0.2);
           color: #fff;
+        }
+        .order-row-actions-cell {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          flex-wrap: wrap;
+        }
+        .order-cancel-btn {
+          font-size: 10px;
+          font-weight: 700;
+          letter-spacing: 0.04em;
+          padding: 4px 8px;
+          min-width: auto;
+        }
+        .order-cancel-drawer-btn {
+          margin-top: 10px;
+          padding: 8px 14px;
+          border-radius: 6px;
+          border: 1px solid rgba(255, 100, 100, 0.45);
+          background: rgba(255, 80, 80, 0.12);
+          color: #ffb4b4;
+          font-size: 12px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: background 0.2s, border-color 0.2s;
+        }
+        .order-cancel-drawer-btn:hover:not(:disabled) {
+          background: rgba(255, 80, 80, 0.22);
+          border-color: rgba(255, 120, 120, 0.65);
+        }
+        .order-cancel-drawer-btn:disabled {
+          opacity: 0.55;
+          cursor: not-allowed;
         }
         .btn-status-transition {
           border: none;
@@ -4293,16 +4507,18 @@ export default function AdminDashboard({
           color: #ffffff !important;
         }
         .order-status-toggle.is-pending:hover:not(:disabled) {
-          background: rgba(46, 125, 50, 0.35) !important;
-          border-color: rgba(129, 199, 132, 0.55) !important;
+          background: #E8C547 !important;
+          border-color: #F0D875 !important;
+          color: #011E02 !important;
         }
         .order-status-toggle.is-completed {
-          background: rgba(46, 125, 50, 0.45) !important;
-          border-color: rgba(129, 199, 132, 0.65) !important;
-          color: #ffffff !important;
+          background: #ffffff !important;
+          border-color: rgba(0, 0, 0, 0.15) !important;
+          color: #000000 !important;
         }
         .order-status-toggle.is-completed:hover:not(:disabled) {
-          background: rgba(255,255,255,0.16) !important;
+          background: #f0f0f0 !important;
+          color: #000000 !important;
         }
         .special-notes-box { background: rgba(255, 255, 255, 0.02); border-left: 2px solid rgba(255,255,255,0.3); padding: 8px; margin-top: 5px; }
         .drawer-items-list { display: flex; flex-direction: column; gap: 10px; }
@@ -4384,6 +4600,34 @@ export default function AdminDashboard({
           outline: none;
           width: 100%;
           box-sizing: border-box;
+          text-align: left;
+        }
+        .input-group input:not([type="date"]):not([type="time"]):not([type="datetime-local"]) {
+          min-height: 38px;
+          line-height: calc(38px - 2px);
+        }
+        .input-group textarea {
+          height: auto;
+          line-height: 1.5;
+          resize: none;
+        }
+        .input-group textarea[rows="2"]:placeholder-shown {
+          padding-top: calc(8px + 0.75em);
+          padding-bottom: calc(8px - 0.75em);
+        }
+        .input-group textarea[rows="3"]:placeholder-shown {
+          padding-top: calc(8px + 1.5em);
+          padding-bottom: calc(8px - 1.5em);
+        }
+        .input-group textarea[rows="4"]:placeholder-shown {
+          padding-top: calc(8px + 2.25em);
+          padding-bottom: calc(8px - 2.25em);
+        }
+        .input-group input::placeholder,
+        .input-group textarea::placeholder {
+          text-align: left;
+          color: rgba(255, 255, 255, 0.45);
+          line-height: inherit;
         }
         .input-group input:focus, .input-group select:focus, .input-group textarea:focus {
           border-color: #011E02;
