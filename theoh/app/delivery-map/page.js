@@ -11,6 +11,7 @@ import {
   getRestaurantMapLink
 } from "../lib/restaurantLocation";
 import { formatDeliveryPricingLabel } from "../lib/settings";
+import { parseJsonResponse } from "../lib/fetchJson";
 
 export default function DeliveryMapPage() {
   const [userCoins, setUserCoins] = useState(0);
@@ -24,7 +25,7 @@ export default function DeliveryMapPage() {
     }
 
     fetch("/api/menu")
-      .then((res) => res.json())
+      .then((res) => parseJsonResponse(res))
       .then((data) => {
         if (data.success && data.settings) {
           setDeskSettings(data.settings);

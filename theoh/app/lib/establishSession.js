@@ -14,6 +14,7 @@ export async function establishSessionForEmail(email, options = {}) {
     if (!idTokenError) {
       return supabase;
     }
+    console.error("Google idToken sign-in failed:", idTokenError.message);
   }
 
   const { data: linkData, error: linkError } = await supabaseAdmin.auth.admin.generateLink({

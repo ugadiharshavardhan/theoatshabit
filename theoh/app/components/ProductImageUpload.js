@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { validateProductImageFile } from "../lib/productImageValidation";
+import { parseJsonResponse } from "../lib/fetchJson";
 
 /**
  * @param {{
@@ -90,7 +91,7 @@ export default function ProductImageUpload({
         body: formData
       });
 
-      const data = await response.json();
+      const data = await parseJsonResponse(response);
       if (!response.ok || !data.success) {
         throw new Error(data.error || "Failed to upload product image.");
       }

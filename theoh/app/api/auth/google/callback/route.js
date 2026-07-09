@@ -4,15 +4,23 @@ import { establishSessionForEmail } from "@/app/lib/establishSession";
 import { supabase } from "@/app/lib/supabaseClient";
 import { normalizeUserEmail } from "@/app/lib/userAuth";
 import { profileNeedsPhone } from "@/app/lib/userRegistration";
+import { getAppOrigin } from "@/app/lib/appOrigin";
+
+function authErrorRedirect(origin, reason = "unknown") {
+  return NextResponse.redirect(
+    new URL(`/profile?auth=error&reason=${encodeURIComponent(reason)}`, origin)
+  );
+}
 
 export async function GET(request) {
-  const { searchParams, origin } = new URL(request.url);
+  const origin = getAppOrigin(request);
+  const { searchParams } = new URL(request.url);
   const code = searchParams.get("code");
   const stateRaw = searchParams.get("state");
   const oauthError = searchParams.get("error");
 
   if (oauthError || !code) {
-    return NextResponse.redirect(new URL("/profile?auth=error", origin));
+    return authErrorRedirect(origin, oauthError === "access_denied" ? "denied" : "oauth");
   }
 
   let nextPath = "/profile";
@@ -65,6 +73,15 @@ export async function GET(request) {
     return NextResponse.redirect(redirectUrl);
   } catch (error) {
     console.error("Google auth callback error:", error);
-    return NextResponse.redirect(new URL("/profile?auth=error", origin));
+    const message = String(error?.message || "");
+    let reason = "unknown";
+    if (/redirect_uri|invalid_grant|token exchange/i.test(message)) {
+      reason = "redirect";
+    } else if (/not configured|placeholder/i.test(message)) {
+      reason = "config";
+    } else if (/session|signInWithIdToken|verifyOtp|magiclink/i.test(message)) {
+      reason = "session";
+    }
+    return authErrorRedirect(origin, reason);
   }
 }

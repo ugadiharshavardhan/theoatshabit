@@ -153,7 +153,6 @@ const isPendingOrderStatus = (status) => {
 const ADMIN_TAB_SESSION_KEY = "theoh_admin_tab_session";
 
 export default function AdminDashboard({ 
-  menuItems = [], 
   activeOrders = [], 
   stats = null,
   logs = [],
@@ -519,7 +518,7 @@ export default function AdminDashboard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload)
       });
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (data.success) {
         if (onRefreshData) onRefreshData(activeTab);
         return { success: true, data: data.data };
@@ -770,7 +769,7 @@ export default function AdminDashboard({
           }
         })
       });
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (!data.success) {
         // Revert on failure
         setLocalProducts(prev =>
@@ -2823,7 +2822,7 @@ export default function AdminDashboard({
                                     deliveryAddress: editingCustomerFields.address
                                   })
                                 });
-                                const resData = await res.json();
+                                const resData = await parseJsonResponse(res);
                                 if (resData.success) {
                                   setSelectedCustomer({
                                     ...selectedCustomer,

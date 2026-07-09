@@ -17,6 +17,10 @@ import { enrichSizesWithPortions } from "./productPortions";
  * returning them formatted for the frontend client-side rendering.
  */
 export async function getMenu() {
+  if (!supabase) {
+    throw new Error("Database is not configured. Check SUPABASE env vars.");
+  }
+
   const { data, error } = await supabase
     .from("products")
     .select(`
@@ -89,39 +93,27 @@ export async function getMenu() {
 }
 
 /**
- * Fetch upcoming items for the marquee. If the table doesn't exist yet, returns a fallback array.
+ * Fetch upcoming items for the marquee from the database only.
  */
 export async function getUpcomingItems() {
-  const fallbackItems = [
-    { name: 'Matcha Green Tea Oats', description: 'Our newest creation featuring premium culinary matcha, chia seeds, and fresh berries.', image: '/upcoming_matcha_oats.png' },
-    { name: 'Artisan Chia Pudding', description: 'A luxurious chia seed pudding layered with seasonal exotic fruits and organic honey.', image: '/upcoming_chia_pudding.png' },
-    { name: 'Reserve Cold Brew', description: '18-hour steeped cold brew coffee finished with a sweet cream swirl.', image: '/upcoming_cold_brew.png' }
-  ];
-
   try {
     const { data, error } = await supabase
-      .from('upcoming_items')
-      .select('*')
-      .order('created_at', { ascending: false });
-    
+      .from("upcoming_items")
+      .select("*")
+      .order("created_at", { ascending: false });
+
     if (error) {
-      console.warn("Table upcoming_items not found or error fetching. Using fallback data.", error.message);
-      return fallbackItems.map((item) => ({
-        ...item,
-        image: resolveProductImage(item.image, "Oats", item.name)
-      }));
+      console.warn("Could not fetch upcoming_items:", error.message);
+      return [];
     }
-    
-    return (data && data.length > 0 ? data : fallbackItems).map((item) => ({
+
+    return (data || []).map((item) => ({
       ...item,
-      image: resolveProductImage(item.image, "Oats", item.name)
+      image: resolveProductImage(item.image, "Oats", item.name),
     }));
   } catch (err) {
-    console.warn("Exception fetching upcoming_items. Using fallback.", err);
-    return fallbackItems.map((item) => ({
-      ...item,
-      image: resolveProductImage(item.image, "Oats", item.name)
-    }));
+    console.warn("Exception fetching upcoming_items:", err);
+    return [];
   }
 }
 

@@ -1,11 +1,34 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Image from "next/image";
 import { Lock, Mail, User, Eye, EyeOff } from "lucide-react";
 import { createClient } from "@/app/lib/supabase/browser";
 import { BRAND_LOGO } from "@/app/lib/productImages";
 import LoadingButton from "./LoadingButton";
+import { parseJsonResponse } from "@/app/lib/fetchJson";
+
+function getGoogleAuthErrorMessage(auth, reason) {
+  if (auth === "signup_required") {
+    return "No account found with this email. Please sign up before signing in.";
+  }
+  if (auth !== "error") return "";
+
+  switch (reason) {
+    case "denied":
+      return "Google sign-in was cancelled. Please try again.";
+    case "redirect":
+      return "Google sign-in failed: redirect URL mismatch. Add your production callback URL in Google Cloud Console.";
+    case "config":
+      return "Google sign-in is not configured on the server. Check GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET on Vercel.";
+    case "session":
+      return "Google account verified, but we could not start your session. Try email sign-in or contact support.";
+    case "oauth":
+      return "Google sign-in was interrupted. Please try again.";
+    default:
+      return "Google sign-in failed. Please try again or use email and password.";
+  }
+}
 
 export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
   const [mode, setMode] = useState("signin");
@@ -20,13 +43,37 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [oauthErrorMsg, setOauthErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
 
   const isModal = variant === "modal";
   const isForgotFlow = mode.startsWith("forgot-");
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const params = new URLSearchParams(window.location.search);
+    const auth = params.get("auth");
+    const reason = params.get("reason") || "";
+    const message = getGoogleAuthErrorMessage(auth, reason);
+
+    if (message) {
+      setOauthErrorMsg(message);
+      setMode("signin");
+    }
+
+    if (auth || reason) {
+      params.delete("auth");
+      params.delete("reason");
+      const query = params.toString();
+      const nextUrl = `${window.location.pathname}${query ? `?${query}` : ""}`;
+      window.history.replaceState({}, document.title, nextUrl);
+    }
+  }, []);
+
   const resetMessages = () => {
     setErrorMsg("");
+    setOauthErrorMsg("");
     setSuccessMsg("");
   };
 
@@ -35,7 +82,7 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
       method: "POST",
       cache: "no-store",
     });
-    return res.json();
+    return parseJsonResponse(res);
   };
 
   const signOutIfUnregistered = async () => {
@@ -72,7 +119,7 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
             fullName: fullName.trim(),
           }),
         });
-        const registerData = await res.json();
+        const registerData = await parseJsonResponse(res);
         if (!registerData.success) {
           throw new Error(registerData.error || "Registration failed.");
         }
@@ -101,7 +148,7 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim() }),
       });
-      const checkData = await checkRes.json();
+      const checkData = await parseJsonResponse(checkRes);
 
       if (!checkData.registered) {
         setErrorMsg("No account found. Please sign up before signing in.");
@@ -153,7 +200,7 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim() }),
       });
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (!data.success) {
         throw new Error(data.error || "Could not send reset code.");
       }
@@ -183,7 +230,7 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim(), otp: otp.trim() }),
       });
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (!data.success) {
         throw new Error(data.error || "Invalid OTP.");
       }
@@ -222,7 +269,7 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
           newPassword,
         }),
       });
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (!data.success) {
         throw new Error(data.error || "Could not update password.");
       }
@@ -244,6 +291,7 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
   const handleGoogleSignIn = () => {
     if (googleLoading) return;
     setErrorMsg("");
+    setOauthErrorMsg("");
     setGoogleLoading(true);
 
     const next = encodeURIComponent(
@@ -510,6 +558,8 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
                   <span>or</span>
                 </div>
 
+                {oauthErrorMsg && <p className="user-auth-error user-auth-oauth-error">{oauthErrorMsg}</p>}
+
                 <button
                   type="button"
                   className="user-auth-google-btn"
@@ -567,6 +617,9 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
 
       <style jsx>{`
         .user-auth-overlay {
+          width: 100%;
+          max-width: 100%;
+          box-sizing: border-box;
           min-height: ${isModal ? "auto" : "auto"};
           display: flex;
           align-items: center;
@@ -580,8 +633,10 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
 
         .user-auth-card {
           width: 100%;
-          max-width: 860px;
+          max-width: min(860px, 100%);
           min-height: 0;
+          min-width: 0;
+          box-sizing: border-box;
           display: grid;
           grid-template-columns: 1fr 1fr;
           border-radius: 18px;
@@ -631,11 +686,13 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
           align-items: center;
           justify-content: center;
           padding: 28px 24px;
+          min-width: 0;
         }
 
         .login-form-inner {
           width: 100%;
           max-width: 340px;
+          min-width: 0;
         }
 
         .login-header-icon {
@@ -667,6 +724,11 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
           font-size: 13px;
           line-height: 1.45;
           margin: 4px 0 14px;
+          overflow-wrap: anywhere;
+        }
+
+        .user-auth-oauth-error {
+          margin: 0 0 12px;
         }
 
         .login-form-inner .user-auth-success {
@@ -702,11 +764,15 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
           align-items: center;
           gap: 10px;
           min-height: 44px;
+          width: 100%;
+          max-width: 100%;
+          min-width: 0;
           padding: 0 12px;
           border: 1px solid rgba(0, 0, 0, 0.12);
           border-radius: 10px;
           background: #fafafa;
           transition: border-color 0.2s ease, box-shadow 0.2s ease;
+          box-sizing: border-box;
         }
 
         .user-auth-input-shell:focus-within {
@@ -798,6 +864,7 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
 
         .user-auth-google-btn {
           width: 100%;
+          max-width: 100%;
           display: flex;
           align-items: center;
           justify-content: center;
@@ -814,6 +881,7 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
           cursor: pointer;
           box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
           transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+          box-sizing: border-box;
         }
 
         .user-auth-google-btn:hover:not(:disabled) {
@@ -859,24 +927,120 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
         }
 
         @media (max-width: 768px) {
+          .user-auth-overlay {
+            align-items: flex-start;
+            justify-content: center;
+            padding: 0;
+          }
+
+          .user-auth-overlay-modal {
+            padding: 0;
+          }
+
           .user-auth-card {
             grid-template-columns: 1fr;
             min-height: auto;
+            overflow: visible;
+            border-radius: 14px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
           }
 
           .login-brand-panel {
-            padding: 20px 20px 12px;
-            border-right: none;
-            border-bottom: 1px solid rgba(1, 46, 2, 0.12);
-          }
-
-          .login-logo-ring {
-            width: 110px;
-            height: 110px;
+            display: none;
           }
 
           .login-form-panel {
-            padding: 20px 20px 24px;
+            align-items: stretch;
+            padding: 14px 14px 16px;
+          }
+
+          .login-form-inner {
+            max-width: 100%;
+          }
+
+          .login-header-icon {
+            display: none;
+          }
+
+          .login-form-inner h3 {
+            font-size: 19px;
+            margin-bottom: 4px;
+          }
+
+          .user-auth-subtitle {
+            font-size: 12px;
+            line-height: 1.35;
+            margin-bottom: 12px;
+          }
+
+          .user-auth-field {
+            gap: 4px;
+            margin-bottom: 10px;
+          }
+
+          .user-auth-field label {
+            font-size: 11px;
+          }
+
+          .user-auth-input-shell {
+            min-height: 40px;
+            padding: 0 10px;
+          }
+
+          .user-auth-input {
+            height: 38px;
+            font-size: 16px;
+          }
+
+          .auth-submit-wrap {
+            margin-top: 4px;
+          }
+
+          .user-auth-divider {
+            margin: 10px 0;
+          }
+
+          .user-auth-google-btn {
+            min-height: 42px;
+            font-size: 13px;
+          }
+
+          .user-auth-switch {
+            margin-top: 10px;
+            line-height: 1.4;
+            font-size: 12px;
+          }
+
+          .login-form-inner .user-auth-error,
+          .login-form-inner .user-auth-success {
+            margin: 2px 0 10px;
+            font-size: 12px;
+          }
+
+          .user-auth-oauth-error {
+            margin: 0 0 10px;
+          }
+        }
+
+        @media (max-width: 480px) {
+          .user-auth-overlay {
+            padding: 0;
+          }
+
+          .login-form-panel {
+            padding: 12px 12px 14px;
+          }
+
+          .login-form-inner h3 {
+            font-size: 17px;
+          }
+
+          .user-auth-subtitle {
+            margin-bottom: 10px;
+          }
+
+          .user-auth-field {
+            margin-bottom: 8px;
           }
         }
       `}</style>

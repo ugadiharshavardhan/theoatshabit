@@ -1,24 +1,37 @@
+function isHtmlResponse(text) {
+  const trimmed = text.trimStart();
+  return trimmed.startsWith("<!DOCTYPE") || trimmed.startsWith("<html");
+}
+
 export async function parseJsonResponse(res) {
-  const contentType = res.headers.get("content-type") || "";
   const text = await res.text();
 
-  if (!contentType.includes("application/json")) {
-    if (text.trimStart().startsWith("<!DOCTYPE") || text.trimStart().startsWith("<html")) {
-      throw new Error(
-        `Server returned HTML instead of JSON (${res.status}). Run "npm run dev" from the theoh folder.`
-      );
+  if (!text) {
+    if (!res.ok) {
+      throw new Error(`Request failed (${res.status}).`);
     }
-    throw new Error(text || `Unexpected response (${res.status}).`);
+    return null;
+  }
+
+  if (isHtmlResponse(text)) {
+    throw new Error(
+      `Server returned HTML instead of JSON (${res.status}). Run "npm run dev" from the theoh folder and confirm API routes are deployed.`
+    );
   }
 
   try {
-    return text ? JSON.parse(text) : null;
+    return JSON.parse(text);
   } catch {
-    if (text.trimStart().startsWith("<!DOCTYPE") || text.trimStart().startsWith("<html")) {
-      throw new Error(
-        `Server returned HTML instead of JSON (${res.status}). Run "npm run dev" from the theoh folder.`
-      );
-    }
-    throw new Error(`Invalid JSON response (${res.status}).`);
+    throw new Error(
+      res.ok
+        ? `Invalid JSON response (${res.status}).`
+        : `Request failed (${res.status}): ${text.slice(0, 200)}`
+    );
   }
+}
+
+export async function fetchJson(url, options) {
+  const res = await fetch(url, options);
+  const data = await parseJsonResponse(res);
+  return { res, data };
 }

@@ -301,7 +301,8 @@ button {
 @media (max-width: 768px) {
   .profile-page-main {
     margin-top: 64px;
-    padding: 16px 4% 40px;
+    padding: 12px 12px 32px;
+    overflow-x: hidden;
   }
 
   .dashboard-header {
@@ -311,7 +312,7 @@ button {
 
 @media (max-width: 480px) {
   .profile-page-main {
-    padding: 12px 3% 32px;
+    padding: 8px 10px 24px;
   }
 }
 

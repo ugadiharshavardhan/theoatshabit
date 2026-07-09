@@ -9,6 +9,7 @@ import { hasMapLinkInAddress, getDeliveryRouteMapEmbedUrl, getDeliveryRouteMapLi
 import { calculateCoinsEarned } from "../lib/coins";
 import { getSettingNumber, hasSettingsLoaded, canRedeemCoins, getCoinsRedemptionSettings, getDeliveryPricingSettings, formatDeliveryPricingLabel } from "../lib/settings";
 import { getDeliveryTimeSlots, filterAvailableTimeSlots } from "../lib/deliveryTimeSlots";
+import { parseJsonResponse } from "../lib/fetchJson";
 
 export default function CheckoutStepper({ 
   orderSummary, 
@@ -246,7 +247,7 @@ export default function CheckoutStepper({
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ address: addressData.location })
           });
-          const data = await res.json();
+          const data = await parseJsonResponse(res);
           if (!cancelled && data.success) {
             setDeliveryFeeInfo({
               deliveryFee: data.deliveryFee,
@@ -373,7 +374,7 @@ export default function CheckoutStepper({
             deliveryAddress: getCheckoutDeliveryAddress()
           })
         });
-        const data = await res.json();
+        const data = await parseJsonResponse(res);
         if (cancelled) return;
         if (data.success) {
           setServerTotals(data.totals);
@@ -592,7 +593,7 @@ export default function CheckoutStepper({
     if (cleanPhone.length < 10) return;
 
     fetch(`/api/user?phone=${cleanPhone}`)
-      .then((res) => res.json())
+      .then((res) => parseJsonResponse(res))
       .then((data) => {
         if (!data.success) return;
         if (data.wallet) setUserOrderCount(data.wallet.orderCount || 0);
@@ -985,7 +986,7 @@ export default function CheckoutStepper({
                 })
               });
 
-              const verifyData = await verifyRes.json();
+              const verifyData = await parseJsonResponse(verifyRes);
               if (!verifyData.success) {
                 showAlert("Payment Verification Error: " + verifyData.error);
                 setPaymentStatus("idle");

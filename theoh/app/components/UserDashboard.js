@@ -18,6 +18,7 @@ import { isActiveOrderStatus, isPreviousOrderStatus, isDeliveredOrderStatus } fr
 import { repeatOrderItemsToCart } from "../lib/repeatOrder";
 import { notifyCartUpdate } from "./CartFloatingBar";
 import LoadingButton from "./LoadingButton";
+import { parseJsonResponse } from "@/app/lib/fetchJson";
 
 function getDisplayAddress(addr) {
   return normalizeProfileAddress(addr);
@@ -36,14 +37,15 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
   const [deskSettings, setDeskSettings] = useState(null);
   const [deskSettingsLoading, setDeskSettingsLoading] = useState(true);
   const [menuItems, setMenuItems] = useState([]);
+  const [menuReady, setMenuReady] = useState(false);
   const [repeatOrderId, setRepeatOrderId] = useState(null);
   const [syncLoading, setSyncLoading] = useState(false);
   const [saveAddressLoading, setSaveAddressLoading] = useState(false);
   const [phoneModalOpen, setPhoneModalOpen] = useState(false);
 
   useEffect(() => {
-    fetch("/api/menu")
-      .then((res) => res.json())
+    fetch("/api/menu", { cache: "no-store" })
+      .then((res) => parseJsonResponse(res))
       .then((data) => {
         if (data.success && data.settings) {
           setDeskSettings(data.settings);
@@ -53,7 +55,10 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
         }
       })
       .catch((err) => console.error("Failed to load desk settings:", err))
-      .finally(() => setDeskSettingsLoading(false));
+      .finally(() => {
+        setDeskSettingsLoading(false);
+        setMenuReady(true);
+      });
   }, []);
 
   const onFetchProfileRef = useRef(onFetchProfile);
@@ -64,7 +69,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
       method: "POST",
       cache: "no-store",
     });
-    return res.json();
+    return parseJsonResponse(res);
   }, []);
 
   const signOutIfUnregistered = useCallback(async () => {
@@ -83,7 +88,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
   const loadAuthenticatedProfile = useCallback(async () => {
     try {
       const res = await fetch("/api/user", { cache: "no-store" });
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (data.success) {
         setSyncedProfile({
           customerName: data.wallet.customerName,
@@ -208,7 +213,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
     if (!active) return null;
     try {
       const res = await fetch(`/api/user?phone=${encodeURIComponent(active)}`);
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (data.success) {
         setSyncedProfile({
           customerName: data.wallet.customerName,
@@ -307,7 +312,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
           customerName: editName.trim(),
         }),
       });
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (data.success) {
         await loadAuthenticatedProfile();
         setIsEditingProfile(false);
@@ -365,7 +370,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
           deliveryAddress: editAddress.trim()
         })
       });
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (data.success) {
         setPhoneInput(phoneToSave);
         setSyncedProfile({
@@ -455,16 +460,17 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
 
   const loadMenuItems = async () => {
     try {
-      const res = await fetch("/api/menu");
-      const data = await res.json();
+      const res = await fetch("/api/menu", { cache: "no-store" });
+      const data = await parseJsonResponse(res);
       if (data.success && Array.isArray(data.menu)) {
         setMenuItems(data.menu);
+        setMenuReady(true);
         return data.menu;
       }
     } catch (err) {
       console.error("Failed to load menu for repeat order:", err);
     }
-    return menuItems;
+    return [];
   };
 
   const handleRepeatOrder = async (order) => {
@@ -487,7 +493,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
         return;
       }
 
-      const menu = await loadMenuItems();
+      const menu = menuReady && menuItems.length ? menuItems : await loadMenuItems();
       if (!menu.length) {
         setErrorMsg("Menu unavailable. Please try again.");
         return;

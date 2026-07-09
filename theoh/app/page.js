@@ -20,26 +20,13 @@ import { reconcileCartWithMenu } from "./lib/checkoutPricingShared";
 import { getRestaurantMapLink } from "./lib/restaurantLocation";
 import { getHeroVideoUrl } from "./lib/heroMedia";
 import HeroBrandLogo from "./components/HeroBrandLogo";
-import { resolveProductImage, BRAND_LOGO, HERO_FALLBACK_IMAGE } from "./lib/productImages";
+import { BRAND_LOGO, HERO_FALLBACK_IMAGE } from "./lib/productImages";
 import SafeImage from "./components/SafeImage";
 import HeroInteractiveText from "./components/HeroInteractiveText";
 import { parseJsonResponse } from "./lib/fetchJson";
 import { hasCompletedAppBoot, markAppBootComplete } from "./lib/appBoot";
 import { notifyCartUpdate } from "./components/CartFloatingBar";
 import { readUserCart, writeUserCart } from "./lib/userSessionStorage";
-
-const INITIAL_MENU = [
-  { id: 1, name: "All Mix Oats (Fruits & Nuts)", price: 180.00, calories: 350, rating: 4.8, category: "Oats", subCategory: "oats signature", description: "Premium oats packed with a healthy mix of dry nuts and delicious fresh seasonal fruits.", image: resolveProductImage("/all_mix_oats.png", "Oats", "All Mix Oats (Fruits & Nuts)"), inStock: true },
-  { id: 2, name: "Fruit Oats", price: 150.00, calories: 290, rating: 4.7, category: "Oats", subCategory: "regular", description: "Soaked oats topped with fresh apples, bananas, grapes, and berries.", image: resolveProductImage("/fruit_oats.png", "Oats", "Fruit Oats"), inStock: true },
-  { id: 3, name: "High Protein Oats Chocolate", price: 210.00, calories: 420, rating: 4.9, category: "Oats", subCategory: "oats signature", description: "Chocolate infused rolled oats boosted with premium whey protein, dark chocolate chips, and banana.", image: resolveProductImage("/chocolate_oats.png", "Oats", "High Protein Oats Chocolate"), inStock: true },
-  { id: 4, name: "Muesli", price: 130.00, calories: 310, rating: 4.6, category: "Oats", subCategory: "regular", description: "Toasted muesli mix served with chilled almond milk, dry raisins, and pumpkin seeds.", image: resolveProductImage("/muesli.png", "Oats", "Muesli"), inStock: true },
-  { id: 5, name: "Plain Oats (Soaked/Boiled)", price: 90.00, calories: 220, rating: 4.5, category: "Oats", subCategory: "regular", description: "Simple, wholesome plain oats boiled to perfection or soaked overnight.", image: resolveProductImage("/plain_oats.png", "Oats", "Plain Oats (Soaked/Boiled)"), inStock: true },
-  { id: 6, name: "Brown Bread", price: 80.00, calories: 150, rating: 4.6, category: "Breads", description: "Freshly baked artisanal brown bread loaf, sliced and toasted.", image: resolveProductImage("/brown_bread.png", "Breads", "Brown Bread"), inStock: true },
-  { id: 7, name: "Multi Grain Bread", price: 100.00, calories: 180, rating: 4.7, category: "Breads", description: "Artisan bread packed with wholesome seeds, oats, and grains.", image: resolveProductImage("/multi_grain_bread.png", "Breads", "Multi Grain Bread"), inStock: true },
-  { id: 8, name: "Whole Wheat Bread", price: 90.00, calories: 160, rating: 4.6, category: "Breads", description: "Artisan baked 100% whole wheat sliced bread loaf.", image: resolveProductImage("/whole_wheat_bread.png", "Breads", "Whole Wheat Bread"), inStock: true },
-  { id: 12, name: "Classic Chocolate Chip Cookie", price: 90.00, calories: 250, rating: 4.8, category: "Cookies", description: "Freshly baked artisan cookie loaded with premium dark and milk chocolate chips.", image: resolveProductImage("/chocolate_chip_cookie.png", "Cookies", "Classic Chocolate Chip Cookie"), inStock: true },
-  { id: 13, name: "Oatmeal Raisin Cookie", price: 80.00, calories: 220, rating: 4.8, category: "Cookies", description: "Chewy organic rolled oats cookie with raisins and a hint of sweet cinnamon.", image: resolveProductImage("/oatmeal_raisin_cookie.png", "Cookies", "Oatmeal Raisin Cookie"), inStock: true }
-];
 
 /** Persists hero video load state across dashboard/checkout unmounts */
 const heroVideoSessionCache = {
@@ -111,11 +98,11 @@ export default function Home() {
   const [activeDashboard, setActiveDashboard] = useState(null); // 'user', null (main page)
 
   // Catalog state
-  const [menuItems, setMenuItems] = useState(INITIAL_MENU);
+  const [menuItems, setMenuItems] = useState([]);
   const [upcomingItems, setUpcomingItems] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [selectedOatsSub, setSelectedOatsSub] = useState("regular");
-  const [favorites, setFavorites] = useState([1, 3]);
+  const [favorites, setFavorites] = useState([]);
 
   // Cart & checkout state
   const [cart, setCart] = useState([]);
@@ -167,11 +154,12 @@ export default function Home() {
   const settingsLoading = !menuBootReady;
 
   const applyMenuPayload = (data) => {
-    if (!data?.success) return;
+    if (!data?.success || !Array.isArray(data.menu)) return false;
     setMenuItems(data.menu);
     setSettings(data.settings || {});
     setActiveCoupons(data.coupons || []);
     if (data.upcomingItems) setUpcomingItems(data.upcomingItems);
+    return true;
   };
 
   const applyProfilePayload = (data) => {
@@ -240,13 +228,14 @@ export default function Home() {
       return;
     }
 
-    setCart(readUserCart(user.id));
+    const storedCart = readUserCart(user.id);
+    setCart(menuItems.length ? reconcileCartWithMenu(storedCart, menuItems) : storedCart);
 
     fetch("/api/user", { cache: "no-store" })
       .then((res) => parseJsonResponse(res))
       .then((data) => applyProfilePayload(data))
       .catch((err) => console.error("Failed to load authenticated profile:", err));
-  }, [authLoading, isProfileComplete, user?.id]);
+  }, [authLoading, isProfileComplete, user?.id, menuItems]);
 
   useEffect(() => {
     const clearSessionState = () => {
@@ -942,6 +931,9 @@ export default function Home() {
       : filteredMenuItems;
 
   const getCatalogEmptyMessage = () => {
+    if (menuBootReady && menuItems.length === 0) {
+      return "Menu is temporarily unavailable. Please refresh the page.";
+    }
     if (selectedCategory === "Favorites") {
       return "There are no favorite items yet. Tap the heart on any dish to save it here.";
     }
@@ -975,7 +967,7 @@ export default function Home() {
           message: contactForm.notes.trim()
         })
       });
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (data.success) {
         setContactSubmitted(true);
         setContactForm({ name: "", email: "", notes: "" });
@@ -1232,7 +1224,11 @@ export default function Home() {
 
             {/* Catalog Grid */}
             <div className={`catalog-products-grid ${selectedCategory === "Oats" ? "animate-fade-in" : ""}`}>
-              {displayMenuItems.length === 0 ? (
+              {!menuBootReady ? (
+                <div className="menu-catalog-loading" aria-live="polite" aria-busy="true">
+                  <div className="loading-spinner-luxury" aria-hidden="true" />
+                </div>
+              ) : displayMenuItems.length === 0 ? (
                 <div className="catalog-empty-state">
                   <p className="catalog-empty-title">Nothing here yet</p>
                   <p className="catalog-empty-desc">{getCatalogEmptyMessage()}</p>

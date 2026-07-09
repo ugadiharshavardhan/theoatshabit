@@ -1507,7 +1507,13 @@
     gap: 10px;
   }
 
-  .checkout-datetime-group .checkout-datetime-input {
+  .checkout-datetime-group .checkout-datetime-input[type="date"] {
+    height: 48px;
+    min-height: 48px;
+    font-size: 16px;
+  }
+
+  .checkout-datetime-group select.checkout-datetime-input {
     height: 42px;
     min-height: 42px;
     font-size: 0.8rem;
@@ -3203,12 +3209,34 @@
   line-height: normal;
   box-sizing: border-box;
   transition: var(--transition-fast);
-  -webkit-appearance: none;
-  appearance: none;
 }
 
 .checkout-datetime-group .checkout-datetime-input[type="date"] {
-  padding-right: 10px;
+  display: block;
+  -webkit-appearance: auto;
+  appearance: auto;
+  padding-right: 8px;
+  text-align: left;
+  color-scheme: light;
+}
+
+.checkout-datetime-group .checkout-datetime-input[type="date"]::-webkit-date-and-time-value {
+  text-align: left;
+  min-height: 1.2em;
+}
+
+.checkout-datetime-group .checkout-datetime-input[type="date"]::-webkit-calendar-picker-indicator {
+  opacity: 1;
+  display: block;
+  width: 1.2rem;
+  height: 1.2rem;
+  cursor: pointer;
+  margin-left: 4px;
+}
+
+.checkout-datetime-group select.checkout-datetime-input {
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 .checkout-datetime-group select.checkout-datetime-input {
@@ -3454,6 +3482,22 @@ textarea {
   border-top-color: var(--accent-gold);
   border-radius: 50%;
   animation: spinner-rot 1s linear infinite;
+}
+
+.menu-catalog-loading {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 220px;
+  padding: 48px 20px;
+}
+
+@media (max-width: 768px) {
+  .menu-catalog-loading {
+    min-height: 180px;
+    padding: 36px 16px;
+  }
 }
 
 @keyframes spinner-rot {
@@ -6146,11 +6190,18 @@ textarea {
   }
 
   .checkout-datetime-row {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr;
     gap: 10px;
   }
 
-  .checkout-datetime-group .checkout-datetime-input {
+  .checkout-datetime-group .checkout-datetime-input[type="date"] {
+    height: 48px;
+    min-height: 48px;
+    font-size: 16px;
+    padding: 0 10px;
+  }
+
+  .checkout-datetime-group select.checkout-datetime-input {
     height: 44px;
     min-height: 44px;
     font-size: 0.82rem;

@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { X, Phone, ShieldCheck } from "lucide-react";
 import { isValidPhone } from "../lib/phone";
+import { parseJsonResponse } from "../lib/fetchJson";
 
 export default function PhoneAccessModal({ isOpen, onClose, onVerified, initialPhone = "" }) {
   const [phoneInput, setPhoneInput] = useState("");
@@ -28,7 +29,7 @@ export default function PhoneAccessModal({ isOpen, onClose, onVerified, initialP
 
     try {
       const res = await fetch(`/api/user?phone=${encodeURIComponent(trimmed)}`);
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
 
       if (!data.success) {
         setErrorMsg(data.error || "Could not verify your number. Please try again.");

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Phone } from "lucide-react";
 import LoadingButton from "./LoadingButton";
+import { parseJsonResponse } from "@/app/lib/fetchJson";
 
 export default function PhoneRequiredModal({ isOpen, onComplete }) {
   const [phone, setPhone] = useState("");
@@ -30,7 +31,7 @@ export default function PhoneRequiredModal({ isOpen, onComplete }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ phone: phoneToSave }),
       });
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (!data.success) {
         throw new Error(data.error || "Failed to save phone number.");
       }

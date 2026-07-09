@@ -107,7 +107,7 @@ export async function GET(request) {
           email: authProfile?.email || authEmail || null,
           authProvider: authProfile?.auth_provider || "email",
           deliveryAddress: normalizeProfileAddress(authProfile?.delivery_address),
-          favorites: authProfile?.favorites || [1, 3],
+          favorites: authProfile?.favorites || [],
         },
         orders: [],
         addresses: authProfile?.delivery_address
@@ -130,7 +130,7 @@ export async function GET(request) {
     let email = authEmail || null;
     let authProvider = "email";
     let deliveryAddress = null;
-    let favorites = [1, 3];
+    let favorites = [];
 
     // Try fetching from user_details table
     let userProfile = authProfile || null;
@@ -163,7 +163,7 @@ export async function GET(request) {
       email = userProfile.email || email;
       authProvider = userProfile.auth_provider || "email";
       deliveryAddress = normalizeProfileAddress(userProfile.delivery_address);
-      favorites = userProfile.favorites || [1, 3];
+      favorites = userProfile.favorites || [];
     } else {
       // Fallback to PROFILE order row (saved profile only — not checkout orders)
       let profileOrder = null;
@@ -190,7 +190,7 @@ export async function GET(request) {
           try {
             favorites = JSON.parse(profileOrder.special_instructions);
           } catch (e) {
-            favorites = [1, 3];
+            favorites = [];
           }
         }
       }
@@ -421,7 +421,7 @@ export async function POST(request) {
     const profileId = `PROFILE-${normalizedPhone}`;
     let existingName = "User";
     let existingAddress = "";
-    let existingInstructions = JSON.stringify([1, 3]);
+    let existingInstructions = JSON.stringify([]);
 
     const { data: existingProfile } = await supabase
       .from("orders")
@@ -432,7 +432,7 @@ export async function POST(request) {
     if (existingProfile) {
       existingName = existingProfile.customer_name;
       existingAddress = existingProfile.delivery_address;
-      existingInstructions = existingProfile.special_instructions || JSON.stringify([1, 3]);
+      existingInstructions = existingProfile.special_instructions || JSON.stringify([]);
     }
 
     const finalName = customerName !== undefined ? customerName : existingName;

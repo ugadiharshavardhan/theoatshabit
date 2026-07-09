@@ -10,7 +10,6 @@ const DEFAULT_TODAY_RANGE = { preset: "today", from: "", to: "" };
 const DATE_FILTERED_SECTIONS = new Set(["dashboard", "orders", "customers", "payments", "coins"]);
 
 export default function AdminPage() {
-  const [menuItems, setMenuItems] = useState([]);
   const [activeOrders, setActiveOrders] = useState([]);
   const [adminStats, setAdminStats] = useState(null);
   const [adminLogs, setAdminLogs] = useState([]);
@@ -228,7 +227,7 @@ export default function AdminPage() {
           statusClass
         })
       });
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (data.success) {
         fetchAdminData({ section: "orders", playChime: false });
       }
@@ -240,7 +239,6 @@ export default function AdminPage() {
   return (
     <div style={{ background: "#0A0B09", minHeight: "100vh", padding: "0" }}>
       <AdminDashboard
-        menuItems={menuItems}
         activeOrders={activeOrders}
         stats={adminStats}
         logs={adminLogs}

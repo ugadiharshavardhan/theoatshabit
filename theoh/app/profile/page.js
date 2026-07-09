@@ -6,31 +6,15 @@ import Footer from "../components/Footer";
 import UserDashboard from "../components/UserDashboard";
 import { useAuth } from "../hooks/useAuth";
 import { readUserCart } from "../lib/userSessionStorage";
+import { parseJsonResponse } from "../lib/fetchJson";
 
 export default function ProfilePage() {
   const { user, isProfileComplete, loading: authLoading } = useAuth();
   const [userCoins, setUserCoins] = useState(0);
   const [orderHistory, setOrderHistory] = useState([]);
   const [syncedPhone, setSyncedPhone] = useState("");
-  const [favorites, setFavorites] = useState([1, 3]);
+  const [favorites, setFavorites] = useState([]);
   const [cart, setCart] = useState([]);
-  const [authError, setAuthError] = useState(false);
-  const [authMessage, setAuthMessage] = useState("");
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    const authParam = params.get("auth");
-    setAuthError(authParam === "error");
-
-    if (authParam === "signup_required") {
-      setAuthMessage("No account found with this email. Please sign up before signing in.");
-    } else if (authParam === "phone_required") {
-      setAuthMessage("");
-    } else {
-      setAuthMessage("");
-    }
-  }, []);
 
   useEffect(() => {
     if (authLoading) return;
@@ -46,7 +30,7 @@ export default function ProfilePage() {
     setCart(readUserCart(user.id));
 
     fetch("/api/user", { cache: "no-store" })
-      .then((res) => res.json())
+      .then((res) => parseJsonResponse(res))
       .then((data) => {
         if (!data.success) return;
         setUserCoins(data.wallet.balance);
@@ -101,14 +85,6 @@ export default function ProfilePage() {
         setActiveSection={() => {}}
       />
       <main className="profile-page-main">
-        {authError && (
-          <p className="dashboard-msg dashboard-msg-error profile-auth-error">
-            Google sign-in failed. Please try again or use email and password.
-          </p>
-        )}
-        {authMessage && (
-          <p className="dashboard-msg dashboard-msg-error profile-auth-error">{authMessage}</p>
-        )}
         <UserDashboard
           userCoins={userCoins} 
           orderHistory={orderHistory} 

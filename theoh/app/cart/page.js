@@ -19,6 +19,8 @@ import { getItemBaseName } from "../lib/cartDisplay";
 import ItemSizeBadge from "../components/ItemSizeBadge";
 import { notifyCartUpdate } from "../components/CartFloatingBar";
 import { readUserCart, writeUserCart } from "../lib/userSessionStorage";
+import { reconcileCartWithMenu } from "../lib/checkoutPricingShared";
+import { parseJsonResponse } from "../lib/fetchJson";
 
 export default function CartPage() {
   const router = useRouter();
@@ -33,6 +35,7 @@ export default function CartPage() {
   } = useAuth();
   const [cart, setCart] = useState([]);
   const [menuItems, setMenuItems] = useState([]);
+  const [menuReady, setMenuReady] = useState(false);
   const [selectedItem, setSelectedItem] = useState(null);
   const [cartEditIndex, setCartEditIndex] = useState(null);
   const [userCoins, setUserCoins] = useState(0);
@@ -47,18 +50,19 @@ export default function CartPage() {
   const [pendingCheckout, setPendingCheckout] = useState(null);
   const skipInitialCartPersist = useRef(true);
 
-  // Load menu on mount
+  // Load menu from database only
   useEffect(() => {
-    fetch("/api/menu")
-      .then(res => res.json())
-      .then(data => {
-        if (data.success) {
-          if (data.menu) setMenuItems(data.menu);
-          if (data.settings) setSettings(data.settings);
-          if (data.coupons) setActiveCoupons(data.coupons);
+    fetch("/api/menu", { cache: "no-store" })
+      .then((res) => parseJsonResponse(res))
+      .then((data) => {
+        if (data.success && Array.isArray(data.menu)) {
+          setMenuItems(data.menu);
         }
+        if (data.success && data.settings) setSettings(data.settings);
+        if (data.success && data.coupons) setActiveCoupons(data.coupons);
       })
-      .catch(err => console.error("Error fetching settings:", err));
+      .catch((err) => console.error("Error fetching menu:", err))
+      .finally(() => setMenuReady(true));
   }, []);
 
   useEffect(() => {
@@ -72,10 +76,11 @@ export default function CartPage() {
       return;
     }
 
-    setCart(readUserCart(user.id));
+    const storedCart = readUserCart(user.id);
+    setCart(menuReady && menuItems.length ? reconcileCartWithMenu(storedCart, menuItems) : storedCart);
 
     fetch("/api/user", { cache: "no-store" })
-      .then((res) => res.json())
+      .then((res) => parseJsonResponse(res))
       .then((data) => {
         if (!data.success) return;
         setUserCoins(data.wallet.balance);
@@ -83,7 +88,16 @@ export default function CartPage() {
         setSyncedPhone(data.wallet.phone || "");
       })
       .catch((err) => console.error("Error loading profile:", err));
-  }, [authLoading, isProfileComplete, user?.id]);
+  }, [authLoading, isProfileComplete, user?.id, menuItems, menuReady]);
+
+  useEffect(() => {
+    if (!menuReady || !menuItems.length) return;
+    setCart((prevCart) => {
+      if (!prevCart.length) return prevCart;
+      const reconciled = reconcileCartWithMenu(prevCart, menuItems);
+      return JSON.stringify(reconciled) === JSON.stringify(prevCart) ? prevCart : reconciled;
+    });
+  }, [menuReady, menuItems]);
 
   useEffect(() => {
     const clearSessionState = () => setCart([]);
@@ -213,7 +227,7 @@ export default function CartPage() {
     if (!isValidPhone(active)) return;
 
     fetch(`/api/user?phone=${encodeURIComponent(active)}`, { cache: "no-store" })
-      .then((res) => res.json())
+      .then((res) => parseJsonResponse(res))
       .then((data) => {
         if (!data.success) return;
 
@@ -317,7 +331,7 @@ export default function CartPage() {
 
     try {
       const res = await fetch("/api/user", { cache: "no-store" });
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (data.success) {
         setUserCoins(data.wallet.balance);
         setOrderHistory(data.orders || []);
@@ -375,6 +389,10 @@ export default function CartPage() {
             onRemoveCartItem={handleRemoveCartItem}
             userCoins={userCoins}
           />
+        ) : cart.length > 0 && !menuReady ? (
+          <div className="menu-catalog-loading" aria-live="polite" aria-busy="true">
+            <div className="loading-spinner-luxury" aria-hidden="true" />
+          </div>
         ) : cart.length === 0 ? (
           <div className="empty-cart-state" style={{ padding: "80px 20px", textAlign: "center" }}>
             <div className="empty-circle" style={{ margin: "0 auto 20px" }}>
@@ -525,7 +543,7 @@ export default function CartPage() {
           await refreshAuth();
           try {
             const res = await fetch("/api/user", { cache: "no-store" });
-            const data = await res.json();
+            const data = await parseJsonResponse(res);
             if (data.success) {
               setUserCoins(data.wallet.balance);
               setOrderHistory(data.orders || []);

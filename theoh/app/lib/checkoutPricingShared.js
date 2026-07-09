@@ -2,12 +2,52 @@ import { DEFAULT_SIZE_LABEL } from "./productSizes";
 import { getSettingNumber } from "./settings";
 import { calculateCoinsEarned } from "./coins";
 
+function normalizeProductKey(name) {
+  return String(name || "").trim().toLowerCase();
+}
+
 export function buildMenuMap(dbMenu = []) {
   const menuMap = {};
   dbMenu.forEach((item) => {
+    if (item?.id == null) return;
     menuMap[item.id] = item;
+    menuMap[String(item.id)] = item;
+    const numericId = Number(item.id);
+    if (Number.isFinite(numericId)) {
+      menuMap[numericId] = item;
+    }
   });
   return menuMap;
+}
+
+export function buildMenuLookup(dbMenu = []) {
+  const byId = buildMenuMap(dbMenu);
+  const byName = {};
+  dbMenu.forEach((item) => {
+    const nameKey = normalizeProductKey(item?.name);
+    if (nameKey) byName[nameKey] = item;
+  });
+  return { byId, byName };
+}
+
+export function resolveMenuItem(cartItem, lookup) {
+  if (!cartItem || !lookup) return null;
+
+  const id = cartItem.id;
+  if (id != null && id !== "") {
+    const byIdHit =
+      lookup.byId[id] ??
+      lookup.byId[String(id)] ??
+      lookup.byId[Number(id)];
+    if (byIdHit) return byIdHit;
+  }
+
+  const nameKey = normalizeProductKey(cartItem.name);
+  if (nameKey && lookup.byName[nameKey]) {
+    return lookup.byName[nameKey];
+  }
+
+  return null;
 }
 
 export function resolveUnitPrice(cartItem, menuItem) {
@@ -29,12 +69,12 @@ export function resolveUnitPrice(cartItem, menuItem) {
 }
 
 export function validateCartItems(cartItems = [], dbMenu = []) {
-  const menuMap = buildMenuMap(dbMenu);
+  const lookup = buildMenuLookup(dbMenu);
   let calculatedSubtotal = 0;
   const validatedItems = [];
 
   for (const item of cartItems) {
-    const dbItem = menuMap[item.id];
+    const dbItem = resolveMenuItem(item, lookup);
     if (!dbItem) {
       return {
         success: false,
@@ -130,35 +170,38 @@ export function calculateOrderTotals({
 export function reconcileCartWithMenu(cartLines = [], menuItems = []) {
   if (!Array.isArray(cartLines) || cartLines.length === 0) return cartLines;
 
-  const menuMap = buildMenuMap(menuItems);
+  const lookup = buildMenuLookup(menuItems);
 
-  return cartLines.map((line) => {
-    const menuItem = menuMap[line.id];
-    if (!menuItem) return line;
+  return cartLines
+    .map((line) => {
+      const menuItem = resolveMenuItem(line, lookup);
+      if (!menuItem) return null;
 
-    const unitPrice = resolveUnitPrice(line, menuItem);
-    const stockQuantity =
-      menuItem.stockQuantity != null
-        ? parseInt(menuItem.stockQuantity, 10)
-        : menuItem.quantity != null
-        ? parseInt(menuItem.quantity, 10)
-        : null;
-    const cartQuantity = parseInt(line.quantity, 10) || 1;
+      const unitPrice = resolveUnitPrice(line, menuItem);
+      const stockQuantity =
+        menuItem.stockQuantity != null
+          ? parseInt(menuItem.stockQuantity, 10)
+          : menuItem.quantity != null
+          ? parseInt(menuItem.quantity, 10)
+          : null;
+      const cartQuantity = parseInt(line.quantity, 10) || 1;
 
-    return {
-      ...line,
-      name: menuItem.name,
-      price: unitPrice,
-      image: menuItem.image ?? line.image,
-      inStock: menuItem.inStock,
-      stockQuantity,
-      sizeGramsRaw: menuItem.sizeGramsRaw,
-      sizes: menuItem.sizes,
-      portionGrams:
-        line.portionGrams ??
-        menuItem.sizes?.find((size) => size.label === (line.sizeLabel || DEFAULT_SIZE_LABEL))?.grams ??
-        null,
-      quantity: stockQuantity != null ? Math.min(cartQuantity, stockQuantity) : cartQuantity
-    };
-  });
+      return {
+        ...line,
+        id: menuItem.id,
+        name: menuItem.name,
+        price: unitPrice,
+        image: menuItem.image ?? line.image,
+        inStock: menuItem.inStock,
+        stockQuantity,
+        sizeGramsRaw: menuItem.sizeGramsRaw,
+        sizes: menuItem.sizes,
+        portionGrams:
+          line.portionGrams ??
+          menuItem.sizes?.find((size) => size.label === (line.sizeLabel || DEFAULT_SIZE_LABEL))?.grams ??
+          null,
+        quantity: stockQuantity != null ? Math.min(cartQuantity, stockQuantity) : cartQuantity
+      };
+    })
+    .filter(Boolean);
 }

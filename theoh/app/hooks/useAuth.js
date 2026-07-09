@@ -3,14 +3,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/app/lib/supabase/browser";
 import { clearUserSessionStorage, notifySessionCleared } from "@/app/lib/userSessionStorage";
+import { parseJsonResponse } from "@/app/lib/fetchJson";
 
 async function validateRegisteredSession() {
   const res = await fetch("/api/auth/validate-session", {
     method: "POST",
     cache: "no-store",
   });
-  const data = await res.json();
-  return data;
+  return parseJsonResponse(res);
 }
 
 export function useAuth() {

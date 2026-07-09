@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import { Sparkles, Calendar, ArrowLeft, MapPin, CheckCircle, FileText, Send, Store } from "lucide-react";
+import { parseJsonResponse } from "../lib/fetchJson";
 
 export default function UpdatesPage() {
   const [updates, setUpdates] = useState([]);
@@ -36,7 +37,7 @@ export default function UpdatesPage() {
     async function fetchData() {
       try {
         const res = await fetch("/api/menu");
-        const data = await res.json();
+        const data = await parseJsonResponse(res);
         if (data.success) {
           setUpdates(data.updates || []);
           setEvents(data.events || []);
@@ -66,7 +67,7 @@ export default function UpdatesPage() {
           email: regForm.email
         })
       });
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (data.success) {
         setRegSuccess(true);
         const updatedRegs = [...registeredIds, registerEvent.id];
