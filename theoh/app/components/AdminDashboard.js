@@ -180,6 +180,7 @@ export default function AdminDashboard({
   const [sessionChecking, setSessionChecking] = useState(true);
   const [authError, setAuthError] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
+  const [resendLoading, setResendLoading] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
 
   // Tab Navigation State
@@ -437,13 +438,14 @@ export default function AdminDashboard({
       const res = await fetch("/api/admin-auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
         body: JSON.stringify({ action: "send-otp", email: trimmed })
       });
       const data = await parseJsonResponse(res);
 
       if (data.success) {
         setOtpSent(true);
-        setAuthMessage("A 6-digit code has been sent. Check your inbox.");
+        setAuthMessage(data.message || "A 6-digit code has been sent. Check your inbox.");
         setOtp("");
       } else {
         setAuthError(data.error || "Failed to send OTP.");
@@ -452,6 +454,44 @@ export default function AdminDashboard({
       setAuthError(err.message || "Network error. Please try again.");
     } finally {
       setAuthLoading(false);
+    }
+  };
+
+  const handleResendOtp = async (e) => {
+    e?.preventDefault();
+    e?.stopPropagation();
+    setAuthError("");
+    setAuthMessage("");
+
+    const trimmed = adminEmail.trim();
+    if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      setAuthError("Please enter a valid email address.");
+      return;
+    }
+
+    setResendLoading(true);
+
+    try {
+      const res = await fetch("/api/admin-auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ action: "resend-otp", email: trimmed })
+      });
+      const data = await parseJsonResponse(res);
+
+      if (data.success) {
+        setOtpSent(true);
+        setAuthMessage(data.message || "A new 6-digit code has been sent. Use the latest email.");
+        setOtp("");
+        setAuthError("");
+      } else {
+        setAuthError(data.error || "Failed to resend OTP.");
+      }
+    } catch (err) {
+      setAuthError(err.message || "Network error. Please try again.");
+    } finally {
+      setResendLoading(false);
     }
   };
 
@@ -465,6 +505,7 @@ export default function AdminDashboard({
       const res = await fetch("/api/admin-auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
         body: JSON.stringify({
           action: "verify-otp",
           email: adminEmail.trim(),
@@ -1156,25 +1197,40 @@ export default function AdminDashboard({
                 </div>
 
                 {otpSent && (
-                  <div className="input-group auth-input-group">
-                    <label htmlFor="theoh-vault-otp">6-Digit OTP</label>
-                    <input
-                      id="theoh-vault-otp"
-                      type="text"
-                      inputMode="numeric"
-                      pattern="[0-9]{6}"
-                      maxLength={6}
-                      placeholder="Enter code from email..."
-                      value={otp}
-                      onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
-                      required
-                      disabled={authLoading}
-                      autoFocus
-                      autoComplete="one-time-code"
-                      data-lpignore="true"
-                      data-1p-ignore="true"
-                    />
-                  </div>
+                  <>
+                    <div className="input-group auth-input-group">
+                      <label htmlFor="theoh-vault-otp">6-Digit OTP</label>
+                      <input
+                        id="theoh-vault-otp"
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]{6}"
+                        maxLength={6}
+                        placeholder="Enter code from email..."
+                        value={otp}
+                        onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+                        required
+                        disabled={authLoading || resendLoading}
+                        autoFocus
+                        autoComplete="one-time-code"
+                        data-lpignore="true"
+                        data-1p-ignore="true"
+                      />
+                    </div>
+                    <div className="admin-otp-resend-row">
+                      <span className="admin-otp-resend-hint">Didn&apos;t receive the code?</span>
+                      <LoadingButton
+                        type="button"
+                        className="admin-vault-resend-btn"
+                        loading={resendLoading}
+                        loadingText="Sending…"
+                        disabled={authLoading}
+                        onClick={handleResendOtp}
+                      >
+                        Resend OTP
+                      </LoadingButton>
+                    </div>
+                  </>
                 )}
 
                 {authError && <p className="auth-error-msg">{authError}</p>}
@@ -1191,26 +1247,15 @@ export default function AdminDashboard({
                       Authenticate <Sparkles size={16} />
                     </LoadingButton>
                   ) : (
-                    <div className="auth-actions">
-                      <LoadingButton
-                        type="submit"
-                        className="btn-primary auth-submit-btn"
-                        loading={authLoading}
-                        loadingText="Verifying…"
-                        disabled={otp.length !== 6}
-                      >
-                        Verify OTP
-                      </LoadingButton>
-                      <LoadingButton
-                        type="button"
-                        className="auth-resend-btn"
-                        loading={authLoading}
-                        loadingText="Sending…"
-                        onClick={handleSendOtp}
-                      >
-                        Resend OTP
-                      </LoadingButton>
-                    </div>
+                    <LoadingButton
+                      type="submit"
+                      className="btn-primary auth-submit-btn"
+                      loading={authLoading}
+                      loadingText="Verifying…"
+                      disabled={otp.length !== 6 || resendLoading}
+                    >
+                      Verify OTP
+                    </LoadingButton>
                   )}
                 </div>
               </form>
@@ -1383,41 +1428,19 @@ export default function AdminDashboard({
             border: none;
           }
 
-          .auth-actions {
-            display: flex;
-            flex-direction: column;
-            gap: 14px;
-            width: 100%;
-          }
-
-          .auth-resend-btn {
-            width: 100%;
+          .admin-otp-resend-row {
             display: flex;
             align-items: center;
-            justify-content: center;
-            padding: 13px 20px;
-            border-radius: 10px;
-            font-size: 14px;
-            font-weight: 600;
-            letter-spacing: 0.3px;
-            text-transform: none;
-            cursor: pointer;
-            background: transparent;
-            border: 1.5px solid rgba(255, 255, 255, 0.35);
-            color: rgba(255, 255, 255, 0.9);
-            transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+            justify-content: space-between;
+            gap: 12px;
+            margin: -4px 0 16px;
+            flex-wrap: wrap;
           }
 
-          .auth-resend-btn:hover:not(:disabled) {
-            background: rgba(255, 255, 255, 0.08);
-            border-color: rgba(255, 255, 255, 0.55);
-            color: #ffffff;
-            transform: none;
-          }
-
-          .auth-resend-btn:disabled {
-            opacity: 0.5;
-            cursor: not-allowed;
+          .admin-otp-resend-hint {
+            font-size: 12px;
+            color: rgba(255, 255, 255, 0.55);
+            line-height: 1.4;
           }
 
           .auth-error-msg {

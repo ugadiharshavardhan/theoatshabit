@@ -32,7 +32,7 @@ export async function handleAdminAuthPost(request) {
     const body = await request.json();
     const { action, email, otp } = body;
 
-    if (action === "send-otp") {
+    if (action === "send-otp" || action === "resend-otp") {
       const normalized = normalizeEmail(email);
 
       if (!normalized) {
@@ -47,7 +47,7 @@ export async function handleAdminAuthPost(request) {
       }
 
       const code = generateOtp();
-      storeOtp(normalized, code);
+      await storeOtp(normalized, code);
 
       try {
         await sendAdminOtpEmail(normalized, code);
@@ -64,7 +64,10 @@ export async function handleAdminAuthPost(request) {
 
       return NextResponse.json({
         success: true,
-        message: "A 6-digit code has been sent. Check your inbox."
+        message:
+          action === "resend-otp"
+            ? "A new 6-digit code has been sent. Use the latest email."
+            : "A 6-digit code has been sent. Check your inbox."
       });
     }
 
@@ -85,7 +88,7 @@ export async function handleAdminAuthPost(request) {
         );
       }
 
-      if (!verifyOtp(normalized, otp)) {
+      if (!(await verifyOtp(normalized, otp))) {
         return NextResponse.json(
           { success: false, error: "Invalid or expired OTP. Please try again." },
           { status: 401 }
