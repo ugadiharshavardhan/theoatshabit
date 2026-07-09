@@ -336,7 +336,6 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
               priority
             />
           </div>
-          <p className="login-brand-tagline">Premium Oats &amp; Habits</p>
         </div>
 
         <div className="login-form-panel">
@@ -671,14 +670,6 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
           width: 100%;
           height: 100%;
           object-fit: cover;
-        }
-
-        .login-brand-tagline {
-          margin-top: 16px;
-          color: rgba(0, 0, 0, 0.55);
-          font-size: 12px;
-          letter-spacing: 1.5px;
-          text-transform: uppercase;
         }
 
         .login-form-panel {

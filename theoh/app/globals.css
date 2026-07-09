@@ -1682,6 +1682,7 @@ button {
     gap: 10px;
     max-width: none;
     flex: none;
+    align-items: flex-start;
   }
 
   .footer-column {
@@ -1691,14 +1692,16 @@ button {
   }
 
   .brand-desc {
-    font-size: 0.78rem;
-    line-height: 1.45;
+    font-size: 0.8rem;
+    line-height: 1.55;
+    width: 100%;
     max-width: none;
     margin: 0;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
+    text-align: left;
+    display: block;
+    overflow: visible;
+    word-wrap: break-word;
+    overflow-wrap: anywhere;
   }
 
   .footer-heading {

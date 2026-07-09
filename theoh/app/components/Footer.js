@@ -36,7 +36,7 @@ export default function Footer({ onDashboardToggle, setActiveSection }) {
             <span className="logo-telugu-text footer-telugu-text">!!ఓట్స్ హాబిట్!!</span>
           </div>
           <p className="brand-desc">
-            THE OH ! crafts signature Premium Oat Bowls from the finest ingredients — thoughtfully prepared, honestly nutritious, and delivered fresh to your door.
+            THE OH ! crafts signature Premium Oat Bowls from the finest ingredients, thoughtfully prepared, honestly nutritious, and delivered fresh to your door.
           </p>
           <div className="social-links">
             <a href="https://www.instagram.com/theoh.hyd" className="social-icon" aria-label="Instagram">
