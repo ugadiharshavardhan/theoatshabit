@@ -30,6 +30,7 @@ import {
   parseScheduleFromInstructions
 } from "../lib/orderEnjoyDetails";
 import AdminDateRangeFilter from "./AdminDateRangeFilter";
+import AdminBootLoader from "./AdminBootLoader";
 import ItemSizeBadge from "./ItemSizeBadge";
 import ProductImageUpload from "./ProductImageUpload";
 import LoadingButton from "./LoadingButton";
@@ -171,6 +172,7 @@ export default function AdminDashboard({
   onUpdateOrderStatus,
   onRefreshData,
   isSyncing = false,
+  adminBootReady = true,
   onAuthChange
 }) {
   // Email OTP Authentication State
@@ -1022,6 +1024,15 @@ export default function AdminDashboard({
     });
   };
 
+  const handleContactDelete = (id) => {
+    setAppConfirm({
+      message: "Remove this guest inquiry? This cannot be undone.",
+      onConfirm: async () => {
+        await executeAction({ action: "contact-delete", id }, `contact-delete-${id}`);
+      }
+    });
+  };
+
   const handleUpcomingItemSubmit = async (e) => {
     e.preventDefault();
 
@@ -1073,74 +1084,11 @@ export default function AdminDashboard({
 
   // Authentication Login Screen
   if (sessionChecking) {
-    return (
-      <div className="admin-session-loading">
-        <div className="admin-session-loading-ring">
-          <Image
-            src={BRAND_LOGO}
-            alt="THE OH ! logo"
-            width={200}
-            height={200}
-            className="admin-session-loading-logo"
-            priority
-          />
-        </div>
-        <p className="admin-session-loading-text">Loading Owner&apos;s Vault…</p>
-        <style jsx>{`
-          .admin-session-loading {
-            position: fixed;
-            inset: 0;
-            background: radial-gradient(circle at 20% 20%, rgba(1, 46, 2, 0.25), transparent 45%),
-              radial-gradient(circle at 80% 80%, rgba(1, 46, 2, 0.15), transparent 40%),
-              #0A0B09;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            z-index: 9999;
-          }
-          .admin-session-loading-ring {
-            width: 220px;
-            height: 220px;
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            position: relative;
-            animation: adminLogoSpin 1.2s linear infinite;
-          }
-          .admin-session-loading-ring::before {
-            content: "";
-            position: absolute;
-            inset: 0;
-            border-radius: 50%;
-            border: 3px solid rgba(1, 46, 2, 0.2);
-            border-top-color: rgba(76, 175, 80, 0.85);
-            border-right-color: rgba(76, 175, 80, 0.45);
-          }
-          .admin-session-loading-ring :global(.admin-session-loading-logo) {
-            width: 180px;
-            height: 180px;
-            border-radius: 50%;
-            object-fit: cover;
-            animation: adminLogoSpinReverse 1.2s linear infinite;
-          }
-          .admin-session-loading-text {
-            margin-top: 28px;
-            color: rgba(255, 255, 255, 0.55);
-            font-size: 13px;
-            letter-spacing: 2px;
-            text-transform: uppercase;
-          }
-          @keyframes adminLogoSpin {
-            to { transform: rotate(360deg); }
-          }
-          @keyframes adminLogoSpinReverse {
-            to { transform: rotate(-360deg); }
-          }
-        `}</style>
-      </div>
-    );
+    return <AdminBootLoader message="Verifying session…" />;
+  }
+
+  if (isAuthenticated && !adminBootReady) {
+    return <AdminBootLoader compact message="Loading…" />;
   }
 
   if (!isAuthenticated) {
@@ -3237,9 +3185,21 @@ export default function AdminDashboard({
                             {c.phone && <span>📞 {c.phone}</span>}
                           </div>
                         </div>
-                        <span style={{ fontSize: '0.8rem', color: 'var(--accent-gold)' }}>
-                          {new Date(c.created_at).toLocaleString()}
-                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                          <span style={{ fontSize: '0.8rem', color: 'var(--accent-gold)' }}>
+                            {new Date(c.created_at).toLocaleString()}
+                          </span>
+                          <button
+                            type="button"
+                            className="icon-action-btn delete"
+                            onClick={() => handleContactDelete(c.id)}
+                            disabled={isActionLoading(`contact-delete-${c.id}`)}
+                            title="Remove inquiry"
+                            aria-label="Remove inquiry"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
                       </div>
                       <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: '0.9rem', margin: 0, lineHeight: '1.5', whiteSpace: 'pre-wrap' }}>
                         {c.message}

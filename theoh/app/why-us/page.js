@@ -61,14 +61,14 @@ export default function WhyUsPage() {
                 />
                 <div className="why-us-image-caption">
                   <p className="why-us-caption-label">The Art of Selection</p>
-                  <p className="why-us-caption-text">A thoughtful blend of organic selections and premium quality ingredients, chosen for flavour, nutrition, and every bowl we serve.</p>
+                  <p className="why-us-caption-text">A thoughtful blend of premium quality ingredients, chosen for flavour, nutrition, and every bowl we serve.</p>
                 </div>
               </div>
             </div>
 
             <div className="why-us-text-col">
               <p className="why-us-intro">
-                At <strong>THE OH !</strong>, we believe true luxury is found in clean, elevated nutrition that honors your body's potential. We prepare every bowl with a thoughtful mix of organic and premium quality ingredients.
+                At <strong>THE OH !</strong>, we believe true luxury is found in clean, elevated nutrition that honors your body's potential. We prepare every bowl with a thoughtful mix of premium quality ingredients.
               </p>
 
               <div className="why-us-features">
@@ -77,9 +77,9 @@ export default function WhyUsPage() {
                     <Leaf size={20} color="#2E7D32" />
                   </div>
                   <div className="why-us-feature-body">
-                    <h4>Organic & Premium Ingredients</h4>
+                    <h4>Premium Ingredients</h4>
                     <p>
-                      We carefully select a blend of organic ingredients and premium quality items for every recipe. No artificial fillers, no synthetic processing, no added sugars, just honest, wholesome nutrition.
+                      We carefully select premium quality items for every recipe. Thoughtfully sourced ingredients, no synthetic processing, no added sugars, just honest, wholesome nutrition.
                     </p>
                   </div>
                 </div>
@@ -103,7 +103,7 @@ export default function WhyUsPage() {
                   <div className="why-us-feature-body">
                     <h4>A Legacy of Honest Food</h4>
                     <p>
-                      We take immense pride in crafting every Premium Oat Bowl with fresh organic and premium quality ingredients, transparent nutrition, and flavours that respect both your palate and your body.
+                      We take immense pride in crafting every Premium Oat Bowl with fresh premium quality ingredients, transparent nutrition, and flavours that respect both your palate and your body.
                     </p>
                   </div>
                 </div>

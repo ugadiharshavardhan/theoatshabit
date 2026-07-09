@@ -70,7 +70,7 @@ export default function Navbar({
 
   const navLinks = [
     { name: "Home", id: "home" },
-    { name: "Our Menu", id: "menu" },
+    { name: "Menu", id: "menu" },
     { name: "Our Craft", id: "about" },
     { name: "Connect", id: "contact" },
     { name: "Updates", id: "updates" },

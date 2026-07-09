@@ -93,6 +93,50 @@ export async function getMenu() {
 }
 
 /**
+ * Return product IDs ranked by total quantity ordered (non-cancelled orders).
+ */
+export async function getMostOrderedProductIds(limit = 50) {
+  if (!supabase) return [];
+
+  try {
+    const { data: orders, error: ordersError } = await supabase
+      .from("orders")
+      .select("id, status");
+
+    if (ordersError || !orders?.length) return [];
+
+    const validOrderIds = orders
+      .filter((order) => (order.status || "").toLowerCase() !== "cancelled")
+      .map((order) => order.id);
+
+    if (!validOrderIds.length) return [];
+
+    const { data: items, error: itemsError } = await supabase
+      .from("order_items")
+      .select("product_id, quantity")
+      .in("order_id", validOrderIds)
+      .not("product_id", "is", null);
+
+    if (itemsError || !items?.length) return [];
+
+    const totals = new Map();
+    for (const row of items) {
+      const productId = Number(row.product_id);
+      if (!Number.isFinite(productId)) continue;
+      totals.set(productId, (totals.get(productId) || 0) + (Number(row.quantity) || 1));
+    }
+
+    return [...totals.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, limit)
+      .map(([productId]) => productId);
+  } catch (err) {
+    console.error("Error fetching most ordered product ids:", err);
+    return [];
+  }
+}
+
+/**
  * Fetch upcoming items for the marquee from the database only.
  */
 export async function getUpcomingItems() {
@@ -1289,6 +1333,19 @@ export async function updateUpcomingItem(id, item) {
 export async function deleteUpcomingItem(id) {
   const { error } = await supabase
     .from("upcoming_items")
+    .delete()
+    .eq("id", id);
+
+  if (error) throw error;
+  return { success: true };
+}
+
+/**
+ * Delete a guest inquiry / contact submission.
+ */
+export async function deleteContactSubmission(id) {
+  const { error } = await supabase
+    .from("contact_submissions")
     .delete()
     .eq("id", id);
 

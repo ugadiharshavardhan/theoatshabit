@@ -17,27 +17,53 @@ export function scrollToLandingSection(sectionId, { behavior = "smooth" } = {}) 
 /** Keeps correcting scroll position while layout above the target section is still loading. */
 export function scrollToLandingSectionWithRetry(
   sectionId,
-  { behavior = "smooth", maxAttempts = 25, intervalMs = 120, onComplete } = {}
+  {
+    behavior = "smooth",
+    maxAttempts = 25,
+    intervalMs = 120,
+    onComplete,
+    enableRetry = true
+  } = {}
 ) {
   let attempt = 0;
   let cancelled = false;
   let timerId = null;
+  const totalAttempts = enableRetry ? maxAttempts : 1;
 
   const cleanup = () => {
     cancelled = true;
     if (timerId) clearTimeout(timerId);
   };
 
+  const finish = () => {
+    if (onComplete) onComplete();
+  };
+
   const tryScroll = () => {
     if (cancelled) return;
-    const useSmooth = attempt === 0 ? behavior : "auto";
-    scrollToLandingSection(sectionId, { behavior: useSmooth });
-    attempt += 1;
-    if (attempt < maxAttempts) {
-      timerId = setTimeout(tryScroll, intervalMs);
-    } else if (onComplete) {
-      onComplete();
+
+    const targetTop = getSectionScrollTop(sectionId);
+    if (targetTop == null) {
+      finish();
+      return;
     }
+
+    const drift = Math.abs(window.scrollY - targetTop);
+    const settled = drift < 6;
+
+    if (!settled) {
+      const useSmooth = attempt === 0 ? behavior : "auto";
+      scrollToLandingSection(sectionId, { behavior: useSmooth });
+    }
+
+    attempt += 1;
+
+    if (settled || attempt >= totalAttempts) {
+      finish();
+      return;
+    }
+
+    timerId = setTimeout(tryScroll, intervalMs);
   };
 
   tryScroll();

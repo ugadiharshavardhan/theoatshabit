@@ -26,6 +26,7 @@ export default function AdminPage() {
   const [adminContacts, setAdminContacts] = useState([]);
   const [isAdminAuthed, setIsAdminAuthed] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [adminBootReady, setAdminBootReady] = useState(false);
   const initialLoadDoneRef = useRef(false);
   const activeDateRangeRef = useRef(DEFAULT_TODAY_RANGE);
   const knownOrderIdsRef = useRef(null);
@@ -200,10 +201,17 @@ export default function AdminPage() {
 
   // First login load: catalog + today's dashboard metrics only (filters refetch later)
   useEffect(() => {
-    if (!isAdminAuthed || initialLoadDoneRef.current) return;
+    if (!isAdminAuthed) {
+      setAdminBootReady(false);
+      return;
+    }
+    if (initialLoadDoneRef.current) return;
     initialLoadDoneRef.current = true;
     activeDateRangeRef.current = DEFAULT_TODAY_RANGE;
-    fetchAdminData({ section: "all", playChime: false, dateRange: DEFAULT_TODAY_RANGE });
+    setAdminBootReady(false);
+    fetchAdminData({ section: "all", playChime: false, dateRange: DEFAULT_TODAY_RANGE }).finally(() => {
+      setAdminBootReady(true);
+    });
   }, [isAdminAuthed]);
 
   useEffect(() => {
@@ -212,6 +220,7 @@ export default function AdminPage() {
       activeDateRangeRef.current = DEFAULT_TODAY_RANGE;
       knownOrderIdsRef.current = null;
       adminAudioContextRef.current = null;
+      setAdminBootReady(false);
     }
   }, [isAdminAuthed]);
 
@@ -258,6 +267,7 @@ export default function AdminPage() {
           fetchAdminData({ section: section || "dashboard", playChime: false, dateRange })
         }
         isSyncing={isSyncing}
+        adminBootReady={adminBootReady}
         onAuthChange={setIsAdminAuthed}
       />
     </div>

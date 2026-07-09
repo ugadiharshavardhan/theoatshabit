@@ -6,7 +6,7 @@ import { getCaloriesForSize } from "../lib/productCalories";
 import { resolveProductImage } from "../lib/productImages";
 import SafeImage from "./SafeImage";
 import { lookupAddonCalories } from "../lib/addonCalories";
-import { X, Star, Check, Plus, Minus } from "lucide-react";
+import { X, Check, Plus, Minus } from "lucide-react";
 
 function formatSizeCustomerGets(sizeOption, baseCalories) {
   const calories =
@@ -159,14 +159,6 @@ export default function ProductDetailsModal({
             <div className="details-header">
               <span className="details-tag">Signature Selection</span>
               <h2 className="details-title">{item.name}</h2>
-              
-              <div className="details-meta">
-                <div className="meta-item">
-                  <Star size={14} fill="var(--accent-gold)" color="var(--accent-gold)" />
-                  <span className="rating-bold">{item.rating}</span>
-                  <span className="text-muted">(48 reviews)</span>
-                </div>
-              </div>
 
               <p className="details-intro-desc">{item.description}</p>
 

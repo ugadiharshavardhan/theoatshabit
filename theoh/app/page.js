@@ -1,12 +1,13 @@
 "use client";
 
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
-import { ArrowRight, Award, Mail, MapPin, Leaf, Flame, Sparkles } from "lucide-react";
+import { ArrowRight, Award, MapPin, Leaf, Flame, Sparkles } from "lucide-react";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import MenuCard from "./components/MenuCard";
 import MenuCatalogSkeleton from "./components/MenuCatalogSkeleton";
 import ProductDetailsModal from "./components/ProductDetailsModal";
+import SectionLoadingOverlay from "./components/SectionLoadingOverlay";
 import CartDrawer from "./components/CartDrawer";
 import CheckoutStepper from "./components/CheckoutStepper";
 import UserDashboard from "./components/UserDashboard";
@@ -26,19 +27,14 @@ import { BRAND_LOGO, HERO_FALLBACK_IMAGE } from "./lib/productImages";
 import SafeImage from "./components/SafeImage";
 import HeroInteractiveText from "./components/HeroInteractiveText";
 import BrandName from "./components/BrandName";
-import { ContactPhoneIconLink, ContactInstagramIconLink } from "./components/ContactIconLinks";
+import { ContactPhoneIconLink, ContactInstagramIconLink, ContactEmailIconLink } from "./components/ContactIconLinks";
 import { CONTACT_EMAIL, CONTACT_LOCATION } from "./lib/contactInfo";
 import { parseJsonResponse } from "./lib/fetchJson";
 import { hasCompletedAppBoot, markAppBootComplete } from "./lib/appBoot";
 import { notifyCartUpdate } from "./components/CartFloatingBar";
 import { readUserCart, writeUserCart } from "./lib/userSessionStorage";
 import { scrollToLandingSectionWithRetry } from "./lib/scrollToSection";
-import {
-  cacheMenuAllCount,
-  DEFAULT_MENU_SKELETON_COUNT,
-  getCachedMenuSkeletonCount,
-  getDisplayMenuItemCount
-} from "./lib/menuCatalogSkeleton";
+import { cacheMenuAllCount, getMostOrderedMenuItems, getCachedMenuSkeletonCount, getCachedUpcomingMarqueeVisible, cacheUpcomingMarqueeVisible, DEFAULT_MENU_SKELETON_COUNT } from "./lib/menuCatalogSkeleton";
 
 function readStoredNumber(key, fallback = 0) {
   if (typeof window === "undefined") return fallback;
@@ -77,6 +73,7 @@ export default function Home() {
 
   // Catalog state
   const [menuItems, setMenuItems] = useState([]);
+  const [mostOrderedProductIds, setMostOrderedProductIds] = useState([]);
   const [upcomingItems, setUpcomingItems] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [selectedOatsSub, setSelectedOatsSub] = useState("regular");
@@ -96,7 +93,6 @@ export default function Home() {
   const [settings, setSettings] = useState(null);
   const [menuBootReady, setMenuBootReady] = useState(false);
   const [menuFetchSettled, setMenuFetchSettled] = useState(false);
-  const [cachedMenuSkeletonCount, setCachedMenuSkeletonCount] = useState(DEFAULT_MENU_SKELETON_COUNT);
   const [profileBootReady, setProfileBootReady] = useState(false);
   const [activeCoupons, setActiveCoupons] = useState([]);
   const [showLoginModal, setShowLoginModal] = useState(false);
@@ -119,6 +115,12 @@ export default function Home() {
   const [typingComplete, setTypingComplete] = useState(false);
   const [enableMouseEffects, setEnableMouseEffects] = useState(false);
   const [appBootComplete, setAppBootComplete] = useState(false);
+  const [sectionLoadersReady, setSectionLoadersReady] = useState(false);
+  const [menuSkeletonCount, setMenuSkeletonCount] = useState(DEFAULT_MENU_SKELETON_COUNT);
+  const [reserveUpcomingMarquee, setReserveUpcomingMarquee] = useState(false);
+  const [clientLayoutReady, setClientLayoutReady] = useState(false);
+  const [menuSectionMinHeight, setMenuSectionMinHeight] = useState(null);
+  const [loadingSectionId, setLoadingSectionId] = useState(null);
 
   const prevDashboardRef = useRef(activeDashboard);
   const prevCheckoutRef = useRef(checkoutSummary);
@@ -127,13 +129,46 @@ export default function Home() {
   const pendingScrollCleanupRef = useRef(null);
   const scrollRafRef = useRef(null);
   const activeSectionRef = useRef(activeSection);
+  const loadingSectionStartedRef = useRef(0);
+  const menuSectionRef = useRef(null);
+  const menuHeightLockRef = useRef(null);
+  const userCancelledAutoScrollRef = useRef(false);
+  const initialUrlSectionScrollDoneRef = useRef(false);
+  const isAutoScrollingRef = useRef(false);
 
-  const beginLandingSectionScroll = (sectionId) => {
+  const MIN_SECTION_LOADER_MS = 400;
+  const SECTIONS_WITH_LOADER = new Set(["home", "menu"]);
+
+  const shouldRetrySectionScroll = useCallback(
+    (sectionId) => sectionId !== "home" && sectionId !== "menu" && !menuBootReady,
+    [menuBootReady]
+  );
+
+  const markSectionLoading = useCallback((sectionId) => {
+    if (!SECTIONS_WITH_LOADER.has(sectionId)) return;
+    loadingSectionStartedRef.current = Date.now();
+    setLoadingSectionId(sectionId);
+  }, []);
+
+  const cancelPendingSectionScroll = useCallback(() => {
+    pendingScrollSectionRef.current = null;
+    if (pendingScrollCleanupRef.current) {
+      pendingScrollCleanupRef.current();
+      pendingScrollCleanupRef.current = null;
+    }
+  }, []);
+
+  const beginLandingSectionScroll = (sectionId, { enableRetry = false } = {}) => {
     pendingScrollSectionRef.current = sectionId;
     if (pendingScrollCleanupRef.current) {
       pendingScrollCleanupRef.current();
     }
+    isAutoScrollingRef.current = true;
+    window.setTimeout(() => {
+      isAutoScrollingRef.current = false;
+    }, 900);
     pendingScrollCleanupRef.current = scrollToLandingSectionWithRetry(sectionId, {
+      enableRetry,
       onComplete: () => {
         if (pendingScrollSectionRef.current === sectionId) {
           pendingScrollSectionRef.current = null;
@@ -144,9 +179,26 @@ export default function Home() {
   };
 
   const navigateToLandingSection = (sectionId) => {
+    userCancelledAutoScrollRef.current = false;
     setActiveDashboard(null);
     setActiveSection(sectionId);
-    beginLandingSectionScroll(sectionId);
+    markSectionLoading(sectionId);
+
+    if (sectionId === "home") {
+      isAutoScrollingRef.current = true;
+      window.setTimeout(() => {
+        isAutoScrollingRef.current = false;
+      }, 900);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      pendingScrollSectionRef.current = null;
+      if (pendingScrollCleanupRef.current) {
+        pendingScrollCleanupRef.current();
+        pendingScrollCleanupRef.current = null;
+      }
+      return;
+    }
+
+    beginLandingSectionScroll(sectionId, { enableRetry: shouldRetrySectionScroll(sectionId) });
   };
 
   const heroVideoUrl = settings ? getHeroVideoUrl(settings) : "";
@@ -160,14 +212,44 @@ export default function Home() {
   }, []);
   const pageBootReady =
     menuBootReady && profileBootReady && (heroVideoReady || heroVideoFailed);
-  const settingsLoading = !menuBootReady;
+
+  const isSectionDataReady = useCallback(
+    (sectionId) => {
+      switch (sectionId) {
+        case "home":
+          return heroVideoReady || heroVideoFailed;
+        case "menu":
+          return menuBootReady;
+        default:
+          return true;
+      }
+    },
+    [heroVideoReady, heroVideoFailed, menuBootReady]
+  );
+
+  const isSectionLoading = useCallback(
+    (sectionId) => {
+      if (!SECTIONS_WITH_LOADER.has(sectionId)) return false;
+      if (loadingSectionId === sectionId) return true;
+      if (!sectionLoadersReady) return false;
+      if (!appBootComplete) return !isSectionDataReady(sectionId);
+      return false;
+    },
+    [loadingSectionId, sectionLoadersReady, appBootComplete, isSectionDataReady]
+  );
 
   const applyMenuPayload = (data) => {
     if (!data?.success || !Array.isArray(data.menu)) return false;
     setMenuItems(data.menu);
+    setMostOrderedProductIds(
+      Array.isArray(data.mostOrderedProductIds) ? data.mostOrderedProductIds : []
+    );
     setSettings(data.settings || {});
     setActiveCoupons(data.coupons || []);
-    if (data.upcomingItems) setUpcomingItems(data.upcomingItems);
+    if (data.upcomingItems) {
+      setUpcomingItems(data.upcomingItems);
+      cacheUpcomingMarqueeVisible(data.upcomingItems.length > 0);
+    }
     return true;
   };
 
@@ -238,8 +320,23 @@ export default function Home() {
   }, [menuFetchSettled, menuItems, menuBootReady]);
 
   useEffect(() => {
-    setCachedMenuSkeletonCount(getCachedMenuSkeletonCount());
-  }, []);
+    if (!loadingSectionId) return;
+    if (!isSectionDataReady(loadingSectionId)) return;
+
+    const elapsed = Date.now() - loadingSectionStartedRef.current;
+    const delay = Math.max(0, MIN_SECTION_LOADER_MS - elapsed);
+    const timer = window.setTimeout(() => {
+      setLoadingSectionId(null);
+    }, delay);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    loadingSectionId,
+    isSectionDataReady,
+    heroVideoReady,
+    heroVideoFailed,
+    menuBootReady
+  ]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -274,23 +371,19 @@ export default function Home() {
 
   useEffect(() => {
     if (!pageBootReady || typeof window === "undefined") return;
+    if (initialUrlSectionScrollDoneRef.current || userCancelledAutoScrollRef.current) return;
 
     const params = new URLSearchParams(window.location.search);
     const section = params.get("section");
     if (!section) return;
 
-    setActiveSection(section);
-    beginLandingSectionScroll(section);
+    initialUrlSectionScrollDoneRef.current = true;
+    beginLandingSectionScroll(section, { enableRetry: false });
 
     const url = new URL(window.location);
     url.searchParams.delete("section");
     window.history.replaceState({}, document.title, url);
   }, [pageBootReady]);
-
-  useEffect(() => {
-    if (!menuBootReady || !pendingScrollSectionRef.current) return;
-    beginLandingSectionScroll(pendingScrollSectionRef.current);
-  }, [menuBootReady, menuItems.length, upcomingItems.length]);
 
   useEffect(() => {
     if (!menuItems.length) return;
@@ -342,38 +435,90 @@ export default function Home() {
     localStorage.setItem("theoh_history", JSON.stringify(orderHistory));
   }, [orderHistory, appBootComplete, isProfileComplete]);
 
-  // Handle URL section parameters and dashboard/checkout resets scrolling
+  // Handle dashboard/checkout resets scrolling (not URL deep-links or scroll-sync)
   useEffect(() => {
     const exitedDashboard = prevDashboardRef.current !== null && activeDashboard === null;
 
     prevDashboardRef.current = activeDashboard;
     prevCheckoutRef.current = checkoutSummary;
 
-    if (activeDashboard === null && checkoutSummary === null) {
-      const params = new URLSearchParams(window.location.search);
-      const section = params.get("section");
-      const scrollTarget = postCheckoutScrollRef.current || section || (exitedDashboard ? activeSection : null);
+    if (activeDashboard !== null || checkoutSummary !== null) return;
 
-      if (postCheckoutScrollRef.current) {
-        postCheckoutScrollRef.current = null;
-      }
+    const scrollTarget =
+      postCheckoutScrollRef.current || (exitedDashboard ? activeSectionRef.current : null);
 
-      if (scrollTarget) {
-        setActiveSection(scrollTarget);
-        beginLandingSectionScroll(scrollTarget);
-        if (section) {
-          const url = new URL(window.location);
-          url.searchParams.delete("section");
-          window.history.replaceState({}, document.title, url);
-        }
-      }
+    if (postCheckoutScrollRef.current) {
+      postCheckoutScrollRef.current = null;
     }
-  }, [activeDashboard, checkoutSummary, activeSection]);
+
+    if (!scrollTarget || userCancelledAutoScrollRef.current) return;
+
+    setActiveSection(scrollTarget);
+    markSectionLoading(scrollTarget);
+    beginLandingSectionScroll(scrollTarget, { enableRetry: shouldRetrySectionScroll(scrollTarget) });
+  }, [activeDashboard, checkoutSummary]);
 
   const isLandingVisible = !activeDashboard && !checkoutSummary;
 
-  // On reload within the same session, keep splash visible until boot completes.
-  // Skip the typing animation only — do not dismiss the splash early.
+  // First visit: full splash until boot completes. Return visits: skip splash, use section loaders.
+  useLayoutEffect(() => {
+    setMenuSkeletonCount(getCachedMenuSkeletonCount());
+    setReserveUpcomingMarquee(getCachedUpcomingMarqueeVisible());
+    setClientLayoutReady(true);
+
+    const section = new URLSearchParams(window.location.search).get("section");
+    if (section) {
+      setActiveSection(section);
+      if (SECTIONS_WITH_LOADER.has(section)) {
+        loadingSectionStartedRef.current = Date.now();
+        setLoadingSectionId(section);
+      }
+    }
+
+    if (hasCompletedAppBoot()) {
+      setAppBootComplete(true);
+      setBootVisible(false);
+    }
+    setSectionLoadersReady(true);
+  }, []);
+
+  useLayoutEffect(() => {
+    const el = menuSectionRef.current;
+    if (!el || !clientLayoutReady) return;
+
+    if (!menuBootReady) {
+      const height = el.offsetHeight;
+      if (height > 0) {
+        menuHeightLockRef.current = height;
+        setMenuSectionMinHeight(height);
+      }
+      return;
+    }
+
+    const locked = menuHeightLockRef.current;
+    if (!locked) return;
+
+    let frameA = 0;
+    let frameB = 0;
+    frameA = requestAnimationFrame(() => {
+      const current = el.offsetHeight;
+      const stable = Math.max(locked, current);
+      setMenuSectionMinHeight(stable);
+      frameB = requestAnimationFrame(() => {
+        setMenuSectionMinHeight(Math.max(stable, el.offsetHeight));
+        requestAnimationFrame(() => {
+          setMenuSectionMinHeight(null);
+          menuHeightLockRef.current = null;
+        });
+      });
+    });
+
+    return () => {
+      cancelAnimationFrame(frameA);
+      cancelAnimationFrame(frameB);
+    };
+  }, [menuBootReady, menuSkeletonCount, menuItems.length, clientLayoutReady]);
+
   useLayoutEffect(() => {
     if (!hasCompletedAppBoot()) return;
     setTypedText("THE OH !");
@@ -428,6 +573,31 @@ export default function Home() {
   }, [activeSection]);
 
   useEffect(() => {
+    const cancelAutoScrollOnUserInput = () => {
+      userCancelledAutoScrollRef.current = true;
+      cancelPendingSectionScroll();
+    };
+
+    const cancelAutoScrollOnKey = (event) => {
+      if (
+        ["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "].includes(event.key)
+      ) {
+        cancelAutoScrollOnUserInput();
+      }
+    };
+
+    window.addEventListener("wheel", cancelAutoScrollOnUserInput, { passive: true });
+    window.addEventListener("touchstart", cancelAutoScrollOnUserInput, { passive: true });
+    window.addEventListener("keydown", cancelAutoScrollOnKey);
+
+    return () => {
+      window.removeEventListener("wheel", cancelAutoScrollOnUserInput);
+      window.removeEventListener("touchstart", cancelAutoScrollOnUserInput);
+      window.removeEventListener("keydown", cancelAutoScrollOnKey);
+    };
+  }, [cancelPendingSectionScroll]);
+
+  useEffect(() => {
     const syncActiveSectionFromScroll = () => {
       const scrollPos = window.scrollY + 200;
       const sections = ["home", "menu", "about", "contact"];
@@ -452,6 +622,11 @@ export default function Home() {
     };
 
     const handleScroll = () => {
+      if (!isAutoScrollingRef.current && pendingScrollCleanupRef.current) {
+        userCancelledAutoScrollRef.current = true;
+        cancelPendingSectionScroll();
+      }
+
       if (scrollRafRef.current !== null) return;
 
       scrollRafRef.current = requestAnimationFrame(() => {
@@ -843,12 +1018,15 @@ export default function Home() {
 
 
   // Filtering Menu
-  const filteredMenuItems = menuItems.filter((item) => {
-    if (selectedCategory === "Favorites") {
-      return favorites.includes(item.id);
-    }
-    return selectedCategory === "All" || item.category === selectedCategory;
-  });
+  const filteredMenuItems =
+    selectedCategory === "Most Ordered"
+      ? getMostOrderedMenuItems(menuItems, mostOrderedProductIds)
+      : menuItems.filter((item) => {
+          if (selectedCategory === "Favorites") {
+            return favorites.includes(item.id);
+          }
+          return selectedCategory === "All" || item.category === selectedCategory;
+        });
 
   const displayMenuItems =
     selectedCategory === "Oats"
@@ -858,14 +1036,12 @@ export default function Home() {
         })
       : filteredMenuItems;
 
-  const menuSkeletonCount =
-    menuItems.length > 0
-      ? getDisplayMenuItemCount(menuItems, selectedCategory, selectedOatsSub, favorites)
-      : cachedMenuSkeletonCount;
-
   const getCatalogEmptyMessage = () => {
     if (menuBootReady && menuItems.length === 0) {
       return "Menu is temporarily unavailable. Please refresh the page.";
+    }
+    if (selectedCategory === "Most Ordered") {
+      return "No popular items yet. Order from the menu and customer favourites will appear here.";
     }
     if (selectedCategory === "Favorites") {
       return "There are no favorite items yet. Tap the heart on any dish to save it here.";
@@ -1028,7 +1204,8 @@ export default function Home() {
         /* MAIN LANDING SITE */
         <main>
           {/* SECTION 1: HERO SECTION */}
-          <section id="home" className="hero-section">
+          <section id="home" className="hero-section landing-section-shell">
+            <SectionLoadingOverlay loading={isSectionLoading("home")} variant="dark" label="Loading home" />
             <div className="hero-video-stage">
               <HeroVideo
                 videoUrl={heroVideoUrl}
@@ -1052,7 +1229,18 @@ export default function Home() {
           </section>
 
           {/* UPCOMING ITEMS MARQUEE */}
-          {upcomingItems && upcomingItems.length > 0 && (
+          <div
+            className="upcoming-marquee-slot"
+            style={
+              clientLayoutReady && reserveUpcomingMarquee && !menuBootReady
+                ? { minHeight: "280px" }
+                : undefined
+            }
+            aria-hidden={
+              clientLayoutReady && reserveUpcomingMarquee && !menuBootReady ? true : undefined
+            }
+          >
+            {menuBootReady && upcomingItems && upcomingItems.length > 0 && (
             <section className="upcoming-marquee-section" style={{ marginTop: '0', paddingBottom: '30px' }}>
               <div style={{ textAlign: 'center', marginBottom: '25px' }}>
                 <h3 className="upcoming-marquee-title">
@@ -1080,17 +1268,25 @@ export default function Home() {
                 </div>
               </div>
             </section>
-          )}
+            )}
+          </div>
 
           {/* SECTION 3: MENU FILTER & PRODUCTS CATALOG */}
-          <section id="menu" className="menu-section section-padding">
+          <section
+            ref={menuSectionRef}
+            id="menu"
+            className="menu-section section-padding landing-section-shell landing-section-shell--menu"
+            style={menuSectionMinHeight ? { minHeight: menuSectionMinHeight } : undefined}
+          >
+            <SectionLoadingOverlay loading={isSectionLoading("menu")} label="Loading menu" />
+            <div className="landing-section-content">
             <div className="section-header catalog-section-header" style={{ textAlign: "left", alignItems: "flex-start", marginBottom: "30px" }}>
               <h2 className="catalog-title">Menu</h2>
             </div>
 
             {/* Category selection tabs */}
             <div className="category-tabs-container">
-              {["All", "Oats", "Breads", "Cookies", "Raw Items", "Favorites"].map((category) => (
+              {["All", "Oats", "Breads", "Cookies", "Most Ordered", "Favorites"].map((category) => (
                 <button
                   key={category}
                   className={`category-tab-btn ${selectedCategory === category ? "active" : ""}`}
@@ -1125,17 +1321,9 @@ export default function Home() {
             {/* Catalog Grid */}
             <div
               className={`catalog-products-grid ${selectedCategory === "Oats" ? "animate-fade-in" : ""}`}
-              aria-live={!menuBootReady ? "polite" : undefined}
-              aria-busy={!menuBootReady ? "true" : undefined}
             >
               {!menuBootReady ? (
-                menuSkeletonCount > 0 ? (
-                  <MenuCatalogSkeleton count={menuSkeletonCount} />
-                ) : (
-                  <div className="menu-catalog-loading" aria-live="polite" aria-busy="true">
-                    <div className="loading-spinner-luxury" aria-hidden="true" />
-                  </div>
-                )
+                <MenuCatalogSkeleton count={menuSkeletonCount} />
               ) : displayMenuItems.length === 0 ? (
                 <div className="catalog-empty-state">
                   <p className="catalog-empty-title">Nothing here yet</p>
@@ -1161,10 +1349,12 @@ export default function Home() {
                 ))
               )}
             </div>
+            </div>
           </section>
 
           {/* SECTION 4: ABOUT THE CRAFT */}
-          <section id="about" className="about-section section-padding">
+          <section id="about" className="about-section section-padding landing-section-shell landing-section-shell--about">
+            <div className="landing-section-content">
             <div className="about-grid">
               <div className="about-left">
                 <SafeImage
@@ -1175,7 +1365,7 @@ export default function Home() {
                   className="about-main-img"
                 />
                 <div className="about-img-tag glass-effect">
-                  <Award size={18} className="icon-gold" /> Organic & Premium Ingredients
+                  <Award size={18} className="icon-gold" /> Premium Ingredients
                 </div>
               </div>
 
@@ -1184,16 +1374,16 @@ export default function Home() {
                 <h2 className="about-title">Crafted for nourishment. Served with pride.</h2>
                 <div className="about-divider"></div>
                 <p className="about-desc">
-                  Every bowl is built fresh to order — premium oats, fruit, nuts, and clean add-ons layered with care. At <BrandName />, we believe food should taste as good as it makes you feel: honest ingredients, satisfying flavour, and steady energy that carries you through the day.
+                  Every bowl is built fresh to order with premium oats, fruit, nuts, and clean add-ons layered with care. At <BrandName />, we believe food should taste as good as it makes you feel: honest ingredients, satisfying flavour, and steady energy that carries you through the day.
                 </p>
                 <p className="about-desc">
-                  We thoughtfully combine organic ingredients with premium quality selections, including fresh fruits, natural sweeteners, and seasonal items. Building an oats habit supports steady energy, better digestion, and wholesome nourishment in every bite.
+                  We thoughtfully combine premium quality selections, including fresh fruits, natural sweeteners, and seasonal items. Building an oats habit supports steady energy, better digestion, and wholesome nourishment in every bite.
                 </p>
 
                 <div className="manifesto-badges-row">
                   <div className="manifesto-badge">
                     <Leaf size={14} className="icon-primary" />
-                    <span>Organic Selections</span>
+                    <span>Premium Selections</span>
                   </div>
                   <div className="manifesto-badge">
                     <Flame size={14} className="icon-gold" />
@@ -1202,10 +1392,12 @@ export default function Home() {
                 </div>
               </div>
             </div>
+            </div>
           </section>
 
           {/* SECTION 5: RESERVATIONS / CONTACT CONCIERGE */}
-          <section id="contact" className="contact-section section-padding">
+          <section id="contact" className="contact-section section-padding landing-section-shell landing-section-shell--contact">
+            <div className="landing-section-content">
             <div className="contact-grid">
               
               <div className="contact-details">
@@ -1216,40 +1408,26 @@ export default function Home() {
                 <p className="contact-intro">For orders, custom catering requests, or any questions, our team is ready to assist you.</p>
                 
                 <div className="contact-info-list">
-                  {settingsLoading ? (
-                    <>
-                      <div className="skeleton" style={{ height: "18px", width: "65%" }} />
-                      <div className="skeleton" style={{ height: "18px", width: "80%" }} />
-                      <div className="skeleton" style={{ height: "18px", width: "75%" }} />
-                    </>
-                  ) : (
-                    <>
-                      <div className="contact-social-icons">
-                        <ContactPhoneIconLink phone={settings?.restaurant_phone} className="contact-icon-link" size={18} />
-                        <ContactInstagramIconLink className="contact-icon-link" size={18} />
-                      </div>
-                      <div className="info-row">
-                        <Mail size={18} className="icon-gold" />
-                        <a
-                          href={`mailto:${settings?.restaurant_email || CONTACT_EMAIL}`}
-                          style={{ color: "inherit", textDecoration: "none" }}
-                        >
-                          {settings?.restaurant_email || CONTACT_EMAIL}
-                        </a>
-                      </div>
-                      <div className="info-row">
-                        <MapPin size={18} className="icon-gold" />
-                        <a
-                          href={settings ? getRestaurantMapLink(settings) : "#"}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          style={{ color: "inherit", textDecoration: "none" }}
-                        >
-                          {settings?.restaurant_address || CONTACT_LOCATION}
-                        </a>
-                      </div>
-                    </>
-                  )}
+                  <div className="contact-social-icons">
+                    <ContactPhoneIconLink phone={settings?.restaurant_phone} className="contact-icon-link" size={18} />
+                    <ContactInstagramIconLink className="contact-icon-link" size={18} />
+                    <ContactEmailIconLink
+                      email={settings?.restaurant_email || CONTACT_EMAIL}
+                      className="contact-icon-link"
+                      size={18}
+                    />
+                  </div>
+                  <div className="info-row">
+                    <MapPin size={18} className="icon-gold" />
+                    <a
+                      href={settings ? getRestaurantMapLink(settings) : "#"}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ color: "inherit", textDecoration: "none" }}
+                    >
+                      {settings?.restaurant_address || CONTACT_LOCATION}
+                    </a>
+                  </div>
                 </div>
               </div>
 
@@ -1301,6 +1479,7 @@ export default function Home() {
                 )}
               </div>
 
+            </div>
             </div>
           </section>
         </main>

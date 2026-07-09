@@ -1,7 +1,7 @@
 "use client";
 
 import { DEFAULT_SIZE_LABEL } from "../lib/productSizes";
-import { Star, Eye, Heart, Plus } from "lucide-react";
+import { Eye, Heart, Plus } from "lucide-react";
 import SafeImage from "./SafeImage";
 
 function isItemInStock(item) {
@@ -131,13 +131,6 @@ export default function MenuCard({
       </div>
 
       <div className="card-content">
-        <div className="card-meta">
-          <span className="card-rating">
-            <Star size={12} fill="var(--accent-gold)" color="var(--accent-gold)" />
-            {item.rating}
-          </span>
-        </div>
-
         <h3 className="card-title" onClick={() => onQuickView(item)}>
           {item.name}
         </h3>

@@ -1,11 +1,15 @@
 "use client";
 
-import { Mail, MapPin } from "lucide-react";
+import { MapPin } from "lucide-react";
 import {
   CONTACT_EMAIL,
   CONTACT_LOCATION
 } from "../lib/contactInfo";
-import { ContactPhoneIconLink, ContactInstagramIconLink } from "./ContactIconLinks";
+import {
+  ContactPhoneIconLink,
+  ContactInstagramIconLink,
+  ContactEmailIconLink
+} from "./ContactIconLinks";
 import BrandName from "./BrandName";
 import { BRAND_NAME } from "../lib/brand";
 
@@ -51,9 +55,6 @@ export default function Footer({ onDashboardToggle, setActiveSection, onSectionN
           <p className="brand-desc">
             {BRAND_NAME} crafts signature Premium Oat Bowls from the finest ingredients, thoughtfully prepared, honestly nutritious, and delivered fresh to your door.
           </p>
-          <div className="social-links">
-            <ContactInstagramIconLink className="social-icon" size={18} />
-          </div>
         </div>
 
 
@@ -61,7 +62,7 @@ export default function Footer({ onDashboardToggle, setActiveSection, onSectionN
         <div className="footer-column">
           <h4 className="footer-heading">Explore</h4>
           <ul className="footer-links">
-            <li><button onClick={() => handleLinkClick("menu")} className="footer-btn">Our Menu</button></li>
+            <li><button onClick={() => handleLinkClick("menu")} className="footer-btn">Menu</button></li>
             <li><button onClick={() => { if (typeof window !== "undefined") window.location.href = "/why-us"; }} className="footer-btn">Why <BrandName className="brand-name-inline--nav" /></button></li>
             <li><button onClick={() => handleLinkClick("about")} className="footer-btn">Our Craft</button></li>
           </ul>
@@ -84,12 +85,11 @@ export default function Footer({ onDashboardToggle, setActiveSection, onSectionN
             <li className="footer-contact-icons">
               <ContactPhoneIconLink className="footer-contact-phone-link" size={18} />
               <ContactInstagramIconLink className="footer-contact-social-link" size={18} />
-            </li>
-            <li>
-              <a href={`mailto:${CONTACT_EMAIL}`} className="footer-contact-link">
-                <Mail size={16} aria-hidden="true" />
-                <span>{CONTACT_EMAIL}</span>
-              </a>
+              <ContactEmailIconLink
+                email={CONTACT_EMAIL}
+                className="footer-contact-social-link"
+                size={18}
+              />
             </li>
             <li className="footer-contact-location">
               <MapPin size={16} aria-hidden="true" />

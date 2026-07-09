@@ -707,13 +707,10 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
               <Phone size={20} className="icon-primary" />
               <h4>Contact Us</h4>
             </div>
-            <div className="address-content">
+            <div className="address-content" style={{ position: "relative", minHeight: "160px" }}>
               {deskSettingsLoading ? (
-                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                  <div className="skeleton" style={{ height: "14px", width: "70%" }} />
-                  <div className="skeleton" style={{ height: "14px", width: "85%" }} />
-                  <div className="skeleton" style={{ height: "14px", width: "90%" }} />
-                  <div className="skeleton" style={{ height: "12px", width: "50%", marginTop: "4px" }} />
+                <div className="section-loading-inline">
+                  <div className="loading-spinner-luxury section-loading-spinner" aria-hidden="true" />
                 </div>
               ) : deskSettings ? (
                 <>

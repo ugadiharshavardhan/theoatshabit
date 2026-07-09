@@ -80,7 +80,7 @@ export default function CartDrawer({
               </div>
               <p className="empty-title">Your bowl is waiting</p>
               <p className="empty-desc">Browse our signature collection and add your first Premium Oat Bowl.</p>
-              <button className="btn-primary" onClick={onExploreMenu || onClose}>Explore Our Menu</button>
+              <button className="btn-primary" onClick={onExploreMenu || onClose}>Explore Menu</button>
             </div>
           ) : (
             <div className="cart-items-container">

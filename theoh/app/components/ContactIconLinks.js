@@ -1,7 +1,7 @@
 "use client";
 
-import { Phone } from "lucide-react";
-import { CONTACT_INSTAGRAM_URL, getPhoneDialHref } from "../lib/contactInfo";
+import { Mail, Phone } from "lucide-react";
+import { CONTACT_EMAIL, CONTACT_INSTAGRAM_URL, getGmailComposeHref, getPhoneDialHref } from "../lib/contactInfo";
 
 function InstagramIcon({ size = 18 }) {
   return (
@@ -46,6 +46,26 @@ export function ContactInstagramIconLink({ className = "contact-icon-link", size
       aria-label="Follow THE OH ! on Instagram"
     >
       <InstagramIcon size={size} />
+    </a>
+  );
+}
+
+export function ContactEmailIconLink({
+  email = CONTACT_EMAIL,
+  className = "contact-icon-link",
+  size = 18
+}) {
+  const targetEmail = String(email || CONTACT_EMAIL).trim();
+  return (
+    <a
+      href={getGmailComposeHref(targetEmail)}
+      className={className}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`Email THE OH ! at ${targetEmail}`}
+      title={targetEmail}
+    >
+      <Mail size={size} aria-hidden="true" />
     </a>
   );
 }

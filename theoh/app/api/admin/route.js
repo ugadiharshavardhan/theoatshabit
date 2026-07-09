@@ -42,6 +42,7 @@ import {
   createUpcomingItem,
   updateUpcomingItem,
   deleteUpcomingItem,
+  deleteContactSubmission,
   getEventRegistrations
 } from "@/app/lib/dbService";
 
@@ -627,6 +628,10 @@ export async function POST(request) {
       }
       case "event-registrations-get": {
         result = await getEventRegistrations(body.eventId);
+        break;
+      }
+      case "contact-delete": {
+        result = await deleteContactSubmission(body.id);
         break;
       }
       default:
