@@ -1,14 +1,28 @@
 "use client";
 
-export default function Footer({ onDashboardToggle, setActiveSection }) {
-  const handleLinkClick = (id) => {
-    if (onDashboardToggle) onDashboardToggle(null);
-    if (setActiveSection) setActiveSection(id);
+import { Mail, MapPin } from "lucide-react";
+import {
+  CONTACT_EMAIL,
+  CONTACT_LOCATION
+} from "../lib/contactInfo";
+import { ContactPhoneIconLink, ContactInstagramIconLink } from "./ContactIconLinks";
+import BrandName from "./BrandName";
+import { BRAND_NAME } from "../lib/brand";
 
+export default function Footer({ onDashboardToggle, setActiveSection, onSectionNavigate }) {
+  const handleLinkClick = (id) => {
     if (typeof window !== "undefined" && window.location.pathname !== "/") {
       window.location.href = `/?section=${id}`;
       return;
     }
+
+    if (onSectionNavigate) {
+      onSectionNavigate(id);
+      return;
+    }
+
+    if (onDashboardToggle) onDashboardToggle(null);
+    if (setActiveSection) setActiveSection(id);
 
     const element = document.getElementById(id);
     if (element) {
@@ -32,16 +46,13 @@ export default function Footer({ onDashboardToggle, setActiveSection }) {
         {/* Brand Description Column */}
         <div className="footer-column brand-column">
           <div className="footer-logo" onClick={() => handleLinkClick("home")}>
-            <span className="logo-main-text">THE OH !</span>
-            <span className="logo-telugu-text footer-telugu-text">!!ఓట్స్ హాబిట్!!</span>
+            <BrandName inline={false} showTelugu />
           </div>
           <p className="brand-desc">
-            THE OH ! crafts signature Premium Oat Bowls from the finest ingredients, thoughtfully prepared, honestly nutritious, and delivered fresh to your door.
+            {BRAND_NAME} crafts signature Premium Oat Bowls from the finest ingredients, thoughtfully prepared, honestly nutritious, and delivered fresh to your door.
           </p>
           <div className="social-links">
-            <a href="https://www.instagram.com/theoh.hyd" className="social-icon" aria-label="Instagram">
-              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="20" height="20" x="2" y="2" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" x2="17.51" y1="6.5" y2="6.5"/></svg>
-            </a>
+            <ContactInstagramIconLink className="social-icon" size={18} />
           </div>
         </div>
 
@@ -51,7 +62,7 @@ export default function Footer({ onDashboardToggle, setActiveSection }) {
           <h4 className="footer-heading">Explore</h4>
           <ul className="footer-links">
             <li><button onClick={() => handleLinkClick("menu")} className="footer-btn">Our Menu</button></li>
-            <li><button onClick={() => { if (typeof window !== "undefined") window.location.href = "/why-us"; }} className="footer-btn">Why THE OH !</button></li>
+            <li><button onClick={() => { if (typeof window !== "undefined") window.location.href = "/why-us"; }} className="footer-btn">Why <BrandName className="brand-name-inline--nav" /></button></li>
             <li><button onClick={() => handleLinkClick("about")} className="footer-btn">Our Craft</button></li>
           </ul>
         </div>
@@ -63,6 +74,27 @@ export default function Footer({ onDashboardToggle, setActiveSection }) {
             <li><button onClick={() => handleLinkClick("contact")} className="footer-btn">Contact Us</button></li>
             <li><button onClick={() => { if (typeof window !== "undefined") window.location.href = "/delivery-map"; }} className="footer-btn">Delivery Coverage</button></li>
             <li><button type="button" onClick={() => { if (typeof window !== "undefined") window.location.href = "/terms"; }} className="footer-btn">Terms of Service</button></li>
+          </ul>
+        </div>
+
+        {/* Contact Column */}
+        <div className="footer-column footer-contact-column">
+          <h4 className="footer-heading">Contact</h4>
+          <ul className="footer-contact-list">
+            <li className="footer-contact-icons">
+              <ContactPhoneIconLink className="footer-contact-phone-link" size={18} />
+              <ContactInstagramIconLink className="footer-contact-social-link" size={18} />
+            </li>
+            <li>
+              <a href={`mailto:${CONTACT_EMAIL}`} className="footer-contact-link">
+                <Mail size={16} aria-hidden="true" />
+                <span>{CONTACT_EMAIL}</span>
+              </a>
+            </li>
+            <li className="footer-contact-location">
+              <MapPin size={16} aria-hidden="true" />
+              <span>{CONTACT_LOCATION}</span>
+            </li>
           </ul>
         </div>
 

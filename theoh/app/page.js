@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useEffect, useLayoutEffect, useRef } from "react";
-import { ArrowRight, Award, Mail, Phone, MapPin, Leaf, Flame, Sparkles } from "lucide-react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
+import { ArrowRight, Award, Mail, MapPin, Leaf, Flame, Sparkles } from "lucide-react";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import MenuCard from "./components/MenuCard";
+import MenuCatalogSkeleton from "./components/MenuCatalogSkeleton";
 import ProductDetailsModal from "./components/ProductDetailsModal";
 import CartDrawer from "./components/CartDrawer";
 import CheckoutStepper from "./components/CheckoutStepper";
@@ -19,48 +20,25 @@ import { getGramsForSize } from "./lib/productPortions";
 import { reconcileCartWithMenu } from "./lib/checkoutPricingShared";
 import { getRestaurantMapLink } from "./lib/restaurantLocation";
 import { getHeroVideoUrl } from "./lib/heroMedia";
+import HeroVideo from "./components/HeroVideo";
 import HeroBrandLogo from "./components/HeroBrandLogo";
 import { BRAND_LOGO, HERO_FALLBACK_IMAGE } from "./lib/productImages";
 import SafeImage from "./components/SafeImage";
 import HeroInteractiveText from "./components/HeroInteractiveText";
+import BrandName from "./components/BrandName";
+import { ContactPhoneIconLink, ContactInstagramIconLink } from "./components/ContactIconLinks";
+import { CONTACT_EMAIL, CONTACT_LOCATION } from "./lib/contactInfo";
 import { parseJsonResponse } from "./lib/fetchJson";
 import { hasCompletedAppBoot, markAppBootComplete } from "./lib/appBoot";
 import { notifyCartUpdate } from "./components/CartFloatingBar";
 import { readUserCart, writeUserCart } from "./lib/userSessionStorage";
-
-/** Persists hero video load state across dashboard/checkout unmounts */
-const heroVideoSessionCache = {
-  url: "",
-  ready: false,
-  failed: false
-};
-
-function markHeroVideoReady(url, setReady, setFailed) {
-  heroVideoSessionCache.url = url;
-  heroVideoSessionCache.ready = true;
-  heroVideoSessionCache.failed = false;
-  setReady(true);
-  setFailed(false);
-}
-
-function markHeroVideoFailed(url, setReady, setFailed) {
-  heroVideoSessionCache.url = url;
-  heroVideoSessionCache.ready = false;
-  heroVideoSessionCache.failed = true;
-  setReady(false);
-  setFailed(true);
-}
-
-function tryPlayHeroVideo(video) {
-  if (!video) return;
-  video.muted = true;
-  const playPromise = video.play();
-  if (playPromise?.catch) playPromise.catch(() => {});
-}
-
-function heroVideoHasData(video) {
-  return Boolean(video && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA);
-}
+import { scrollToLandingSectionWithRetry } from "./lib/scrollToSection";
+import {
+  cacheMenuAllCount,
+  DEFAULT_MENU_SKELETON_COUNT,
+  getCachedMenuSkeletonCount,
+  getDisplayMenuItemCount
+} from "./lib/menuCatalogSkeleton";
 
 function readStoredNumber(key, fallback = 0) {
   if (typeof window === "undefined") return fallback;
@@ -117,6 +95,8 @@ export default function Home() {
   const [syncedPhone, setSyncedPhone] = useState("");
   const [settings, setSettings] = useState(null);
   const [menuBootReady, setMenuBootReady] = useState(false);
+  const [menuFetchSettled, setMenuFetchSettled] = useState(false);
+  const [cachedMenuSkeletonCount, setCachedMenuSkeletonCount] = useState(DEFAULT_MENU_SKELETON_COUNT);
   const [profileBootReady, setProfileBootReady] = useState(false);
   const [activeCoupons, setActiveCoupons] = useState([]);
   const [showLoginModal, setShowLoginModal] = useState(false);
@@ -129,7 +109,6 @@ export default function Home() {
   const [cartEditIndex, setCartEditIndex] = useState(null);
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
   const [followerPos, setFollowerPos] = useState({ x: 0, y: 0 });
-  const [parallaxOffset, setParallaxOffset] = useState(0);
   const [contactForm, setContactForm] = useState({ name: "", email: "", notes: "" });
   const [contactSubmitted, setContactSubmitted] = useState(false);
   const [contactError, setContactError] = useState("");
@@ -144,13 +123,43 @@ export default function Home() {
   const prevDashboardRef = useRef(activeDashboard);
   const prevCheckoutRef = useRef(checkoutSummary);
   const postCheckoutScrollRef = useRef(null);
-  const heroVideoRef = useRef(null);
-  const heroRef = useRef(null);
+  const pendingScrollSectionRef = useRef(null);
+  const pendingScrollCleanupRef = useRef(null);
+  const scrollRafRef = useRef(null);
+  const activeSectionRef = useRef(activeSection);
 
-  const heroVideoUrl = getHeroVideoUrl(settings || {});
+  const beginLandingSectionScroll = (sectionId) => {
+    pendingScrollSectionRef.current = sectionId;
+    if (pendingScrollCleanupRef.current) {
+      pendingScrollCleanupRef.current();
+    }
+    pendingScrollCleanupRef.current = scrollToLandingSectionWithRetry(sectionId, {
+      onComplete: () => {
+        if (pendingScrollSectionRef.current === sectionId) {
+          pendingScrollSectionRef.current = null;
+        }
+        pendingScrollCleanupRef.current = null;
+      }
+    });
+  };
+
+  const navigateToLandingSection = (sectionId) => {
+    setActiveDashboard(null);
+    setActiveSection(sectionId);
+    beginLandingSectionScroll(sectionId);
+  };
+
+  const heroVideoUrl = settings ? getHeroVideoUrl(settings) : "";
+  const handleHeroVideoReady = useCallback(() => {
+    setHeroVideoReady(true);
+    setHeroVideoFailed(false);
+  }, []);
+  const handleHeroVideoFailed = useCallback(() => {
+    setHeroVideoFailed(true);
+    setHeroVideoReady(false);
+  }, []);
   const pageBootReady =
     menuBootReady && profileBootReady && (heroVideoReady || heroVideoFailed);
-  const heroVideoLoading = !heroVideoReady && !heroVideoFailed;
   const settingsLoading = !menuBootReady;
 
   const applyMenuPayload = (data) => {
@@ -196,7 +205,7 @@ export default function Home() {
         console.error("App bootstrap failed:", err);
       } finally {
         if (!cancelled) {
-          setMenuBootReady(true);
+          setMenuFetchSettled(true);
           setProfileBootReady(true);
         }
       }
@@ -215,6 +224,21 @@ export default function Home() {
       document.removeEventListener("visibilitychange", handleMenuRefresh);
       window.removeEventListener("focus", fetchMenuOnly);
     };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!menuFetchSettled || menuBootReady) return;
+
+    const frameId = requestAnimationFrame(() => {
+      setMenuBootReady(true);
+      cacheMenuAllCount(menuItems);
+    });
+
+    return () => cancelAnimationFrame(frameId);
+  }, [menuFetchSettled, menuItems, menuBootReady]);
+
+  useEffect(() => {
+    setCachedMenuSkeletonCount(getCachedMenuSkeletonCount());
   }, []);
 
   useEffect(() => {
@@ -255,26 +279,18 @@ export default function Home() {
     const section = params.get("section");
     if (!section) return;
 
-    const scrollToSection = (attempt = 0) => {
-      const element = document.getElementById(section);
-      if (element) {
-        window.scrollTo({
-          top: element.offsetTop - 80,
-          behavior: "smooth"
-        });
-        setActiveSection(section);
-        const url = new URL(window.location);
-        url.searchParams.delete("section");
-        window.history.replaceState({}, document.title, url);
-        return;
-      }
-      if (attempt < 15) {
-        setTimeout(() => scrollToSection(attempt + 1), 100);
-      }
-    };
+    setActiveSection(section);
+    beginLandingSectionScroll(section);
 
-    setTimeout(() => scrollToSection(), 150);
+    const url = new URL(window.location);
+    url.searchParams.delete("section");
+    window.history.replaceState({}, document.title, url);
   }, [pageBootReady]);
+
+  useEffect(() => {
+    if (!menuBootReady || !pendingScrollSectionRef.current) return;
+    beginLandingSectionScroll(pendingScrollSectionRef.current);
+  }, [menuBootReady, menuItems.length, upcomingItems.length]);
 
   useEffect(() => {
     if (!menuItems.length) return;
@@ -344,140 +360,25 @@ export default function Home() {
 
       if (scrollTarget) {
         setActiveSection(scrollTarget);
-        setTimeout(() => {
-          const element = document.getElementById(scrollTarget);
-          if (element) {
-            window.scrollTo({ top: element.offsetTop - 80, behavior: "smooth" });
-            if (section) {
-              const url = new URL(window.location);
-              url.searchParams.delete("section");
-              window.history.replaceState({}, document.title, url);
-            }
-          }
-        }, 300);
+        beginLandingSectionScroll(scrollTarget);
+        if (section) {
+          const url = new URL(window.location);
+          url.searchParams.delete("section");
+          window.history.replaceState({}, document.title, url);
+        }
       }
     }
   }, [activeDashboard, checkoutSummary, activeSection]);
 
   const isLandingVisible = !activeDashboard && !checkoutSummary;
 
-  useEffect(() => {
-    if (!heroVideoUrl) {
-      markHeroVideoFailed("", setHeroVideoReady, setHeroVideoFailed);
-      return;
-    }
-
-    if (heroVideoSessionCache.url !== heroVideoUrl) {
-      heroVideoSessionCache.url = heroVideoUrl;
-      heroVideoSessionCache.ready = false;
-      heroVideoSessionCache.failed = false;
-      setHeroVideoReady(false);
-      setHeroVideoFailed(false);
-      return;
-    }
-
-    if (heroVideoSessionCache.ready) {
-      setHeroVideoReady(true);
-      setHeroVideoFailed(false);
-    } else if (heroVideoSessionCache.failed) {
-      setHeroVideoFailed(true);
-      setHeroVideoReady(false);
-    }
-  }, [heroVideoUrl]);
-
-  useEffect(() => {
-    if (!isLandingVisible || !heroVideoUrl) return undefined;
-
-    let cancelled = false;
-    let removeListeners = null;
-
-    const attachHeroVideo = () => {
-      const video = heroVideoRef.current;
-      if (!video || cancelled) return;
-
-      const handleReady = () => {
-        if (cancelled || !heroVideoHasData(video)) return;
-        markHeroVideoReady(heroVideoUrl, setHeroVideoReady, setHeroVideoFailed);
-        tryPlayHeroVideo(video);
-      };
-
-      const handleError = () => {
-        if (cancelled) return;
-        markHeroVideoFailed(heroVideoUrl, setHeroVideoReady, setHeroVideoFailed);
-      };
-
-      removeListeners?.();
-      video.addEventListener("loadeddata", handleReady);
-      video.addEventListener("canplay", handleReady);
-      video.addEventListener("canplaythrough", handleReady);
-      video.addEventListener("error", handleError);
-
-      removeListeners = () => {
-        video.removeEventListener("loadeddata", handleReady);
-        video.removeEventListener("canplay", handleReady);
-        video.removeEventListener("canplaythrough", handleReady);
-        video.removeEventListener("error", handleError);
-      };
-
-      if (heroVideoHasData(video)) {
-        handleReady();
-        return;
-      }
-
-      if (video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) {
-        video.load();
-      }
-    };
-
-    const rafId = requestAnimationFrame(attachHeroVideo);
-    const retryId = window.setTimeout(attachHeroVideo, 80);
-
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(rafId);
-      window.clearTimeout(retryId);
-      removeListeners?.();
-    };
-  }, [isLandingVisible, heroVideoUrl]);
-
-  useEffect(() => {
-    if (!isLandingVisible || !heroVideoReady) return undefined;
-
-    const hero = heroRef.current;
-    if (!hero) return undefined;
-
-    const resumeIfVisible = () => {
-      if (!heroVideoHasData(heroVideoRef.current)) return;
-      tryPlayHeroVideo(heroVideoRef.current);
-    };
-
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry?.isIntersecting) resumeIfVisible();
-      },
-      { threshold: 0.2 }
-    );
-
-    observer.observe(hero);
-    resumeIfVisible();
-
-    const onVisible = () => {
-      if (document.visibilityState === "visible") resumeIfVisible();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-
-    return () => {
-      observer.disconnect();
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [isLandingVisible, heroVideoReady, activeSection]);
-
-  // Skip full splash before first paint when user already booted this session.
+  // On reload within the same session, keep splash visible until boot completes.
+  // Skip the typing animation only — do not dismiss the splash early.
   useLayoutEffect(() => {
     if (!hasCompletedAppBoot()) return;
-    setBootVisible(false);
-    setAppBootComplete(true);
-    setSplashFade(true);
+    setTypedText("THE OH !");
+    setTypingComplete(true);
+    setShowTelugu(true);
   }, []);
 
   useLayoutEffect(() => {
@@ -523,27 +424,45 @@ export default function Home() {
   }, [pageBootReady, bootVisible]);
 
   useEffect(() => {
-    // Scroll event to handle navbar section triggers
-    const handleScroll = () => {
+    activeSectionRef.current = activeSection;
+  }, [activeSection]);
+
+  useEffect(() => {
+    const syncActiveSectionFromScroll = () => {
       const scrollPos = window.scrollY + 200;
       const sections = ["home", "menu", "about", "contact"];
-      
+      let nextSection = activeSectionRef.current;
+
       for (const section of sections) {
         const element = document.getElementById(section);
         if (element) {
           const top = element.offsetTop;
           const height = element.offsetHeight;
           if (scrollPos >= top && scrollPos < top + height) {
-            setActiveSection(section);
+            nextSection = section;
             break;
           }
         }
       }
 
-      // Parallax calculations
-      if (heroRef.current) {
-        const scrolled = window.scrollY;
-        setParallaxOffset(scrolled * 0.15);
+      if (nextSection !== activeSectionRef.current) {
+        activeSectionRef.current = nextSection;
+        setActiveSection(nextSection);
+      }
+    };
+
+    const handleScroll = () => {
+      if (scrollRafRef.current !== null) return;
+
+      scrollRafRef.current = requestAnimationFrame(() => {
+        scrollRafRef.current = null;
+        syncActiveSectionFromScroll();
+      });
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        syncActiveSectionFromScroll();
       }
     };
 
@@ -557,13 +476,22 @@ export default function Home() {
     const shouldEnableMouseEffects = !prefersReducedMotion && !isCoarsePointer && !isMobileViewport;
     setEnableMouseEffects(shouldEnableMouseEffects);
 
-    window.addEventListener("scroll", handleScroll);
+    syncActiveSectionFromScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    window.addEventListener("pageshow", syncActiveSectionFromScroll);
+    document.addEventListener("visibilitychange", handleVisibility);
     if (shouldEnableMouseEffects) {
       window.addEventListener("mousemove", handleMouseMove);
     }
 
     return () => {
+      if (scrollRafRef.current !== null) {
+        cancelAnimationFrame(scrollRafRef.current);
+        scrollRafRef.current = null;
+      }
       window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("pageshow", syncActiveSectionFromScroll);
+      document.removeEventListener("visibilitychange", handleVisibility);
       window.removeEventListener("mousemove", handleMouseMove);
     };
   }, []);
@@ -930,6 +858,11 @@ export default function Home() {
         })
       : filteredMenuItems;
 
+  const menuSkeletonCount =
+    menuItems.length > 0
+      ? getDisplayMenuItemCount(menuItems, selectedCategory, selectedOatsSub, favorites)
+      : cachedMenuSkeletonCount;
+
   const getCatalogEmptyMessage = () => {
     if (menuBootReady && menuItems.length === 0) {
       return "Menu is temporarily unavailable. Please refresh the page.";
@@ -1035,6 +968,7 @@ export default function Home() {
         isLoggedIn={isProfileComplete}
         activeSection={activeSection}
         setActiveSection={setActiveSection}
+        onSectionNavigate={navigateToLandingSection}
       />
 
       {/* RENDER ACTIVE DASHBOARDS (IF TOGGLED) */}
@@ -1094,59 +1028,23 @@ export default function Home() {
         /* MAIN LANDING SITE */
         <main>
           {/* SECTION 1: HERO SECTION */}
-          <section id="home" className="hero-section" ref={heroRef}>
+          <section id="home" className="hero-section">
             <div className="hero-video-stage">
-              {heroVideoFailed && (
-                <div
-                  className="hero-media-fallback is-visible"
-                  style={{ backgroundImage: `url(${HERO_FALLBACK_IMAGE})` }}
-                  aria-hidden="true"
-                />
-              )}
-
-              {heroVideoLoading && (
-                <div className="hero-video-loader" aria-live="polite" aria-busy="true">
-                  <div className="hero-video-loader-ring">
-                    <SafeImage
-                      src={BRAND_LOGO}
-                      alt="THE OH !"
-                      className="hero-video-loader-logo"
-                      hideOnError
-                    />
-                  </div>
-                </div>
-              )}
-
-              <video
-                ref={heroVideoRef}
-                key={heroVideoUrl}
-                autoPlay
-                loop
-                muted
-                playsInline
-                preload="auto"
-                className={`hero-video-bg${heroVideoReady ? " is-ready" : ""}`}
-              >
-                <source src={heroVideoUrl} type="video/mp4" />
-              </video>
+              <HeroVideo
+                videoUrl={heroVideoUrl}
+                fallbackPoster={HERO_FALLBACK_IMAGE}
+                onReady={handleHeroVideoReady}
+                onFailed={handleHeroVideoFailed}
+                active={isLandingVisible}
+              />
             </div>
 
             <HeroBrandLogo />
 
             <div className="hero-grid">
               <HeroInteractiveText
-                onExploreMenu={() => {
-                  const element = document.getElementById("menu");
-                  if (element) {
-                    window.scrollTo({ top: element.offsetTop - 80, behavior: "smooth" });
-                  }
-                }}
-                onDiscoverCraft={() => {
-                  const element = document.getElementById("about");
-                  if (element) {
-                    window.scrollTo({ top: element.offsetTop - 80, behavior: "smooth" });
-                  }
-                }}
+                onExploreMenu={() => navigateToLandingSection("menu")}
+                onDiscoverCraft={() => navigateToLandingSection("about")}
               />
 
               <div className="hero-right" aria-hidden="true" />
@@ -1157,7 +1055,9 @@ export default function Home() {
           {upcomingItems && upcomingItems.length > 0 && (
             <section className="upcoming-marquee-section" style={{ marginTop: '0', paddingBottom: '30px' }}>
               <div style={{ textAlign: 'center', marginBottom: '25px' }}>
-                <h3 className="upcoming-marquee-title">Coming Soon to THE OH !</h3>
+                <h3 className="upcoming-marquee-title">
+                  Coming Soon to <BrandName />
+                </h3>
                 <div style={{ width: '60px', height: '3px', background: 'var(--accent-gold)', margin: '10px auto 0' }}></div>
               </div>
               <div className="marquee-container">
@@ -1223,11 +1123,19 @@ export default function Home() {
             )}
 
             {/* Catalog Grid */}
-            <div className={`catalog-products-grid ${selectedCategory === "Oats" ? "animate-fade-in" : ""}`}>
+            <div
+              className={`catalog-products-grid ${selectedCategory === "Oats" ? "animate-fade-in" : ""}`}
+              aria-live={!menuBootReady ? "polite" : undefined}
+              aria-busy={!menuBootReady ? "true" : undefined}
+            >
               {!menuBootReady ? (
-                <div className="menu-catalog-loading" aria-live="polite" aria-busy="true">
-                  <div className="loading-spinner-luxury" aria-hidden="true" />
-                </div>
+                menuSkeletonCount > 0 ? (
+                  <MenuCatalogSkeleton count={menuSkeletonCount} />
+                ) : (
+                  <div className="menu-catalog-loading" aria-live="polite" aria-busy="true">
+                    <div className="loading-spinner-luxury" aria-hidden="true" />
+                  </div>
+                )
               ) : displayMenuItems.length === 0 ? (
                 <div className="catalog-empty-state">
                   <p className="catalog-empty-title">Nothing here yet</p>
@@ -1267,7 +1175,7 @@ export default function Home() {
                   className="about-main-img"
                 />
                 <div className="about-img-tag glass-effect">
-                  <Award size={18} className="icon-gold" /> Premium Organic Ingredients
+                  <Award size={18} className="icon-gold" /> Organic & Premium Ingredients
                 </div>
               </div>
 
@@ -1279,17 +1187,17 @@ export default function Home() {
                   At <strong>THE OH !</strong>, we believe premium nutrition and extraordinary taste are never in conflict. Every bowl is thoughtfully prepared to fuel your day with natural energy.
                 </p>
                 <p className="about-desc">
-                  We unite the wholesome goodness of carefully selected premium grains with the finest fresh fruits, natural sweeteners, and seasonal ingredients — crafted to deliver honest nutrition in every bite.
+                  We thoughtfully combine organic ingredients with premium quality selections, including fresh fruits, natural sweeteners, and seasonal items. Building an oats habit supports steady energy, better digestion, and wholesome nourishment in every bite.
                 </p>
 
                 <div className="manifesto-badges-row">
                   <div className="manifesto-badge">
                     <Leaf size={14} className="icon-primary" />
-                    <span>100% Organic</span>
+                    <span>Organic Selections</span>
                   </div>
                   <div className="manifesto-badge">
                     <Flame size={14} className="icon-gold" />
-                    <span>Responsibly Sourced</span>
+                    <span>Premium Quality</span>
                   </div>
                 </div>
               </div>
@@ -1302,8 +1210,10 @@ export default function Home() {
               
               <div className="contact-details">
                 <span className="section-subtitle">CONNECT WITH US</span>
-                <h2 className="contact-title">Speak to THE OH !</h2>
-                <p className="contact-intro">For orders, custom catering requests, or any questions — our team is ready to assist you.</p>
+                <h2 className="contact-title">
+                  Speak to <BrandName />
+                </h2>
+                <p className="contact-intro">For orders, custom catering requests, or any questions, our team is ready to assist you.</p>
                 
                 <div className="contact-info-list">
                   {settingsLoading ? (
@@ -1312,42 +1222,33 @@ export default function Home() {
                       <div className="skeleton" style={{ height: "18px", width: "80%" }} />
                       <div className="skeleton" style={{ height: "18px", width: "75%" }} />
                     </>
-                  ) : settings ? (
-                    <>
-                      {settings.restaurant_phone && (
-                        <div className="info-row">
-                          <Phone size={18} className="icon-gold" />
-                          <a href={`tel:${settings.restaurant_phone.replace(/\s/g, "")}`} style={{ color: "inherit", textDecoration: "none" }}>
-                            {settings.restaurant_phone}
-                          </a>
-                        </div>
-                      )}
-                      {settings.restaurant_email && (
-                        <div className="info-row">
-                          <Mail size={18} className="icon-gold" />
-                          <a href={`mailto:${settings.restaurant_email}`} style={{ color: "inherit", textDecoration: "none" }}>
-                            {settings.restaurant_email}
-                          </a>
-                        </div>
-                      )}
-                      {settings.restaurant_address && (
-                        <div className="info-row">
-                          <MapPin size={18} className="icon-gold" />
-                          <a
-                            href={getRestaurantMapLink(settings)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            style={{ color: "inherit", textDecoration: "none" }}
-                          >
-                            {settings.restaurant_address}
-                          </a>
-                        </div>
-                      )}
-                    </>
                   ) : (
-                    <p style={{ fontSize: "0.95rem", color: "rgba(255,255,255,0.75)", margin: 0 }}>
-                      Contact details are temporarily unavailable.
-                    </p>
+                    <>
+                      <div className="contact-social-icons">
+                        <ContactPhoneIconLink phone={settings?.restaurant_phone} className="contact-icon-link" size={18} />
+                        <ContactInstagramIconLink className="contact-icon-link" size={18} />
+                      </div>
+                      <div className="info-row">
+                        <Mail size={18} className="icon-gold" />
+                        <a
+                          href={`mailto:${settings?.restaurant_email || CONTACT_EMAIL}`}
+                          style={{ color: "inherit", textDecoration: "none" }}
+                        >
+                          {settings?.restaurant_email || CONTACT_EMAIL}
+                        </a>
+                      </div>
+                      <div className="info-row">
+                        <MapPin size={18} className="icon-gold" />
+                        <a
+                          href={settings ? getRestaurantMapLink(settings) : "#"}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ color: "inherit", textDecoration: "none" }}
+                        >
+                          {settings?.restaurant_address || CONTACT_LOCATION}
+                        </a>
+                      </div>
+                    </>
                   )}
                 </div>
               </div>
@@ -1406,7 +1307,11 @@ export default function Home() {
       )}
 
       {!checkoutSummary && (
-        <Footer onDashboardToggle={setActiveDashboard} setActiveSection={setActiveSection} />
+        <Footer
+          onDashboardToggle={setActiveDashboard}
+          setActiveSection={setActiveSection}
+          onSectionNavigate={navigateToLandingSection}
+        />
       )}
 
       {/* Side Cart Drawer */}

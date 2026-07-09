@@ -210,7 +210,7 @@ INSERT INTO settings (key, value) VALUES
 ('next_order_number', '1'),
 ('coins_redemption_enabled', 'true'),
 ('coins_min_order_amount', '1000'),
-('hero_video_url', 'https://res.cloudinary.com/dcttatiuj/video/upload/v1782890638/theoh_br8mxl.mp4'),
+('hero_video_url', 'https://res.cloudinary.com/dcttatiuj/video/upload/v1783494867/Video_Project_7_nwnjee.mp4'),
 ('delivery_time_slots', '[{"label":"10:00 AM - 11:00 AM","startHour":10,"enabled":true},{"label":"11:00 AM - 12:00 PM","startHour":11,"enabled":true},{"label":"12:00 PM - 1:00 PM","startHour":12,"enabled":true},{"label":"1:00 PM - 2:00 PM","startHour":13,"enabled":true},{"label":"2:00 PM - 3:00 PM","startHour":14,"enabled":true},{"label":"3:00 PM - 4:00 PM","startHour":15,"enabled":true},{"label":"4:00 PM - 5:00 PM","startHour":16,"enabled":true},{"label":"5:00 PM - 6:00 PM","startHour":17,"enabled":true},{"label":"6:00 PM - 7:00 PM","startHour":18,"enabled":true},{"label":"7:00 PM - 8:00 PM","startHour":19,"enabled":true},{"label":"8:00 PM - 9:00 PM","startHour":20,"enabled":true},{"label":"9:00 PM - 10:00 PM","startHour":21,"enabled":true},{"label":"10:00 PM - 11:00 PM","startHour":22,"enabled":true}]')
 ON CONFLICT (key) DO NOTHING;
 

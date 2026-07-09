@@ -9,6 +9,15 @@ const nextConfig = {
   outputFileTracingRoot: repoRoot,
   turbopack: {
     root: repoRoot
+  },
+  images: {
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "res.cloudinary.com",
+        pathname: "/**"
+      }
+    ]
   }
 };
 

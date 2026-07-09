@@ -33,10 +33,10 @@ export function parsePickupTable(address = "") {
 
 export function formatDeliveryAddress(order = {}) {
   if (order.diningMode === "takeaway") {
-    return `Takeaway — Pickup: ${order.tableNo || "—"}`;
+    return order.tableNo ? `Pickup: ${order.tableNo}` : "Pickup location not specified";
   }
   const address = order.deliveryAddress || order.location || "";
-  return address.split(" || Map: ")[0] || "—";
+  return address.split(" || Map: ")[0] || "Not available";
 }
 
 export function parseScheduleFromInstructions(instructions = "") {
@@ -60,7 +60,7 @@ export function formatScheduleLabel(order = {}) {
     order.delivery_date_time ||
     order.scheduled ||
     parseScheduleFromInstructions(order.specialInstructions || order.special_instructions) ||
-    "—"
+    "Not scheduled"
   );
 }
 
@@ -157,7 +157,7 @@ export function buildOrderEnjoyDetails(order = {}, settings = {}) {
     location: diningMode === "delivery" ? deliveryAddress : "",
     deliveryAddress,
     customerName: order.customerName || order.customer_name || order.receiverName || "Guest",
-    customerPhone: order.customerPhone || order.customer_phone || order.receiverPhone || "—",
+    customerPhone: order.customerPhone || order.customer_phone || order.receiverPhone || "Not available",
     scheduled: formatScheduleLabel(order),
     subtotal,
     coinDiscount,

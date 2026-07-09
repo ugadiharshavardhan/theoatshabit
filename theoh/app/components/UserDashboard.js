@@ -8,12 +8,14 @@ import InlineDeliveryMap from "./InlineDeliveryMap";
 import OrderDetailsModal from "./OrderDetailsModal";
 import UserAuthPanel from "./UserAuthPanel";
 import PhoneRequiredModal from "./PhoneRequiredModal";
+import { ContactPhoneIconLink, ContactInstagramIconLink } from "./ContactIconLinks";
 import { createClient } from "@/app/lib/supabase/browser";
 import { clearUserSessionStorage, notifySessionCleared, readUserCart, writeUserCart } from "@/app/lib/userSessionStorage";
 import { getOrderDisplayId } from "../lib/orderNumber";
 import { normalizeProfileAddress } from "../lib/profileAddress";
 import { hasMapLinkInAddress } from "../lib/delivery";
 import { getRestaurantMapLink } from "../lib/restaurantLocation";
+import { CONTACT_EMAIL, CONTACT_LOCATION } from "../lib/contactInfo";
 import { isActiveOrderStatus, isPreviousOrderStatus, isDeliveredOrderStatus } from "../lib/orderStatus";
 import { repeatOrderItemsToCart } from "../lib/repeatOrder";
 import { notifyCartUpdate } from "./CartFloatingBar";
@@ -628,7 +630,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
                 <div className="dashboard-input-readonly">
                   <Mail size={16} aria-hidden="true" />
                   <span id="profile-user-email">
-                    {syncedProfile?.email || authUser?.email || "—"}
+                    {syncedProfile?.email || authUser?.email || "Not available"}
                   </span>
                 </div>
               </div>
@@ -725,39 +727,41 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
                         <span style={{ color: "#111" }}>The OH ! (Oats Habit)</span>
                       </div>
                     </div>
-                    {deskSettings.restaurant_phone && (
-                      <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
-                        <Phone size={14} style={{ marginTop: "2px", flexShrink: 0, color: "var(--primary-brand)" }} />
-                        <a href={`tel:${deskSettings.restaurant_phone.replace(/\s/g, "")}`} style={{ color: "#111", textDecoration: "none" }}>
-                          {deskSettings.restaurant_phone}
-                        </a>
-                      </div>
-                    )}
-                    {deskSettings.restaurant_email && (
-                      <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
-                        <Mail size={14} style={{ marginTop: "2px", flexShrink: 0, color: "var(--primary-brand)" }} />
-                        <a href={`mailto:${deskSettings.restaurant_email}`} style={{ color: "#111", textDecoration: "none" }}>
-                          {deskSettings.restaurant_email}
-                        </a>
-                      </div>
-                    )}
-                    {deskSettings.restaurant_address && (
-                      <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
-                        <MapPin size={14} style={{ marginTop: "2px", flexShrink: 0, color: "var(--primary-brand)" }} />
-                        <a
-                          href={getRestaurantMapLink(deskSettings)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          style={{ color: "#111", textDecoration: "none" }}
-                        >
-                          {deskSettings.restaurant_address}
-                        </a>
-                      </div>
-                    )}
+                    <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                      <ContactPhoneIconLink
+                        phone={deskSettings?.restaurant_phone}
+                        className="dashboard-contact-icon-link"
+                        size={14}
+                      />
+                      <ContactInstagramIconLink
+                        className="dashboard-contact-icon-link"
+                        size={14}
+                      />
+                    </div>
+                    <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
+                      <Mail size={14} style={{ marginTop: "2px", flexShrink: 0, color: "var(--primary-brand)" }} />
+                      <a
+                        href={`mailto:${deskSettings?.restaurant_email || CONTACT_EMAIL}`}
+                        style={{ color: "#111", textDecoration: "none" }}
+                      >
+                        {deskSettings?.restaurant_email || CONTACT_EMAIL}
+                      </a>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
+                      <MapPin size={14} style={{ marginTop: "2px", flexShrink: 0, color: "var(--primary-brand)" }} />
+                      <a
+                        href={deskSettings ? getRestaurantMapLink(deskSettings) : "#"}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ color: "#111", textDecoration: "none" }}
+                      >
+                        {deskSettings?.restaurant_address || CONTACT_LOCATION}
+                      </a>
+                    </div>
                   </div>
                   {(deskSettings.open_time || deskSettings.close_time) && (
                     <p style={{ fontSize: "12px", color: "#666", marginTop: "12px", marginBottom: 0 }}>
-                      Hours: {deskSettings.open_time || "—"} – {deskSettings.close_time || "—"}
+                      Hours: {deskSettings.open_time || "Not available"} to {deskSettings.close_time || "Not available"}
                     </p>
                   )}
                 </>

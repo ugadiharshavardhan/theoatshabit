@@ -1,7 +1,19 @@
 import { Playfair_Display, Cormorant_Garamond, Inter, Poppins, Peddana, Cinzel } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import "./components.css";
 import AppProviders from "./components/AppProviders";
+import { getDefaultHeroPreloadAssets } from "./lib/heroMedia";
+
+const { videoUrl: heroPreloadVideoUrl } = getDefaultHeroPreloadAssets();
+
+const dreamAvenue = localFont({
+  src: "./fonts/DreamAvenue.ttf",
+  variable: "--font-dream-avenue",
+  display: "swap",
+  weight: "400",
+  style: "normal",
+});
 
 const playfair = Playfair_Display({
   subsets: ["latin"],
@@ -54,8 +66,16 @@ export default function RootLayout({ children }) {
   return (
     <html
       lang="en"
-      className={`${playfair.variable} ${cormorant.variable} ${inter.variable} ${poppins.variable} ${peddana.variable} ${cinzel.variable}`}
+      className={`${dreamAvenue.variable} ${playfair.variable} ${cormorant.variable} ${inter.variable} ${poppins.variable} ${peddana.variable} ${cinzel.variable}`}
     >
+      <head>
+        <link
+          rel="preload"
+          as="video"
+          href={heroPreloadVideoUrl}
+          type="video/mp4"
+        />
+      </head>
       <body>
         <AppProviders>{children}</AppProviders>
       </body>

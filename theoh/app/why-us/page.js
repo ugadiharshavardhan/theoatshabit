@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, Award, Leaf, Sparkles } from "lucide-react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
+import BrandName from "../components/BrandName";
 
 export default function WhyUsPage() {
   const [userCoins, setUserCoins] = useState(0);
@@ -38,7 +39,9 @@ export default function WhyUsPage() {
           <a href="/" className="why-us-back-link">
             <ArrowLeft size={16} /> Back to Menu
           </a>
-          <h1 className="why-us-page-title">Why THE OH ! ?</h1>
+          <h1 className="why-us-page-title">
+            Why <BrandName /> ?
+          </h1>
         </section>
 
         <section className="why-us-section">
@@ -58,14 +61,14 @@ export default function WhyUsPage() {
                 />
                 <div className="why-us-image-caption">
                   <p className="why-us-caption-label">The Art of Selection</p>
-                  <p className="why-us-caption-text">Curated, heritage-grade grains and the season's finest botanicals, refined for the discerning palate.</p>
+                  <p className="why-us-caption-text">A thoughtful blend of organic selections and premium quality ingredients, chosen for flavour, nutrition, and every bowl we serve.</p>
                 </div>
               </div>
             </div>
 
             <div className="why-us-text-col">
               <p className="why-us-intro">
-                At <strong>THE OH !</strong>, we believe true luxury is found in clean, elevated nutrition that honors your body's potential. We don't just prepare food; we curate vitality.
+                At <strong>THE OH !</strong>, we believe true luxury is found in clean, elevated nutrition that honors your body's potential. We prepare every bowl with a thoughtful mix of organic and premium quality ingredients.
               </p>
 
               <div className="why-us-features">
@@ -74,9 +77,9 @@ export default function WhyUsPage() {
                     <Leaf size={20} color="#2E7D32" />
                   </div>
                   <div className="why-us-feature-body">
-                    <h4>Gluten-Free</h4>
+                    <h4>Organic & Premium Ingredients</h4>
                     <p>
-                      Every ingredient is carefully selected from premium organic sources. No artificial fillers, no synthetic processing, no hidden sugars — just honest, wholesome nutrition.
+                      We carefully select a blend of organic ingredients and premium quality items for every recipe. No artificial fillers, no synthetic processing, no added sugars, just honest, wholesome nutrition.
                     </p>
                   </div>
                 </div>
@@ -86,9 +89,9 @@ export default function WhyUsPage() {
                     <Award size={20} color="#2E7D32" />
                   </div>
                   <div className="why-us-feature-body">
-                    <h4>Nutritionist-Crafted Recipes</h4>
+                    <h4>The Oats Habit</h4>
                     <p>
-                      Every recipe is planned by nutrition experts to deliver slow-release energy, high dietary fibre, and pure protein. Ideal for your heart, digestion, and daily performance.
+                      Making oats part of your daily routine supports steady energy, keeps you fuller for longer, and adds fibre that is good for digestion. A simple habit that helps you start mornings well and stay nourished through the day.
                     </p>
                   </div>
                 </div>
@@ -100,7 +103,7 @@ export default function WhyUsPage() {
                   <div className="why-us-feature-body">
                     <h4>A Legacy of Honest Food</h4>
                     <p>
-                      We take immense pride in crafting every Premium Oat Bowl with fresh ingredients, transparent nutrition, and flavours that respect both your palate and your body.
+                      We take immense pride in crafting every Premium Oat Bowl with fresh organic and premium quality ingredients, transparent nutrition, and flavours that respect both your palate and your body.
                     </p>
                   </div>
                 </div>

@@ -81,7 +81,13 @@ export default function OrderEnjoyDetails({
         </div>
         <div className="receipt-row">
           <span>{details.diningMode === "delivery" ? "Deliver To" : "Pickup"}</span>
-          <span>{details.diningMode === "delivery" ? details.deliveryAddress.split(" || Map: ")[0] || "—" : `Takeaway — Pickup: ${details.tableNo || "—"}`}</span>
+          <span>
+            {details.diningMode === "delivery"
+              ? details.deliveryAddress.split(" || Map: ")[0] || "Not available"
+              : details.tableNo
+                ? `Pickup: ${details.tableNo}`
+                : "Pickup location not specified"}
+          </span>
         </div>
         <div className="receipt-row">
           <span>Scheduled</span>

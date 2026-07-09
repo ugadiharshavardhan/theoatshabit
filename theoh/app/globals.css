@@ -1,3 +1,6 @@
+@tailwind components;
+@tailwind utilities;
+
 /* THE OH ! Global Design System */
 
 :root {
@@ -31,6 +34,16 @@
   /* Transition Curves */
   --transition-smooth: all 0.5s cubic-bezier(0.16, 1, 0.3, 1);
   --transition-fast: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@font-face {
+  font-family: "Dream Avenue";
+  src:
+    url("/fonts/FontsFree-Net-Dream-Avenue.ttf") format("truetype"),
+    url("/fonts/DreamAvenue.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
 }
 
 /* Clear, readable typography for currency and numeric prices */
@@ -453,12 +466,14 @@ button {
    ========================================================================== */
 .hero-section {
   min-height: 100vh;
+  min-height: 100svh;
   display: flex;
   align-items: flex-end;
-  background-color: var(--background-ivory);
+  background-color: #0a0b09;
   padding: 0 8% 40px 8%;
   position: relative;
   overflow: hidden;
+  isolation: isolate;
 }
 
 .hero-media-fallback {
@@ -482,6 +497,7 @@ button {
   inset: 0;
   z-index: 0;
   overflow: hidden;
+  pointer-events: none;
 }
 
 .hero-video-loader {
@@ -863,8 +879,7 @@ button {
   .hero-music-orbit-6 { --orbit-radius: 51px; }
   .hero-section {
     padding: 0 5% 72px 5%;
-    min-height: 70vh;
-    height: 70vh;
+    min-height: 100svh;
   }
 }
 
@@ -1544,6 +1559,34 @@ button {
   gap: 24px;
 }
 
+.contact-social-icons {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.contact-icon-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background-color: rgba(1, 30, 2, 0.08);
+  color: var(--primary-brand);
+  text-decoration: none;
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.18s ease;
+}
+
+.contact-icon-link:hover {
+  background-color: var(--accent-gold);
+  color: var(--text-charcoal);
+}
+
+.contact-icon-link:active {
+  transform: scale(0.94);
+}
+
 .info-row {
   display: flex;
   align-items: center;
@@ -1685,6 +1728,10 @@ button {
     align-items: flex-start;
   }
 
+  .footer-contact-column {
+    grid-column: 1 / -1;
+  }
+
   .footer-column {
     max-width: none;
     width: auto;
@@ -1770,13 +1817,15 @@ button {
   gap: 20px;
   flex: 0 1 300px;
   max-width: 340px;
+  align-items: flex-start;
 }
 
 .footer-logo {
   display: inline-flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   cursor: pointer;
+  text-align: left;
 }
 
 .brand-desc {
@@ -1842,6 +1891,89 @@ button {
 
 .footer-btn:hover {
   color: var(--accent-gold);
+}
+
+.footer-contact-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+}
+
+.footer-contact-link,
+.footer-contact-location {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.85rem;
+  color: rgba(248, 246, 242, 0.75);
+  line-height: 1.5;
+}
+
+.footer-contact-link {
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.footer-contact-link:hover {
+  color: var(--accent-gold);
+}
+
+.footer-contact-link span,
+.footer-contact-location span {
+  word-break: break-word;
+}
+
+.footer-contact-phone-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background-color: rgba(255, 255, 255, 0.08);
+  color: var(--background-ivory);
+  text-decoration: none;
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.18s ease;
+}
+
+.footer-contact-phone-link:hover {
+  background-color: var(--accent-gold);
+  color: var(--text-charcoal);
+}
+
+.footer-contact-phone-link:active {
+  transform: scale(0.94);
+}
+
+.footer-contact-icons {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.footer-contact-social-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background-color: rgba(255, 255, 255, 0.08);
+  color: var(--background-ivory);
+  text-decoration: none;
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.18s ease;
+}
+
+.footer-contact-social-link:hover {
+  background-color: var(--accent-gold);
+  color: var(--text-charcoal);
+}
+
+.footer-contact-social-link:active {
+  transform: scale(0.94);
 }
 
 .newsletter-column {

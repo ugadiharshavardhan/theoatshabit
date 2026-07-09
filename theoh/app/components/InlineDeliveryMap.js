@@ -37,6 +37,7 @@ export default function InlineDeliveryMap({
   const [searchResults, setSearchResults] = useState([]);
   const [searchError, setSearchError] = useState("");
   const [geocoding, setGeocoding] = useState(false);
+  const [locating, setLocating] = useState(false);
 
   const destroyMap = useCallback(() => {
     if (geocodeTimerRef.current) {
@@ -258,9 +259,12 @@ export default function InlineDeliveryMap({
   };
 
   const recenterOnMe = async () => {
+    if (locating) return;
     setError("");
+    setLocating(true);
     if (!mapRef.current) {
       setBootKey((k) => k + 1);
+      setLocating(false);
       return;
     }
     try {
@@ -269,6 +273,8 @@ export default function InlineDeliveryMap({
       mapRef.current?.setView([pos.latitude, pos.longitude], 17);
     } catch (err) {
       setError(err.message);
+    } finally {
+      setLocating(false);
     }
   };
 
@@ -333,8 +339,15 @@ export default function InlineDeliveryMap({
             </ul>
           )}
 
-          <button type="button" className="use-current-location-btn" onClick={recenterOnMe}>
-            <Navigation size={14} /> Use my current location
+          <button
+            type="button"
+            className={`use-current-location-btn${locating ? " is-locating" : ""}`}
+            onClick={recenterOnMe}
+            disabled={locating}
+            aria-busy={locating}
+          >
+            <Navigation size={14} aria-hidden="true" />
+            {locating ? "Locating you…" : "Use my current location"}
           </button>
         </div>
       )}

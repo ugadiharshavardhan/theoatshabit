@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useEffect, useLayoutEffect } from "react";
+import { useState, useLayoutEffect } from "react";
 import { usePathname } from "next/navigation";
 import { markAppBootComplete } from "../lib/appBoot";
 import { ShoppingBag, User, Menu, X, Coins, Volume2, VolumeX } from "lucide-react";
 import SafeImage from "./SafeImage";
 import { BRAND_LOGO } from "../lib/productImages";
+import BrandName from "./BrandName";
 import { useSiteAudio } from "./SiteAudioProvider";
 
 export default function Navbar({ 
@@ -17,7 +18,8 @@ export default function Navbar({
   coinsLoading = false,
   isLoggedIn = false,
   activeSection,
-  setActiveSection
+  setActiveSection,
+  onSectionNavigate
 }) {
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -31,17 +33,40 @@ export default function Navbar({
     }
   }, [pathname]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    let ticking = false;
+
+    const syncScrollState = () => {
+      const nextScrolled = window.scrollY > 50;
+      setIsScrolled((prev) => (prev === nextScrolled ? prev : nextScrolled));
+    };
+
     const handleScroll = () => {
-      if (window.scrollY > 50) {
-        setIsScrolled(true);
-      } else {
-        setIsScrolled(false);
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        ticking = false;
+        syncScrollState();
+      });
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        syncScrollState();
       }
     };
-    window.addEventListener("scroll", handleScroll);
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
+
+    syncScrollState();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    window.addEventListener("pageshow", syncScrollState);
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("pageshow", syncScrollState);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [pathname]);
 
   const navLinks = [
     { name: "Home", id: "home" },
@@ -49,7 +74,7 @@ export default function Navbar({
     { name: "Our Craft", id: "about" },
     { name: "Connect", id: "contact" },
     { name: "Updates", id: "updates" },
-    { name: "Why THE OH !", id: "why-us" }
+    { name: "Why", id: "why-us", useBrand: true },
   ];
 
   const handleLinkClick = (id) => {
@@ -70,7 +95,11 @@ export default function Navbar({
       window.location.href = `/?section=${id}`;
       return;
     }
-    if (onDashboardToggle) onDashboardToggle(null); // Return to home if browsing
+    if (onSectionNavigate) {
+      onSectionNavigate(id);
+      return;
+    }
+    if (onDashboardToggle) onDashboardToggle(null);
     if (setActiveSection) setActiveSection(id);
     const element = document.getElementById(id);
     if (element) {
@@ -87,7 +116,8 @@ export default function Navbar({
     }
   };
 
-  const navClass = !isHome || isScrolled ? "scrolled" : "hero-transparent";
+  const navClass =
+    !isHome || isScrolled || activeSection !== "home" ? "scrolled" : "hero-transparent";
 
   return (
     <header className={`navbar-wrapper ${navClass} ${mobileMenuOpen ? "mobile-open" : ""}`}>
@@ -96,8 +126,7 @@ export default function Navbar({
         <div className="navbar-logo" onClick={() => handleLinkClick("home")}>
           <SafeImage src={BRAND_LOGO} alt="THE OH !" className="navbar-logo-img" hideOnError />
           <div className="navbar-logo-text">
-            <span className="logo-main-text">THE OH !</span>
-            <span className="logo-telugu-text" style={{ color: "#ffffff" }}>!!ఓట్స్ హాబిట్!!</span>
+            <BrandName inline={false} showTelugu />
           </div>
         </div>
 
@@ -109,7 +138,13 @@ export default function Navbar({
               onClick={() => handleLinkClick(link.id)}
               className={`nav-link ${activeSection === link.id && !activeDashboard ? "active" : ""}`}
             >
-              {link.name}
+              {link.useBrand ? (
+                <>
+                  {link.name} <BrandName className="brand-name-inline--nav" />
+                </>
+              ) : (
+                link.name
+              )}
               <span className="underline-hover"></span>
             </button>
           ))}
@@ -181,7 +216,13 @@ export default function Navbar({
               onClick={() => handleLinkClick(link.id)}
               className={`mobile-nav-link ${activeSection === link.id && !activeDashboard ? "active" : ""}`}
             >
-              {link.name}
+              {link.useBrand ? (
+                <>
+                  {link.name} <BrandName className="brand-name-inline--nav" />
+                </>
+              ) : (
+                link.name
+              )}
             </button>
           ))}
           <div className="mobile-actions-divider"></div>
