@@ -3835,6 +3835,43 @@ textarea {
   color: var(--text-gray);
 }
 
+.dashboard-auth-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+
+.dashboard-auth-email {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.875rem;
+  color: var(--text-gray);
+}
+
+.dashboard-signout-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(1, 46, 2, 0.2);
+  background: #fff;
+  color: var(--primary-brand);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.profile-auth-error {
+  max-width: 920px;
+  margin: 0 auto 16px;
+  padding: 0 16px;
+}
+
 .dashboard-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -3925,6 +3962,57 @@ textarea {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--text-gray);
+}
+
+.dashboard-input-full {
+  width: 100%;
+}
+
+.dashboard-input-locked,
+.dashboard-input:disabled {
+  background: rgba(0, 0, 0, 0.04);
+  border-color: rgba(0, 0, 0, 0.08);
+  color: #444;
+  cursor: not-allowed;
+}
+
+.dashboard-input-locked:focus,
+.dashboard-input:disabled:focus {
+  box-shadow: none;
+  border-color: rgba(0, 0, 0, 0.08);
+}
+
+.dashboard-input-readonly {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  background: rgba(0, 0, 0, 0.04);
+  color: #444;
+  font-size: 0.92rem;
+}
+
+.dashboard-input-readonly svg {
+  flex-shrink: 0;
+  color: var(--primary-brand, #012e02);
+}
+
+.dashboard-save-profile-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.dashboard-user-info-fields .dashboard-profile-actions {
+  margin-top: 4px;
+}
+
+.dashboard-user-info-fields .dashboard-profile-actions .dashboard-save-profile-btn,
+.dashboard-user-info-fields .dashboard-profile-actions > .user-panel-btn:only-child {
+  width: 100%;
+  justify-content: center;
 }
 
 .dashboard-save-name-btn {
@@ -4081,6 +4169,29 @@ textarea {
 .resident-phone {
   margin-top: 10px;
   color: var(--text-gray);
+}
+
+.dashboard-update-address-btn {
+  width: 100%;
+  justify-content: center;
+  margin-top: 12px;
+}
+
+.dashboard-address-status {
+  font-size: 13px;
+  color: #444;
+  margin: 0 0 10px;
+}
+
+.dashboard-address-maps-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--primary-brand, #012e02);
+  text-decoration: underline;
+  font-weight: 600;
 }
 
 .edit-address-btn {
@@ -5664,6 +5775,151 @@ textarea {
   flex-wrap: wrap;
 }
 
+.dashboard-profile-actions-row {
+  flex-wrap: nowrap;
+  width: 100%;
+}
+
+.dashboard-profile-actions-row .dashboard-action-btn-half,
+.dashboard-profile-actions-row .user-panel-btn.dashboard-action-btn-half {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto !important;
+  max-width: none !important;
+  justify-content: center;
+}
+
+.dashboard-address-edit-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.dashboard-address-edit-label {
+  font-size: 11px;
+  color: #111;
+  font-weight: 600;
+}
+
+.dashboard-address-edit-hint {
+  font-size: 11px;
+  color: #666;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.dashboard-address-search-hint {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #666;
+  text-align: center;
+}
+
+.inline-delivery-map-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px 16px;
+  text-align: center;
+  background: linear-gradient(180deg, rgba(1, 46, 2, 0.04) 0%, rgba(255, 255, 255, 0.9) 100%);
+  border: 1px dashed rgba(1, 46, 2, 0.2);
+}
+
+.inline-delivery-map-placeholder-icon {
+  color: var(--primary-brand, #012e02);
+  opacity: 0.75;
+}
+
+.inline-delivery-map-placeholder-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #222;
+}
+
+.inline-delivery-map-placeholder-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #666;
+  max-width: 260px;
+}
+
+.inline-delivery-map-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.inline-delivery-map-toolbar {
+  margin-bottom: 4px;
+}
+
+.inline-delivery-map-hint {
+  margin: 0 0 8px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #666;
+}
+
+.inline-delivery-map-toolbar .location-search-row {
+  margin-bottom: 8px;
+}
+
+.inline-delivery-map-toolbar .use-current-location-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.inline-delivery-map-canvas {
+  width: 100%;
+  z-index: 1;
+}
+
+.inline-delivery-map-canvas-hidden {
+  display: none;
+}
+
+.inline-delivery-map-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: #666;
+  font-size: 13px;
+}
+
+.inline-delivery-map-address {
+  margin: 0;
+  font-size: 12px;
+  color: #444;
+  line-height: 1.45;
+}
+
+.inline-delivery-map-error {
+  margin: 0;
+  font-size: 12px;
+  color: #b45309;
+}
+
+.inline-delivery-map-retry {
+  align-self: flex-start;
+  border: none;
+  background: none;
+  color: var(--primary-brand, #012e02);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0;
+}
+
 .dashboard-action-btn {
   width: auto;
   max-width: fit-content;
@@ -7026,10 +7282,42 @@ textarea {
   }
 
   .profile-page-main .dashboard-profile-actions {
+    flex-direction: row;
+    align-items: stretch;
+    max-width: 100%;
+    width: 100%;
+    gap: 10px;
+  }
+
+  .profile-page-main .dashboard-profile-actions .dashboard-action-btn,
+  .profile-page-main .dashboard-profile-actions .dashboard-action-btn-secondary,
+  .profile-page-main .dashboard-profile-actions .user-panel-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto !important;
+    max-width: none !important;
+  }
+
+  .profile-page-main .dashboard-user-info-fields .dashboard-profile-actions .dashboard-save-profile-btn {
+    width: 100% !important;
+    max-width: 100% !important;
+    flex: 1 1 auto;
+  }
+
+  .profile-page-main .inline-delivery-map-toolbar .location-search-row {
     flex-direction: column;
-    align-items: flex-start;
-    max-width: min(100%, 260px);
-    gap: 8px;
+    align-items: stretch;
+  }
+
+  .profile-page-main .inline-delivery-map-toolbar .location-search-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .profile-page-main .dashboard-update-address-btn,
+  .profile-page-main .inline-delivery-map-placeholder .use-current-location-btn {
+    width: 100% !important;
+    max-width: 100% !important;
   }
 
   .profile-page-main .dashboard-card-fit .dashboard-phone-row {
@@ -7039,9 +7327,13 @@ textarea {
 
 @media (max-width: 480px) {
   .profile-page-main .dashboard-phone-row,
-  .profile-page-main .dashboard-name-row,
-  .profile-page-main .dashboard-profile-actions {
+  .profile-page-main .dashboard-name-row {
     max-width: min(100%, 220px);
+  }
+
+  .profile-page-main .dashboard-profile-actions {
+    max-width: 100%;
+    width: 100%;
   }
 
   .profile-page-main .dashboard-phone-input,

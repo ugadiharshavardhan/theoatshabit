@@ -5,8 +5,10 @@ import { formatOrderNumber } from "@/app/lib/orderNumber";
 import { resolveProductImage } from "@/app/lib/productImages";
 import { getPhoneLast10 } from "@/app/lib/phone";
 import { supabase } from "@/app/lib/supabaseClient";
+import { createClient } from "@/app/lib/supabase/server";
 import { getWalletDetails, getUsedCouponCodes } from "@/app/lib/dbService";
 import { normalizeProfileAddress } from "@/app/lib/profileAddress";
+import { updateUserPhone } from "@/app/lib/userProfileSync";
 
 function parseOrderAddons(raw) {
   if (!raw) return [];
@@ -22,20 +24,98 @@ function parseOrderAddons(raw) {
   return [];
 }
 
+async function resolveProfileContext(request) {
+  const { searchParams } = new URL(request.url);
+  const phoneParam = searchParams.get("phone");
+
+  if (phoneParam) {
+    const cleanPhone = phoneParam.trim();
+    return {
+      phoneLast10: getPhoneLast10(cleanPhone),
+      cleanPhone,
+      authUserId: null,
+    };
+  }
+
+  const authClient = await createClient();
+  const {
+    data: { user },
+  } = await authClient.auth.getUser();
+
+  if (!user) {
+    return null;
+  }
+
+  const { data: profileByUserId } = await supabase
+    .from("user_details")
+    .select("phone, email, full_name, customer_name, delivery_address, favorites, auth_provider, user_id")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (profileByUserId?.user_id === user.id && profileByUserId.phone) {
+    return {
+      phoneLast10: getPhoneLast10(profileByUserId.phone),
+      cleanPhone: profileByUserId.phone,
+      authUserId: user.id,
+      authProfile: profileByUserId,
+      authEmail: user.email,
+    };
+  }
+
+  return {
+    phoneLast10: null,
+    cleanPhone: null,
+    authUserId: user.id,
+    authProfile: null,
+    authEmail: user.email,
+  };
+}
+
 export async function GET(request) {
   try {
-    const { searchParams } = new URL(request.url);
-    const phone = searchParams.get("phone");
+    const context = await resolveProfileContext(request);
 
-    if (!phone) {
+    if (!context) {
       return NextResponse.json(
-        { success: false, error: "Phone number parameter is required." },
-        { status: 400 }
+        { success: false, error: "Authentication or phone number is required." },
+        { status: 401 }
       );
     }
 
-    const cleanPhone = phone.trim();
-    const phoneLast10 = getPhoneLast10(cleanPhone);
+    const { phoneLast10, cleanPhone, authProfile, authEmail, authUserId } = context;
+
+    if (authUserId && !authProfile) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "NOT_REGISTERED",
+          error: "No account found. Please sign up before signing in.",
+        },
+        { status: 403 }
+      );
+    }
+
+    if (!phoneLast10) {
+      return NextResponse.json({
+        success: true,
+        wallet: {
+          phone: null,
+          balance: 0,
+          orderCount: 0,
+          customerName: authProfile?.full_name || authProfile?.customer_name || "User",
+          fullName: authProfile?.full_name || authProfile?.customer_name || "User",
+          email: authProfile?.email || authEmail || null,
+          authProvider: authProfile?.auth_provider || "email",
+          deliveryAddress: normalizeProfileAddress(authProfile?.delivery_address),
+          favorites: authProfile?.favorites || [1, 3],
+        },
+        orders: [],
+        addresses: authProfile?.delivery_address
+          ? [normalizeProfileAddress(authProfile.delivery_address)]
+          : [],
+        usedCouponCodes: [],
+      });
+    }
 
     // 1. Fetch wallet details (try normalized phone first)
     let wallet = await getWalletDetails(phoneLast10);
@@ -46,25 +126,30 @@ export async function GET(request) {
 
     // Retrieve profile details to show guest name & address
     let customerName = "User";
+    let fullName = "User";
+    let email = authEmail || null;
+    let authProvider = "email";
     let deliveryAddress = null;
     let favorites = [1, 3];
 
     // Try fetching from user_details table
-    let userProfile = null;
+    let userProfile = authProfile || null;
     let profileError = null;
 
-    const primaryProfile = await supabase
-      .from("user_details")
-      .select("customer_name, delivery_address, favorites")
-      .eq("phone", phoneLast10)
-      .maybeSingle();
-    userProfile = primaryProfile.data;
-    profileError = primaryProfile.error;
+    if (!userProfile) {
+      const primaryProfile = await supabase
+        .from("user_details")
+        .select("customer_name, full_name, email, auth_provider, delivery_address, favorites")
+        .eq("phone", phoneLast10)
+        .maybeSingle();
+      userProfile = primaryProfile.data;
+      profileError = primaryProfile.error;
+    }
 
     if (!userProfile) {
       const altProfile = await supabase
         .from("user_details")
-        .select("customer_name, delivery_address, favorites")
+        .select("customer_name, full_name, email, auth_provider, delivery_address, favorites")
         .eq("phone", cleanPhone)
         .maybeSingle();
       if (altProfile.data) {
@@ -73,7 +158,10 @@ export async function GET(request) {
     }
 
     if (userProfile && !profileError) {
-      customerName = userProfile.customer_name || "User";
+      customerName = userProfile.customer_name || userProfile.full_name || "User";
+      fullName = userProfile.full_name || userProfile.customer_name || "User";
+      email = userProfile.email || email;
+      authProvider = userProfile.auth_provider || "email";
       deliveryAddress = normalizeProfileAddress(userProfile.delivery_address);
       favorites = userProfile.favorites || [1, 3];
     } else {
@@ -212,6 +300,9 @@ export async function GET(request) {
         balance: wallet.balance,
         orderCount: wallet.order_count,
         customerName,
+        fullName,
+        email,
+        authProvider,
         deliveryAddress,
         favorites
       },
@@ -231,33 +322,88 @@ export async function POST(request) {
     const body = await request.json();
     const { phone, customerName, deliveryAddress, favorites } = body;
 
-    if (!phone) {
-      return NextResponse.json(
-        { success: false, error: "Phone number is required." },
-        { status: 400 }
-      );
+    const authClient = await createClient();
+    const {
+      data: { user },
+    } = await authClient.auth.getUser();
+
+    const requestedPhone = phone?.trim() ? getPhoneLast10(phone) : null;
+
+    let normalizedPhone = requestedPhone;
+
+    if (user) {
+      const { data: authProfile } = await supabase
+        .from("user_details")
+        .select("phone, email, full_name, customer_name, user_id")
+        .eq("user_id", user.id)
+        .maybeSingle();
+
+      if (!authProfile?.user_id) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: "NOT_REGISTERED",
+            error: "No account found. Please sign up before signing in.",
+          },
+          { status: 403 }
+        );
+      }
+
+      if (
+        requestedPhone &&
+        requestedPhone.length >= 10 &&
+        authProfile?.phone &&
+        getPhoneLast10(authProfile.phone) !== requestedPhone
+      ) {
+        await updateUserPhone(user.id, requestedPhone, {
+          user_id: user.id,
+          email: user.email?.toLowerCase() || authProfile.email || null,
+          customer_name:
+            customerName !== undefined
+              ? customerName
+              : authProfile.customer_name || authProfile.full_name || "User",
+          full_name:
+            customerName !== undefined
+              ? customerName
+              : authProfile.full_name || authProfile.customer_name || "User",
+        });
+        normalizedPhone = requestedPhone;
+      } else if (authProfile?.phone) {
+        normalizedPhone = getPhoneLast10(authProfile.phone);
+      } else if (requestedPhone && requestedPhone.length >= 10) {
+        normalizedPhone = requestedPhone;
+      }
     }
 
-    const cleanPhone = phone.trim();
-    const phoneDigits = cleanPhone.replace(/[^0-9]/g, "");
-
-    if (phoneDigits.length < 10) {
+    if (!normalizedPhone || normalizedPhone.length < 10) {
       return NextResponse.json(
         { success: false, error: "A valid 10-digit phone number is required." },
         { status: 400 }
       );
     }
 
-    const normalizedPhone = phoneDigits.slice(-10);
-
     // 1. Try upserting to user_details table
     const payload = {
       phone: normalizedPhone,
       updated_at: new Date().toISOString()
     };
-    if (customerName !== undefined) payload.customer_name = customerName;
+    if (customerName !== undefined) {
+      payload.customer_name = customerName;
+      payload.full_name = customerName;
+    }
     if (deliveryAddress !== undefined) payload.delivery_address = deliveryAddress;
     if (favorites !== undefined) payload.favorites = favorites;
+    if (user) {
+      payload.user_id = user.id;
+      payload.email = user.email?.toLowerCase() || null;
+      if (!payload.full_name) {
+        payload.full_name =
+          user.user_metadata?.full_name ||
+          user.user_metadata?.name ||
+          customerName ||
+          "User";
+      }
+    }
 
     try {
       const { error: userDetailsError } = await supabase

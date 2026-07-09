@@ -9,7 +9,9 @@ import ProductDetailsModal from "./components/ProductDetailsModal";
 import CartDrawer from "./components/CartDrawer";
 import CheckoutStepper from "./components/CheckoutStepper";
 import UserDashboard from "./components/UserDashboard";
-import PhoneAccessModal from "./components/PhoneAccessModal";
+import LoginRequiredModal from "./components/LoginRequiredModal";
+import PhoneRequiredModal from "./components/PhoneRequiredModal";
+import { useAuth } from "./hooks/useAuth";
 import { isValidPhone, getStoredPhone, getPhoneLast10 } from "./lib/phone";
 import { DEFAULT_SIZE_LABEL } from "./lib/productSizes";
 import { getCaloriesForSize } from "./lib/productCalories";
@@ -24,6 +26,7 @@ import HeroInteractiveText from "./components/HeroInteractiveText";
 import { parseJsonResponse } from "./lib/fetchJson";
 import { hasCompletedAppBoot, markAppBootComplete } from "./lib/appBoot";
 import { notifyCartUpdate } from "./components/CartFloatingBar";
+import { readUserCart, writeUserCart } from "./lib/userSessionStorage";
 
 const INITIAL_MENU = [
   { id: 1, name: "All Mix Oats (Fruits & Nuts)", price: 180.00, calories: 350, rating: 4.8, category: "Oats", subCategory: "oats signature", description: "Premium oats packed with a healthy mix of dry nuts and delicious fresh seasonal fruits.", image: resolveProductImage("/all_mix_oats.png", "Oats", "All Mix Oats (Fruits & Nuts)"), inStock: true },
@@ -93,6 +96,16 @@ function readStoredJson(key, fallback) {
 }
 
 export default function Home() {
+  const {
+    user,
+    loading: authLoading,
+    isLoggedIn,
+    isProfileComplete,
+    needsPhone,
+    clearNeedsPhone,
+    refreshAuth,
+  } = useAuth();
+
   // Navigation & View Toggles
   const [activeSection, setActiveSection] = useState("home");
   const [activeDashboard, setActiveDashboard] = useState(null); // 'user', null (main page)
@@ -119,8 +132,9 @@ export default function Home() {
   const [menuBootReady, setMenuBootReady] = useState(false);
   const [profileBootReady, setProfileBootReady] = useState(false);
   const [activeCoupons, setActiveCoupons] = useState([]);
-  const [showPhoneAccessModal, setShowPhoneAccessModal] = useState(false);
+  const [showLoginModal, setShowLoginModal] = useState(false);
   const [pendingCheckout, setPendingCheckout] = useState(null);
+  const [pendingCartAction, setPendingCartAction] = useState(null);
   const [heroVideoReady, setHeroVideoReady] = useState(false);
   const [heroVideoFailed, setHeroVideoFailed] = useState(false);
   const [selectedItem, setSelectedItem] = useState(null);
@@ -168,15 +182,9 @@ export default function Home() {
     if (Array.isArray(data.wallet?.favorites)) setFavorites(data.wallet.favorites);
   };
 
-  // Fetch menu, profile (coins), and hydrate app before revealing the page
+  // Fetch menu and hydrate app before revealing the page
   useEffect(() => {
     let cancelled = false;
-
-    setUserCoins(readStoredNumber("theoh_coins", 0));
-    setOrderHistory(readStoredJson("theoh_history", []));
-    setSyncedPhone(getStoredPhone() || localStorage.getItem("theoh_phone") || "");
-    setFavorites(readStoredJson("theoh_favorites", [1, 3]));
-    setCart(readStoredJson("theoh_cart", []));
 
     async function fetchMenuOnly() {
       try {
@@ -189,34 +197,13 @@ export default function Home() {
     }
 
     async function bootstrapApp() {
-      const storedPhone = getStoredPhone() || syncedPhone || "";
-      const phone = storedPhone.trim();
-      const profilePromise =
-        phone && isValidPhone(phone)
-          ? fetch(`/api/user?phone=${encodeURIComponent(phone)}`, { cache: "no-store" }).then(
-              (res) => parseJsonResponse(res)
-            )
-          : Promise.resolve(null);
-
       try {
-        const [menuResult, profileResult] = await Promise.allSettled([
-          fetch("/api/menu", { cache: "no-store" }).then((res) => parseJsonResponse(res)),
-          profilePromise
-        ]);
+        const menuResult = await fetch("/api/menu", { cache: "no-store" }).then((res) =>
+          parseJsonResponse(res)
+        );
 
         if (cancelled) return;
-
-        if (menuResult.status === "fulfilled") {
-          applyMenuPayload(menuResult.value);
-        } else {
-          console.error("Failed to load catalog menu:", menuResult.reason);
-        }
-
-        if (profileResult.status === "fulfilled" && profileResult.value) {
-          applyProfilePayload(profileResult.value);
-        } else if (profileResult.status === "rejected") {
-          console.error("Failed to load user profile:", profileResult.reason);
-        }
+        applyMenuPayload(menuResult);
       } catch (err) {
         console.error("App bootstrap failed:", err);
       } finally {
@@ -240,6 +227,36 @@ export default function Home() {
       document.removeEventListener("visibilitychange", handleMenuRefresh);
       window.removeEventListener("focus", fetchMenuOnly);
     };
+  }, []);
+
+  useEffect(() => {
+    if (authLoading) return;
+
+    if (!isProfileComplete || !user?.id) {
+      setUserCoins(0);
+      setOrderHistory([]);
+      setSyncedPhone("");
+      setCart([]);
+      return;
+    }
+
+    setCart(readUserCart(user.id));
+
+    fetch("/api/user", { cache: "no-store" })
+      .then((res) => parseJsonResponse(res))
+      .then((data) => applyProfilePayload(data))
+      .catch((err) => console.error("Failed to load authenticated profile:", err));
+  }, [authLoading, isProfileComplete, user?.id]);
+
+  useEffect(() => {
+    const clearSessionState = () => {
+      setCart([]);
+      setUserCoins(0);
+      setOrderHistory([]);
+      setSyncedPhone("");
+    };
+    window.addEventListener("theoh-session-cleared", clearSessionState);
+    return () => window.removeEventListener("theoh-session-cleared", clearSessionState);
   }, []);
 
   useEffect(() => {
@@ -279,39 +296,46 @@ export default function Home() {
     });
   }, [menuItems]);
 
-  // Persist cart and notify floating bar / other tabs (home page owns cart state).
+  // Persist cart for the signed-in user only after phone is saved.
   useEffect(() => {
-    localStorage.setItem("theoh_cart", JSON.stringify(cart));
+    if (!isProfileComplete || !user?.id) return;
+    writeUserCart(user.id, cart);
     notifyCartUpdate();
-  }, [cart]);
+  }, [cart, isProfileComplete, user?.id]);
 
   useEffect(() => {
     const syncCartFromStorage = () => {
-      const nextCart = readStoredJson("theoh_cart", []);
+      if (!isProfileComplete || !user?.id) {
+        setCart([]);
+        return;
+      }
+      const nextCart = readUserCart(user.id);
       setCart((prev) =>
         JSON.stringify(prev) === JSON.stringify(nextCart) ? prev : nextCart
       );
     };
     window.addEventListener("theoh-cart-update", syncCartFromStorage);
     return () => window.removeEventListener("theoh-cart-update", syncCartFromStorage);
-  }, []);
+  }, [isProfileComplete, user?.id]);
 
   useEffect(() => {
-    if (!appBootComplete) return;
+    if (!appBootComplete || !isProfileComplete) return;
     localStorage.setItem("theoh_coins", userCoins.toString());
-  }, [userCoins, appBootComplete]);
+  }, [userCoins, appBootComplete, isProfileComplete]);
 
   useEffect(() => {
     localStorage.setItem("theoh_favorites", JSON.stringify(favorites));
   }, [favorites]);
 
   useEffect(() => {
+    if (!appBootComplete || !isProfileComplete) return;
     localStorage.setItem("theoh_phone", syncedPhone);
-  }, [syncedPhone]);
+  }, [syncedPhone, appBootComplete, isProfileComplete]);
 
   useEffect(() => {
+    if (!appBootComplete || !isProfileComplete) return;
     localStorage.setItem("theoh_history", JSON.stringify(orderHistory));
-  }, [orderHistory]);
+  }, [orderHistory, appBootComplete, isProfileComplete]);
 
   // Handle URL section parameters and dashboard/checkout resets scrolling
   useEffect(() => {
@@ -459,7 +483,17 @@ export default function Home() {
     };
   }, [isLandingVisible, heroVideoReady, activeSection]);
 
+  // Skip full splash before first paint when user already booted this session.
   useLayoutEffect(() => {
+    if (!hasCompletedAppBoot()) return;
+    setBootVisible(false);
+    setAppBootComplete(true);
+    setSplashFade(true);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (hasCompletedAppBoot()) return;
+
     setTypedText("");
     setShowTelugu(false);
     setTypingComplete(false);
@@ -484,14 +518,6 @@ export default function Home() {
       clearTimeout(typingTimer);
       if (typeInterval) clearInterval(typeInterval);
     };
-  }, []);
-
-  useEffect(() => {
-    if (hasCompletedAppBoot()) {
-      setBootVisible(false);
-      setAppBootComplete(true);
-      setSplashFade(true);
-    }
   }, []);
 
   useEffect(() => {
@@ -638,7 +664,7 @@ export default function Home() {
     );
   };
 
-  const handleAddToCart = (item, details = null) => {
+  const addItemToCart = (item, details = null) => {
     const source = details || item;
     if (source.inStock === false || source.in_stock === false) return;
 
@@ -672,6 +698,19 @@ export default function Home() {
     });
   };
 
+  const requireLoginForAction = (action) => {
+    if (isProfileComplete) return true;
+    if (isLoggedIn && needsPhone) return false;
+    setPendingCartAction(action);
+    setShowLoginModal(true);
+    return false;
+  };
+
+  const handleAddToCart = (item, details = null) => {
+    if (!requireLoginForAction({ type: "add", item, details })) return;
+    addItemToCart(item, details);
+  };
+
   const handleReplaceCartItem = (index, item) => {
     const newItem = buildCartLine(item, {
       selectedAddons: item.selectedAddons,
@@ -699,7 +738,7 @@ export default function Home() {
     });
   };
 
-  const handleIncrementQty = (item, sizeLabel = DEFAULT_SIZE_LABEL, price = null, selectedAddons = []) => {
+  const incrementItemInCart = (item, sizeLabel = DEFAULT_SIZE_LABEL, price = null, selectedAddons = []) => {
     if (item.inStock === false || item.in_stock === false) return;
     const stockCap = item.stockQuantity != null
       ? parseInt(item.stockQuantity, 10)
@@ -731,6 +770,11 @@ export default function Home() {
       });
       return [...prevCart, line];
     });
+  };
+
+  const handleIncrementQty = (item, sizeLabel = DEFAULT_SIZE_LABEL, price = null, selectedAddons = []) => {
+    if (!requireLoginForAction({ type: "increment", item, sizeLabel, price, selectedAddons })) return;
+    incrementItemInCart(item, sizeLabel, price, selectedAddons);
   };
 
   const handleDecrementQty = (item, sizeLabel = DEFAULT_SIZE_LABEL, price = null, selectedAddons = []) => {
@@ -815,9 +859,6 @@ export default function Home() {
 
   const handleOrderConfirmed = (orderId, grandTotal, phone = "") => {
     setCart([]);
-    if (typeof window !== "undefined") {
-      localStorage.removeItem("theoh_cart");
-    }
     const active = getPhoneLast10(phone || syncedPhone || getStoredPhone());
     if (!isValidPhone(active)) return;
     refreshOrderHistoryAfterCheckout(active, orderId);
@@ -836,28 +877,51 @@ export default function Home() {
   };
 
   const requestCheckout = (summary) => {
-    const phone = syncedPhone || getStoredPhone();
-    if (!isValidPhone(phone)) {
-      setPendingCheckout(summary);
-      setShowPhoneAccessModal(true);
+    if (!isProfileComplete) {
+      if (!isLoggedIn) {
+        setPendingCheckout(summary);
+        setShowLoginModal(true);
+      }
       return;
     }
     setCheckoutSummary(summary);
   };
 
-  const handlePhoneAccessVerified = (phone, profileData) => {
-    setSyncedPhone(phone);
-    if (profileData?.wallet) {
-      setUserCoins(profileData.wallet.balance ?? 0);
-      if (profileData.wallet.favorites) {
-        setFavorites(profileData.wallet.favorites);
-      }
+  const handleLoginSuccess = async () => {
+    setShowLoginModal(false);
+
+    const result = await refreshAuth();
+    if (!result?.ok || result.needsPhone) {
+      setPendingCartAction(null);
+      setPendingCheckout(null);
+      return;
     }
-    setShowPhoneAccessModal(false);
+
+    try {
+      const res = await fetch("/api/user", { cache: "no-store" });
+      const data = await parseJsonResponse(res);
+      applyProfilePayload(data);
+    } catch (err) {
+      console.error("Failed to refresh profile after login:", err);
+    }
+
+    if (pendingCartAction?.type === "add") {
+      addItemToCart(pendingCartAction.item, pendingCartAction.details);
+    } else if (pendingCartAction?.type === "increment") {
+      incrementItemInCart(
+        pendingCartAction.item,
+        pendingCartAction.sizeLabel,
+        pendingCartAction.price,
+        pendingCartAction.selectedAddons
+      );
+    }
+
     if (pendingCheckout) {
       setCheckoutSummary(pendingCheckout);
       setPendingCheckout(null);
     }
+
+    setPendingCartAction(null);
   };
 
 
@@ -976,6 +1040,7 @@ export default function Home() {
         activeDashboard={activeDashboard}
         userCoins={userCoins}
         coinsLoading={bootVisible}
+        isLoggedIn={isProfileComplete}
         activeSection={activeSection}
         setActiveSection={setActiveSection}
       />
@@ -1407,14 +1472,30 @@ export default function Home() {
         />
       )}
 
-      <PhoneAccessModal
-        isOpen={showPhoneAccessModal}
+      <LoginRequiredModal
+        isOpen={showLoginModal}
         onClose={() => {
-          setShowPhoneAccessModal(false);
+          setShowLoginModal(false);
           setPendingCheckout(null);
+          setPendingCartAction(null);
         }}
-        onVerified={handlePhoneAccessVerified}
-        initialPhone={syncedPhone || getStoredPhone()}
+        onAuthenticated={handleLoginSuccess}
+        message="Sign in to add items to your cart and place orders."
+      />
+
+      <PhoneRequiredModal
+        isOpen={isLoggedIn && needsPhone}
+        onComplete={async () => {
+          clearNeedsPhone();
+          await refreshAuth();
+          try {
+            const res = await fetch("/api/user", { cache: "no-store" });
+            const data = await parseJsonResponse(res);
+            applyProfilePayload(data);
+          } catch (err) {
+            console.error("Failed to refresh profile after phone save:", err);
+          }
+        }}
       />
 
       {appAlert && (

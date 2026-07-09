@@ -117,6 +117,10 @@ CREATE TABLE IF NOT EXISTS user_details (
     customer_name VARCHAR(255) DEFAULT 'User',
     delivery_address TEXT DEFAULT 'Sutton Place Hotel, Suite 1402',
     favorites JSONB DEFAULT '[]'::jsonb,
+    user_id UUID UNIQUE REFERENCES auth.users(id) ON DELETE CASCADE,
+    email TEXT UNIQUE,
+    full_name VARCHAR(255),
+    auth_provider VARCHAR(50) DEFAULT 'email',
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 

@@ -2,9 +2,14 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { Package, MapPin, Phone, Mail, User, Building2 } from "lucide-react";
+import { Package, MapPin, Phone, Mail, User, Building2, LogOut } from "lucide-react";
 import LocationVerifierModal from "./LocationVerifierModal";
+import InlineDeliveryMap from "./InlineDeliveryMap";
 import OrderDetailsModal from "./OrderDetailsModal";
+import UserAuthPanel from "./UserAuthPanel";
+import PhoneRequiredModal from "./PhoneRequiredModal";
+import { createClient } from "@/app/lib/supabase/browser";
+import { clearUserSessionStorage, notifySessionCleared, readUserCart, writeUserCart } from "@/app/lib/userSessionStorage";
 import { getOrderDisplayId } from "../lib/orderNumber";
 import { normalizeProfileAddress } from "../lib/profileAddress";
 import { hasMapLinkInAddress } from "../lib/delivery";
@@ -20,6 +25,8 @@ function getDisplayAddress(addr) {
 
 export default function UserDashboard({ userCoins, orderHistory, onFetchProfile, activePhone }) {
   const router = useRouter();
+  const [authUser, setAuthUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
   const [phoneInput, setPhoneInput] = useState("");
   const [syncedProfile, setSyncedProfile] = useState(null);
   const [errorMsg, setErrorMsg] = useState("");
@@ -31,8 +38,8 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
   const [menuItems, setMenuItems] = useState([]);
   const [repeatOrderId, setRepeatOrderId] = useState(null);
   const [syncLoading, setSyncLoading] = useState(false);
-  const [saveNameLoading, setSaveNameLoading] = useState(false);
   const [saveAddressLoading, setSaveAddressLoading] = useState(false);
+  const [phoneModalOpen, setPhoneModalOpen] = useState(false);
 
   useEffect(() => {
     fetch("/api/menu")
@@ -51,6 +58,150 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
 
   const onFetchProfileRef = useRef(onFetchProfile);
   onFetchProfileRef.current = onFetchProfile;
+
+  const validateRegisteredSession = useCallback(async () => {
+    const res = await fetch("/api/auth/validate-session", {
+      method: "POST",
+      cache: "no-store",
+    });
+    return res.json();
+  }, []);
+
+  const signOutIfUnregistered = useCallback(async () => {
+    const supabase = createClient();
+    await supabase.auth.signOut();
+    setAuthUser(null);
+    setSyncedProfile(null);
+    setPhoneInput("");
+    setEditName("");
+    setEditAddress("");
+    setPhoneModalOpen(false);
+    clearUserSessionStorage();
+    notifySessionCleared();
+  }, []);
+
+  const loadAuthenticatedProfile = useCallback(async () => {
+    try {
+      const res = await fetch("/api/user", { cache: "no-store" });
+      const data = await res.json();
+      if (data.success) {
+        setSyncedProfile({
+          customerName: data.wallet.customerName,
+          deliveryAddress: data.wallet.deliveryAddress,
+          phone: data.wallet.phone,
+          email: data.wallet.email,
+          fullName: data.wallet.fullName,
+          authProvider: data.wallet.authProvider,
+        });
+        setEditName(data.wallet.customerName || data.wallet.fullName || "User");
+        if (data.wallet.phone) {
+          setPhoneInput(data.wallet.phone);
+          if (typeof window !== "undefined") {
+            localStorage.setItem("theoh_phone", data.wallet.phone);
+          }
+        }
+        if (onFetchProfileRef.current) {
+          onFetchProfileRef.current(
+            data.wallet.balance,
+            data.orders || [],
+            data.wallet.phone,
+            data.wallet.favorites
+          );
+        }
+        return data;
+      }
+
+      if (data.code === "NOT_REGISTERED") {
+        await signOutIfUnregistered();
+      }
+    } catch (err) {
+      console.error("Authenticated profile load error:", err);
+    }
+    return null;
+  }, [signOutIfUnregistered]);
+
+  useEffect(() => {
+    const supabase = createClient();
+
+    const initAuth = async () => {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      setAuthUser(user);
+      setAuthLoading(false);
+
+      if (user) {
+        const sessionData = await validateRegisteredSession();
+        if (!sessionData.success || !sessionData.registered) {
+          await signOutIfUnregistered();
+          return;
+        }
+
+        if (sessionData.needsPhone) {
+          setPhoneModalOpen(true);
+          return;
+        }
+
+        await loadAuthenticatedProfile();
+      }
+    };
+
+    initAuth();
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(async (_event, session) => {
+      const nextUser = session?.user ?? null;
+      if (nextUser) {
+        const sessionData = await validateRegisteredSession();
+        if (!sessionData.success || !sessionData.registered) {
+          await signOutIfUnregistered();
+          return;
+        }
+        if (sessionData.needsPhone) {
+          setPhoneModalOpen(true);
+        }
+      }
+      setAuthUser(nextUser);
+    });
+
+    return () => subscription.unsubscribe();
+  }, [loadAuthenticatedProfile, signOutIfUnregistered, validateRegisteredSession]);
+
+  const handleAuthenticated = async (_user, options = {}) => {
+    const supabase = createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    setAuthUser(user);
+    if (user) {
+      const sessionData = await validateRegisteredSession();
+      if (!sessionData.success || !sessionData.registered) {
+        await signOutIfUnregistered();
+        return;
+      }
+      if (options.needsPhone || sessionData.needsPhone) {
+        setPhoneModalOpen(true);
+        return;
+      }
+      await loadAuthenticatedProfile();
+    }
+  };
+
+  const handleSignOut = async () => {
+    const supabase = createClient();
+    await supabase.auth.signOut();
+    setAuthUser(null);
+    setSyncedProfile(null);
+    setPhoneInput("");
+    setEditName("");
+    setEditAddress("");
+    setErrorMsg("");
+    setSuccessMsg("");
+    setPhoneModalOpen(false);
+    clearUserSessionStorage();
+    notifySessionCleared();
+  };
 
   const syncProfile = useCallback(async (phone) => {
     const active = (phone || "").trim();
@@ -86,6 +237,8 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
   );
 
   useEffect(() => {
+    if (authLoading || authUser) return;
+
     const storedPhone = activePhone || (typeof window !== "undefined" ? localStorage.getItem("theoh_phone") : null);
     const active = storedPhone || "";
     setPhoneInput(active);
@@ -93,33 +246,84 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
 
     syncProfile(active);
 
-    // Poll only while there are in-progress orders (e.g. admin marks delivered)
     if (!hasActiveOrders) return undefined;
 
     const interval = setInterval(() => syncProfile(active), 60000);
     return () => clearInterval(interval);
-  }, [activePhone, hasActiveOrders, syncProfile]);
+  }, [authUser, authLoading, activePhone, hasActiveOrders, syncProfile]);
+
+  useEffect(() => {
+    if (!authUser || !hasActiveOrders) return undefined;
+
+    const interval = setInterval(() => {
+      loadAuthenticatedProfile();
+    }, 60000);
+    return () => clearInterval(interval);
+  }, [authUser, hasActiveOrders, loadAuthenticatedProfile]);
 
   // Edit profile state variables
-  const [isEditing, setIsEditing] = useState(false);
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [editName, setEditName] = useState("");
   const [editAddress, setEditAddress] = useState("");
 
-  const handleSync = async () => {
-    if (!phoneInput.trim() || syncLoading) return;
+  const handleStartEditProfile = () => {
     setErrorMsg("");
     setSuccessMsg("");
+    setIsEditingProfile(true);
+  };
+
+  const handleCancelEditProfile = () => {
+    setPhoneInput(syncedProfile?.phone || "");
+    setEditName(syncedProfile?.customerName || syncedProfile?.fullName || "");
+    setErrorMsg("");
+    setSuccessMsg("");
+    setIsEditingProfile(false);
+  };
+
+  const handleSaveProfile = async () => {
+    if (syncLoading) return;
+    setErrorMsg("");
+    setSuccessMsg("");
+
+    const digits = phoneInput.replace(/[^0-9]/g, "");
+    if (digits.length < 10) {
+      setErrorMsg("Enter a valid 10-digit phone number.");
+      return;
+    }
+
+    if (!editName.trim()) {
+      setErrorMsg("Please enter your name.");
+      return;
+    }
+
+    const phoneToSave = digits.slice(-10);
     setSyncLoading(true);
     try {
-      const data = await syncProfile(phoneInput);
-      if (data?.success) {
-        setSuccessMsg("Profile synced successfully.");
+      const res = await fetch("/api/user", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          phone: phoneToSave,
+          customerName: editName.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        await loadAuthenticatedProfile();
+        setIsEditingProfile(false);
+        setSuccessMsg("Profile updated successfully.");
+        if (onFetchProfile) {
+          onFetchProfile(userCoins, orderHistory, phoneToSave);
+        }
+        if (typeof window !== "undefined") {
+          localStorage.setItem("theoh_phone", phoneToSave);
+        }
       } else {
-        setErrorMsg(data?.error || "Profile not found.");
+        setErrorMsg(data.error || "Failed to save profile.");
       }
     } catch (err) {
       console.error(err);
-      setErrorMsg("Connection failure while querying guest database.");
+      setErrorMsg("Connection failure while saving profile.");
     } finally {
       setSyncLoading(false);
     }
@@ -132,57 +336,6 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
     return Boolean(phoneToSave && digits.length >= 10);
   };
 
-  const handleSaveUserName = async () => {
-    if (saveNameLoading) return;
-    setErrorMsg("");
-    setSuccessMsg("");
-
-    const phoneToSave = getPhoneToSave();
-    if (!validatePhone(phoneToSave)) {
-      setErrorMsg("Enter a valid phone number and tap Access My Profile first.");
-      return;
-    }
-
-    if (!editName.trim()) {
-      setErrorMsg("Please enter your name.");
-      return;
-    }
-
-    setSaveNameLoading(true);
-    try {
-      const res = await fetch("/api/user", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          phone: phoneToSave,
-          customerName: editName.trim()
-        })
-      });
-      const data = await res.json();
-      if (data.success) {
-        setSyncedProfile((prev) => ({
-          ...(prev || {}),
-          customerName: editName.trim(),
-          phone: phoneToSave
-        }));
-        setSuccessMsg("Name saved successfully!");
-        if (onFetchProfile) {
-          onFetchProfile(userCoins, orderHistory, phoneToSave);
-        }
-        if (typeof window !== "undefined") {
-          localStorage.setItem("theoh_phone", phoneToSave);
-        }
-      } else {
-        setErrorMsg(data.error || "Failed to save your name.");
-      }
-    } catch (err) {
-      console.error(err);
-      setErrorMsg("Connection failure during profile update.");
-    } finally {
-      setSaveNameLoading(false);
-    }
-  };
-
   const handleSaveAddress = async () => {
     if (saveAddressLoading) return;
     setErrorMsg("");
@@ -190,7 +343,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
 
     const phoneToSave = getPhoneToSave();
     if (!validatePhone(phoneToSave)) {
-      setErrorMsg("Enter a valid phone number and tap Access My Profile first.");
+      setErrorMsg("Enter a valid phone number and save your profile details first.");
       return;
     }
 
@@ -220,7 +373,6 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
           deliveryAddress: editAddress.trim(),
           phone: phoneToSave
         });
-        setIsEditing(false);
         setSuccessMsg("Delivery address saved successfully!");
         if (onFetchProfile) {
           onFetchProfile(userCoins, orderHistory, phoneToSave);
@@ -271,20 +423,19 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
     return `https://maps.google.com/maps?q=${encodeURIComponent(searchStr)}&z=15&output=embed`;
   };
 
-  const startEditing = () => {
-    if (!validatePhone(getPhoneToSave())) {
-      setErrorMsg("Enter your phone number and tap Access My Profile before updating your address.");
-      return;
-    }
-    setEditAddress(getDisplayAddress(syncedProfile?.deliveryAddress) || "");
-    setIsEditing(true);
-    setErrorMsg("");
-  };
+  const savedDeliveryAddress = syncedProfile?.deliveryAddress || "";
+  const isAddressDirty = editAddress !== savedDeliveryAddress;
+
+  useEffect(() => {
+    setEditAddress(savedDeliveryAddress);
+  }, [savedDeliveryAddress]);
 
   const displayHistory = Array.isArray(orderHistory) ? orderHistory : [];
   const activeOrders = displayHistory.filter((order) => isActiveOrderStatus(order.status));
   const previousOrders = displayHistory.filter((order) => isPreviousOrderStatus(order.status));
-  const hasAccessedSuite = Boolean(syncedProfile || (phoneInput.trim() && phoneInput.replace(/[^0-9]/g, "").length >= 10));
+  const hasAccessedSuite =
+    Boolean(authUser) ||
+    Boolean(syncedProfile || (phoneInput.trim() && phoneInput.replace(/[^0-9]/g, "").length >= 10));
 
   const orderHasFullBreakdown = (order) =>
     Array.isArray(order?.itemsList) &&
@@ -342,10 +493,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
         return;
       }
 
-      const existingCart =
-        typeof window !== "undefined"
-          ? JSON.parse(localStorage.getItem("theoh_cart") || "[]")
-          : [];
+      const existingCart = authUser?.id ? readUserCart(authUser.id) : [];
       const result = repeatOrderItemsToCart(orderToRepeat, menu, existingCart);
 
       if (result.added === 0) {
@@ -355,8 +503,8 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
         return;
       }
 
-      if (typeof window !== "undefined") {
-        localStorage.setItem("theoh_cart", JSON.stringify(result.cart));
+      if (authUser?.id) {
+        writeUserCart(authUser.id, result.cart);
         notifyCartUpdate();
       }
 
@@ -428,6 +576,21 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
     </div>
   );
 
+  if (authLoading) {
+    return (
+      <div className="dashboard-wrapper">
+        <div className="dashboard-header">
+          <span className="dashboard-subtitle">MY ACCOUNT</span>
+          <h2 className="dashboard-title">Loading your profile…</h2>
+        </div>
+      </div>
+    );
+  }
+
+  if (!authUser) {
+    return <UserAuthPanel onAuthenticated={handleAuthenticated} />;
+  }
+
   return (
     <div className="dashboard-wrapper">
       <div className="dashboard-header">
@@ -436,6 +599,11 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
           {syncedProfile ? `Welcome back, ${syncedProfile.customerName}` : "Your THE OH ! Profile"}
         </h2>
         <p className="dashboard-welcome">Manage your account details, delivery address, and order history.</p>
+        <div className="dashboard-auth-bar">
+          <button type="button" className="dashboard-signout-btn" onClick={handleSignOut}>
+            <LogOut size={14} /> Sign Out
+          </button>
+        </div>
       </div>
 
       <div className="dashboard-grid dashboard-grid-profile">
@@ -447,52 +615,81 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
               <h4>User Information</h4>
             </div>
             <div className="dashboard-user-info-fields">
-              <div className="dashboard-phone-row">
+              <div className="dashboard-field-group">
+                <label className="dashboard-field-label" htmlFor="profile-user-email">
+                  Email
+                </label>
+                <div className="dashboard-input-readonly">
+                  <Mail size={16} aria-hidden="true" />
+                  <span id="profile-user-email">
+                    {syncedProfile?.email || authUser?.email || "—"}
+                  </span>
+                </div>
+              </div>
+              <div className="dashboard-field-group">
+                <label className="dashboard-field-label" htmlFor="profile-user-phone">
+                  Phone Number
+                </label>
                 <input
+                  id="profile-user-phone"
                   type="tel"
-                  className="dashboard-phone-input"
+                  className={`dashboard-input dashboard-input-full${!isEditingProfile ? " dashboard-input-locked" : ""}`}
                   placeholder="+91 9876543210"
                   value={phoneInput}
                   onChange={(e) => setPhoneInput(e.target.value)}
-                  disabled={syncLoading}
+                  disabled={!isEditingProfile || syncLoading}
+                  readOnly={!isEditingProfile}
                 />
-                <LoadingButton
-                  onClick={handleSync}
-                  className="user-panel-btn dashboard-sync-btn"
-                  loading={syncLoading}
-                  loadingText="Accessing…"
-                  disabled={!phoneInput.trim()}
-                >
-                  Access My Profile
-                </LoadingButton>
               </div>
               <div className="dashboard-field-group">
                 <label className="dashboard-field-label" htmlFor="profile-user-name">
                   User Name
                 </label>
-                <div className="dashboard-name-row">
-                  <input
-                    id="profile-user-name"
-                    type="text"
-                    className="dashboard-input"
-                    placeholder="Your name"
-                    value={editName}
-                    onChange={(e) => setEditName(e.target.value)}
-                    minLength={2}
-                  />
-                  <LoadingButton
-                    type="button"
-                    onClick={handleSaveUserName}
-                    className="user-panel-btn dashboard-action-btn dashboard-save-name-btn"
-                    loading={saveNameLoading}
-                    loadingText="Saving…"
-                  >
-                    Save Name
-                  </LoadingButton>
-                </div>
+                <input
+                  id="profile-user-name"
+                  type="text"
+                  className={`dashboard-input dashboard-input-full${!isEditingProfile ? " dashboard-input-locked" : ""}`}
+                  placeholder="Your name"
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  minLength={2}
+                  disabled={!isEditingProfile || syncLoading}
+                  readOnly={!isEditingProfile}
+                />
               </div>
               {errorMsg && <p className="dashboard-msg dashboard-msg-error">{errorMsg}</p>}
               {successMsg && <p className="dashboard-msg dashboard-msg-success">{successMsg}</p>}
+              <div className="dashboard-profile-actions">
+                {!isEditingProfile ? (
+                  <LoadingButton
+                    type="button"
+                    onClick={handleStartEditProfile}
+                    className="user-panel-btn dashboard-action-btn dashboard-save-profile-btn"
+                  >
+                    Update
+                  </LoadingButton>
+                ) : (
+                  <div className="dashboard-profile-actions dashboard-profile-actions-row">
+                    <LoadingButton
+                      type="button"
+                      onClick={handleSaveProfile}
+                      className="user-panel-btn dashboard-action-btn dashboard-action-btn-half"
+                      loading={syncLoading}
+                      loadingText="Saving…"
+                    >
+                      Save
+                    </LoadingButton>
+                    <button
+                      type="button"
+                      onClick={handleCancelEditProfile}
+                      className="dashboard-action-btn dashboard-action-btn-secondary dashboard-action-btn-half"
+                      disabled={syncLoading}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
@@ -572,92 +769,60 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
             <h4>My Delivery Address</h4>
           </div>
 
-          {isEditing ? (
-            <div className="address-content dashboard-profile-address-body">
-              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                <span style={{ fontSize: "11px", color: "#111", fontWeight: "600" }}>Delivery Address (map pin required)</span>
-                <p style={{ fontSize: "11px", color: "#666", margin: 0, lineHeight: 1.5 }}>
-                  Pin your exact location on the map — text address entry is not allowed.
-                </p>
-                <button
-                  type="button"
-                  className="use-current-location-btn"
-                  onClick={() => setIsLocationVerifierOpen(true)}
-                >
-                  <MapPin size={14} /> Pin Location on Map
-                </button>
-                {editAddress && hasMapLinkInAddress(editAddress) && (
-                  <>
-                    <p style={{ fontSize: "12px", color: "#444", margin: "4px 0 0" }}>{formatAddressForDisplay(editAddress)}</p>
-                    <div className="dashboard-address-map dashboard-address-map-tall">
-                      <iframe
-                        title="Edit Profile Address Map"
-                        width="100%"
-                        height="100%"
-                        frameBorder="0"
-                        src={getEmbedUrl(editAddress)}
-                        style={{ border: 0 }}
-                      />
-                    </div>
-                  </>
-                )}
-              </div>
-              <div className="dashboard-profile-actions">
+          <div className="address-content dashboard-profile-address-body">
+            <p className="resident-address dashboard-address-status">
+              {getDisplayAddress(editAddress)
+                ? formatAddressForDisplay(editAddress)
+                : "Not added"}
+            </p>
+
+            <InlineDeliveryMap
+              autoStart
+              showSearch
+              interactive
+              value={editAddress}
+              onChange={setEditAddress}
+            />
+
+            {getMapLink(editAddress) && !isAddressDirty && (
+              <a
+                href={getMapLink(editAddress)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="dashboard-address-maps-link"
+              >
+                Open in Google Maps
+              </a>
+            )}
+
+            {isAddressDirty ? (
+              <div className="dashboard-profile-actions dashboard-profile-actions-row">
                 <LoadingButton
                   onClick={handleSaveAddress}
-                  className="user-panel-btn dashboard-action-btn"
+                  className="user-panel-btn dashboard-action-btn dashboard-action-btn-half"
                   loading={saveAddressLoading}
                   loadingText="Saving…"
                 >
-                  Save Address
+                  Save
                 </LoadingButton>
                 <button
                   type="button"
-                  onClick={() => setIsEditing(false)}
-                  className="dashboard-action-btn dashboard-action-btn-secondary"
+                  onClick={() => {
+                    setEditAddress(savedDeliveryAddress);
+                    setErrorMsg("");
+                  }}
+                  className="dashboard-action-btn dashboard-action-btn-secondary dashboard-action-btn-half"
                   disabled={saveAddressLoading}
                 >
                   Cancel
                 </button>
               </div>
-            </div>
-          ) : (
-            <div className="address-content dashboard-profile-address-body">
-              <p className="resident-address" style={{ fontSize: "13px", color: "#444", margin: "0 0 10px" }}>
-                {getDisplayAddress(syncedProfile?.deliveryAddress)
-                  ? formatAddressForDisplay(syncedProfile.deliveryAddress)
-                  : "Not added"}
+            ) : (
+              <p className="dashboard-address-edit-hint dashboard-address-search-hint">
+                Search for your area above, drag the pin to your exact spot, then save.
               </p>
-
-              {getDisplayAddress(syncedProfile?.deliveryAddress) && (
-                <div className="dashboard-address-map dashboard-address-map-tall">
-                  <iframe
-                    title="Profile View Address Map"
-                    width="100%"
-                    height="100%"
-                    frameBorder="0"
-                    src={getEmbedUrl(syncedProfile.deliveryAddress)}
-                    style={{ border: 0 }}
-                  ></iframe>
-                </div>
-              )}
-
-              {getMapLink(getDisplayAddress(syncedProfile?.deliveryAddress)) && (
-                <div style={{ marginBottom: "10px" }}>
-                  <a
-                    href={getMapLink(syncedProfile.deliveryAddress)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{ fontSize: "11px", color: "var(--primary-brand)", textDecoration: "underline", fontWeight: "600", display: "inline-flex", alignItems: "center", gap: "4px" }}
-                  >
-                    📍 Open in Google Maps
-                  </a>
-                </div>
-              )}
-
-              <button onClick={startEditing} className="edit-address-btn">Update Delivery Address</button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
         {/* Order History */}
@@ -673,7 +838,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
                 <Package size={28} strokeWidth={1.5} className="orders-empty-icon" />
                 <p className="orders-empty-title">No orders</p>
                 <p className="orders-empty-desc">
-                  Enter your mobile number and tap Access My Profile to view your order history.
+                  Save your profile details to view your order history.
                 </p>
               </div>
             ) : displayHistory.length === 0 ? (
@@ -724,6 +889,15 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
           repeatOrderLoading={repeatOrderId === selectedOrder.id}
         />
       )}
+
+      <PhoneRequiredModal
+        isOpen={phoneModalOpen}
+        onComplete={async (phone) => {
+          setPhoneInput(phone);
+          setPhoneModalOpen(false);
+          await loadAuthenticatedProfile();
+        }}
+      />
     </div>
   );
 }

@@ -1,0 +1,92 @@
+import crypto from "crypto";
+
+const OTP_TTL_MS = 10 * 60 * 1000;
+const RESET_TOKEN_TTL_MS = 15 * 60 * 1000;
+
+function getSecret() {
+  return process.env.ADMIN_SESSION_SECRET || "theoh-dev-admin-secret-change-me";
+}
+
+export function normalizeUserEmail(email) {
+  return String(email || "").trim().toLowerCase();
+}
+
+function getOtpStore() {
+  if (!globalThis.__theohUserOtpStore) {
+    globalThis.__theohUserOtpStore = new Map();
+  }
+  return globalThis.__theohUserOtpStore;
+}
+
+function getResetTokenStore() {
+  if (!globalThis.__theohUserResetTokenStore) {
+    globalThis.__theohUserResetTokenStore = new Map();
+  }
+  return globalThis.__theohUserResetTokenStore;
+}
+
+export function generateOtp() {
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+export function storePasswordResetOtp(email, otp) {
+  const normalized = normalizeUserEmail(email);
+  getOtpStore().set(normalized, {
+    otp,
+    expiresAt: Date.now() + OTP_TTL_MS,
+  });
+}
+
+export function verifyPasswordResetOtp(email, otp) {
+  const normalized = normalizeUserEmail(email);
+  const record = getOtpStore().get(normalized);
+
+  if (!record) return false;
+  if (Date.now() > record.expiresAt) {
+    getOtpStore().delete(normalized);
+    return false;
+  }
+
+  const isValid = record.otp === String(otp).trim();
+  if (isValid) {
+    getOtpStore().delete(normalized);
+  }
+  return isValid;
+}
+
+function signPayload(payload) {
+  return crypto.createHmac("sha256", getSecret()).update(payload).digest("hex");
+}
+
+export function createPasswordResetToken(email) {
+  const normalized = normalizeUserEmail(email);
+  const expiresAt = Date.now() + RESET_TOKEN_TTL_MS;
+  const nonce = crypto.randomBytes(16).toString("hex");
+  const payload = `${normalized}:${expiresAt}:${nonce}`;
+  const signature = signPayload(payload);
+  const token = `${Buffer.from(payload).toString("base64url")}.${signature}`;
+
+  getResetTokenStore().set(normalized, {
+    token,
+    expiresAt,
+  });
+
+  return token;
+}
+
+export function verifyPasswordResetToken(email, token) {
+  const normalized = normalizeUserEmail(email);
+  const record = getResetTokenStore().get(normalized);
+
+  if (!record || record.token !== token) return false;
+  if (Date.now() > record.expiresAt) {
+    getResetTokenStore().delete(normalized);
+    return false;
+  }
+
+  return true;
+}
+
+export function clearPasswordResetToken(email) {
+  getResetTokenStore().delete(normalizeUserEmail(email));
+}

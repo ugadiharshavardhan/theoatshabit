@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect } from "react";
 import { usePathname } from "next/navigation";
+import { markAppBootComplete } from "../lib/appBoot";
 import { ShoppingBag, User, Menu, X, Coins, Volume2, VolumeX } from "lucide-react";
 import SafeImage from "./SafeImage";
 import { BRAND_LOGO } from "../lib/productImages";
@@ -14,6 +15,7 @@ export default function Navbar({
   activeDashboard, 
   userCoins,
   coinsLoading = false,
+  isLoggedIn = false,
   activeSection,
   setActiveSection
 }) {
@@ -22,6 +24,12 @@ export default function Navbar({
   const pathname = usePathname();
   const isHome = pathname === "/";
   const { hasAudio, muted, toggleMute } = useSiteAudio();
+
+  useLayoutEffect(() => {
+    if (pathname !== "/") {
+      markAppBootComplete();
+    }
+  }, [pathname]);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -109,13 +117,14 @@ export default function Navbar({
 
         {/* Utility Controls */}
         <div className="navbar-actions">
-          {/* Gold loyalty reward indicator */}
-          <div className="loyalty-indicator" title="Your reward coins balance" style={{ display: "flex", alignItems: "center" }}>
-            <Coins size={18} style={{ color: "#C9A227", marginRight: "5px" }} />
-            <span className="coin-count" style={{ color: "#C9A227", fontWeight: "700", minWidth: "1.25rem" }}>
-              {coinsLoading ? "…" : userCoins}
-            </span>
-          </div>
+          {isLoggedIn && (
+            <div className="loyalty-indicator" title="Your reward coins balance" style={{ display: "flex", alignItems: "center" }}>
+              <Coins size={18} style={{ color: "#C9A227", marginRight: "5px" }} />
+              <span className="coin-count" style={{ color: "#C9A227", fontWeight: "700", minWidth: "1.25rem" }}>
+                {coinsLoading ? "…" : userCoins}
+              </span>
+            </div>
+          )}
 
           {/* User Dashboard Trigger — desktop only (mobile: hamburger menu) */}
           <button 

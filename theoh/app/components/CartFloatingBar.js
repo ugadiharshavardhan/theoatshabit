@@ -3,18 +3,8 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { ShoppingBag, ChevronRight } from "lucide-react";
-
-function readCartFromStorage() {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = localStorage.getItem("theoh_cart");
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
+import { useAuth } from "@/app/hooks/useAuth";
+import { readUserCart } from "@/app/lib/userSessionStorage";
 
 export function notifyCartUpdate() {
   if (typeof window !== "undefined") {
@@ -24,23 +14,30 @@ export function notifyCartUpdate() {
 
 export default function CartFloatingBar() {
   const pathname = usePathname();
+  const { user, isProfileComplete } = useAuth();
   const [cart, setCart] = useState([]);
 
   useEffect(() => {
     const syncCart = () => {
-      const nextCart = readCartFromStorage();
+      if (!isProfileComplete || !user?.id) {
+        setCart([]);
+        return;
+      }
+      const nextCart = readUserCart(user.id);
       setCart((prev) =>
         JSON.stringify(prev) === JSON.stringify(nextCart) ? prev : nextCart
       );
     };
     syncCart();
     window.addEventListener("theoh-cart-update", syncCart);
+    window.addEventListener("theoh-session-cleared", syncCart);
     window.addEventListener("storage", syncCart);
     return () => {
       window.removeEventListener("theoh-cart-update", syncCart);
+      window.removeEventListener("theoh-session-cleared", syncCart);
       window.removeEventListener("storage", syncCart);
     };
-  }, []);
+  }, [isProfileComplete, user?.id]);
 
   const itemCount = cart.reduce((sum, item) => sum + (item.quantity || 1), 0);
   const subtotal = cart.reduce(

@@ -4,79 +4,76 @@ import { useState, useEffect } from "react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import UserDashboard from "../components/UserDashboard";
-import { getPhoneLast10, isValidPhone } from "../lib/phone";
+import { useAuth } from "../hooks/useAuth";
+import { readUserCart } from "../lib/userSessionStorage";
 
 export default function ProfilePage() {
+  const { user, isProfileComplete, loading: authLoading } = useAuth();
   const [userCoins, setUserCoins] = useState(0);
   const [orderHistory, setOrderHistory] = useState([]);
   const [syncedPhone, setSyncedPhone] = useState("");
   const [favorites, setFavorites] = useState([1, 3]);
   const [cart, setCart] = useState([]);
+  const [authError, setAuthError] = useState(false);
+  const [authMessage, setAuthMessage] = useState("");
 
-  // Load state from localStorage on mount
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const storedCoins = localStorage.getItem("theoh_coins");
-      const storedHistory = localStorage.getItem("theoh_history");
-      const storedPhone = localStorage.getItem("theoh_phone");
-      const storedFavorites = localStorage.getItem("theoh_favorites");
-      const storedCart = localStorage.getItem("theoh_cart");
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const authParam = params.get("auth");
+    setAuthError(authParam === "error");
 
-      if (storedCoins) setUserCoins(parseInt(storedCoins, 10));
-      if (storedHistory) setOrderHistory(JSON.parse(storedHistory));
-      if (storedPhone) setSyncedPhone(storedPhone);
-      if (storedFavorites) setFavorites(JSON.parse(storedFavorites));
-      if (storedCart) setCart(JSON.parse(storedCart));
+    if (authParam === "signup_required") {
+      setAuthMessage("No account found with this email. Please sign up before signing in.");
+    } else if (authParam === "phone_required") {
+      setAuthMessage("");
+    } else {
+      setAuthMessage("");
     }
   }, []);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const storedPhone = localStorage.getItem("theoh_phone");
-    if (!storedPhone || !isValidPhone(storedPhone)) return;
+    if (authLoading) return;
 
-    const active = getPhoneLast10(storedPhone);
-    fetch(`/api/user?phone=${encodeURIComponent(active)}`, { cache: "no-store" })
+    if (!isProfileComplete || !user?.id) {
+      setUserCoins(0);
+      setOrderHistory([]);
+      setSyncedPhone("");
+      setCart([]);
+      return;
+    }
+
+    setCart(readUserCart(user.id));
+
+    fetch("/api/user", { cache: "no-store" })
       .then((res) => res.json())
       .then((data) => {
         if (!data.success) return;
         setUserCoins(data.wallet.balance);
         setOrderHistory(data.orders || []);
-        localStorage.setItem("theoh_history", JSON.stringify(data.orders || []));
-        localStorage.setItem("theoh_phone", active);
+        setSyncedPhone(data.wallet.phone || "");
+        if (Array.isArray(data.wallet.favorites)) {
+          setFavorites(data.wallet.favorites);
+        }
       })
-      .catch((err) => console.error("Error refreshing order history:", err));
-  }, []);
-
-  // Save to localStorage when state changes
-  useEffect(() => {
-    localStorage.setItem("theoh_coins", userCoins.toString());
-  }, [userCoins]);
-
-  useEffect(() => {
-    localStorage.setItem("theoh_history", JSON.stringify(orderHistory));
-  }, [orderHistory]);
-
-  useEffect(() => {
-    localStorage.setItem("theoh_phone", syncedPhone);
-  }, [syncedPhone]);
+      .catch((err) => console.error("Error refreshing profile:", err));
+  }, [authLoading, isProfileComplete, user?.id]);
 
   useEffect(() => {
     const syncCartFromStorage = () => {
-      if (typeof window === "undefined") return;
-      try {
-        const storedCart = localStorage.getItem("theoh_cart");
-        const nextCart = storedCart ? JSON.parse(storedCart) : [];
-        setCart((prev) =>
-          JSON.stringify(prev) === JSON.stringify(nextCart) ? prev : nextCart
-        );
-      } catch {
+      if (!isProfileComplete || !user?.id) {
         setCart([]);
+        return;
       }
+      setCart(readUserCart(user.id));
     };
     window.addEventListener("theoh-cart-update", syncCartFromStorage);
-    return () => window.removeEventListener("theoh-cart-update", syncCartFromStorage);
-  }, []);
+    window.addEventListener("theoh-session-cleared", syncCartFromStorage);
+    return () => {
+      window.removeEventListener("theoh-cart-update", syncCartFromStorage);
+      window.removeEventListener("theoh-session-cleared", syncCartFromStorage);
+    };
+  }, [isProfileComplete, user?.id]);
 
   const handleFetchProfile = (coins, history, phone, dbFavorites) => {
     setUserCoins(coins);
@@ -84,7 +81,6 @@ export default function ProfilePage() {
     setSyncedPhone(phone);
     if (dbFavorites) {
       setFavorites(dbFavorites);
-      localStorage.setItem("theoh_favorites", JSON.stringify(dbFavorites));
     }
   };
 
@@ -100,11 +96,20 @@ export default function ProfilePage() {
         onDashboardToggle={() => {}}
         activeDashboard="user"
         userCoins={userCoins}
+        isLoggedIn={isProfileComplete}
         activeSection="profile"
         setActiveSection={() => {}}
       />
       <main className="profile-page-main">
-        <UserDashboard 
+        {authError && (
+          <p className="dashboard-msg dashboard-msg-error profile-auth-error">
+            Google sign-in failed. Please try again or use email and password.
+          </p>
+        )}
+        {authMessage && (
+          <p className="dashboard-msg dashboard-msg-error profile-auth-error">{authMessage}</p>
+        )}
+        <UserDashboard
           userCoins={userCoins} 
           orderHistory={orderHistory} 
           onFetchProfile={handleFetchProfile}

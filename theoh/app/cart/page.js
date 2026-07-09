@@ -5,7 +5,9 @@ import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import CheckoutStepper from "../components/CheckoutStepper";
 import ProductDetailsModal from "../components/ProductDetailsModal";
-import PhoneAccessModal from "../components/PhoneAccessModal";
+import LoginRequiredModal from "../components/LoginRequiredModal";
+import PhoneRequiredModal from "../components/PhoneRequiredModal";
+import { useAuth } from "../hooks/useAuth";
 import { ShoppingBag, ArrowRight, ExternalLink } from "lucide-react";
 import { getSettingNumber, hasSettingsLoaded, canRedeemCoins } from "../lib/settings";
 import { isValidPhone, getStoredPhone, getPhoneLast10 } from "../lib/phone";
@@ -16,9 +18,19 @@ import { getGramsForSize } from "../lib/productPortions";
 import { getItemBaseName } from "../lib/cartDisplay";
 import ItemSizeBadge from "../components/ItemSizeBadge";
 import { notifyCartUpdate } from "../components/CartFloatingBar";
+import { readUserCart, writeUserCart } from "../lib/userSessionStorage";
 
 export default function CartPage() {
   const router = useRouter();
+  const {
+    user,
+    isLoggedIn,
+    isProfileComplete,
+    loading: authLoading,
+    needsPhone,
+    clearNeedsPhone,
+    refreshAuth,
+  } = useAuth();
   const [cart, setCart] = useState([]);
   const [menuItems, setMenuItems] = useState([]);
   const [selectedItem, setSelectedItem] = useState(null);
@@ -31,25 +43,12 @@ export default function CartPage() {
   const [promoDiscount, setPromoDiscount] = useState(0);
   const [settings, setSettings] = useState({});
   const [activeCoupons, setActiveCoupons] = useState([]);
-  const [showPhoneAccessModal, setShowPhoneAccessModal] = useState(false);
+  const [showLoginModal, setShowLoginModal] = useState(false);
   const [pendingCheckout, setPendingCheckout] = useState(null);
   const skipInitialCartPersist = useRef(true);
 
-  // Load state from localStorage on mount
+  // Load menu on mount
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const storedCoins = localStorage.getItem("theoh_coins");
-      const storedHistory = localStorage.getItem("theoh_history");
-      const storedCart = localStorage.getItem("theoh_cart");
-      const storedPhone = localStorage.getItem("theoh_phone");
-
-      if (storedCoins) setUserCoins(parseInt(storedCoins, 10));
-      if (storedHistory) setOrderHistory(JSON.parse(storedHistory));
-      if (storedCart) setCart(JSON.parse(storedCart));
-      if (storedPhone) setSyncedPhone(storedPhone);
-    }
-    
-    // Fetch settings for dynamic tax and fees
     fetch("/api/menu")
       .then(res => res.json())
       .then(data => {
@@ -62,15 +61,45 @@ export default function CartPage() {
       .catch(err => console.error("Error fetching settings:", err));
   }, []);
 
-  // Sync cart changes back to localStorage (skip first run so mount doesn't wipe stored cart)
   useEffect(() => {
+    if (authLoading) return;
+
+    if (!isProfileComplete || !user?.id) {
+      setUserCoins(0);
+      setOrderHistory([]);
+      setSyncedPhone("");
+      setCart([]);
+      return;
+    }
+
+    setCart(readUserCart(user.id));
+
+    fetch("/api/user", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (!data.success) return;
+        setUserCoins(data.wallet.balance);
+        setOrderHistory(data.orders || []);
+        setSyncedPhone(data.wallet.phone || "");
+      })
+      .catch((err) => console.error("Error loading profile:", err));
+  }, [authLoading, isProfileComplete, user?.id]);
+
+  useEffect(() => {
+    const clearSessionState = () => setCart([]);
+    window.addEventListener("theoh-session-cleared", clearSessionState);
+    return () => window.removeEventListener("theoh-session-cleared", clearSessionState);
+  }, []);
+
+  useEffect(() => {
+    if (!isProfileComplete || !user?.id) return;
     if (skipInitialCartPersist.current) {
       skipInitialCartPersist.current = false;
       return;
     }
-    localStorage.setItem("theoh_cart", JSON.stringify(cart));
+    writeUserCart(user.id, cart);
     notifyCartUpdate();
-  }, [cart]);
+  }, [cart, isProfileComplete, user?.id]);
 
   const handleUpdateQty = (index, newQty) => {
     if (newQty <= 0) {
@@ -218,7 +247,6 @@ export default function CartPage() {
 
   const handleOrderConfirmed = (orderId, grandTotal, phone = "") => {
     setCart([]);
-    localStorage.removeItem("theoh_cart");
     const active = getPhoneLast10(phone || syncedPhone || getStoredPhone());
     if (!isValidPhone(active)) return;
     refreshOrderHistoryAfterCheckout(active, orderId);
@@ -263,26 +291,42 @@ export default function CartPage() {
       tax,
       grandTotal,
       couponCode: "",
-      userCoins: userCoins,
-      useCoins: coinDiscountApplied && coinsCanRedeem
+      userCoins: isProfileComplete ? userCoins : 0,
+      useCoins: coinDiscountApplied && coinsCanRedeem && isProfileComplete
     };
 
-    const phone = syncedPhone || getStoredPhone();
-    if (!isValidPhone(phone)) {
-      setPendingCheckout(summary);
-      setShowPhoneAccessModal(true);
+    if (!isProfileComplete) {
+      if (!isLoggedIn) {
+        setPendingCheckout(summary);
+        setShowLoginModal(true);
+      }
       return;
     }
 
     setCheckoutSummary(summary);
   };
 
-  const handlePhoneAccessVerified = (phone, profileData) => {
-    setSyncedPhone(phone);
-    if (profileData?.wallet) {
-      setUserCoins(profileData.wallet.balance ?? 0);
+  const handleLoginSuccess = async () => {
+    setShowLoginModal(false);
+
+    const result = await refreshAuth();
+    if (!result?.ok || result.needsPhone) {
+      setPendingCheckout(null);
+      return;
     }
-    setShowPhoneAccessModal(false);
+
+    try {
+      const res = await fetch("/api/user", { cache: "no-store" });
+      const data = await res.json();
+      if (data.success) {
+        setUserCoins(data.wallet.balance);
+        setOrderHistory(data.orders || []);
+        setSyncedPhone(data.wallet.phone || "");
+      }
+    } catch (err) {
+      console.error("Failed to refresh profile after login:", err);
+    }
+
     if (pendingCheckout) {
       setCheckoutSummary(pendingCheckout);
       setPendingCheckout(null);
@@ -297,6 +341,7 @@ export default function CartPage() {
         onDashboardToggle={() => {}}
         activeDashboard=""
         userCoins={userCoins}
+        isLoggedIn={isProfileComplete}
         activeSection="cart"
         setActiveSection={() => {}}
       />
@@ -463,14 +508,33 @@ export default function CartPage() {
         />
       )}
 
-      <PhoneAccessModal
-        isOpen={showPhoneAccessModal}
+      <LoginRequiredModal
+        isOpen={showLoginModal}
         onClose={() => {
-          setShowPhoneAccessModal(false);
+          setShowLoginModal(false);
           setPendingCheckout(null);
         }}
-        onVerified={handlePhoneAccessVerified}
-        initialPhone={syncedPhone || getStoredPhone()}
+        onAuthenticated={handleLoginSuccess}
+        message="Sign in to checkout and use your reward coins."
+      />
+
+      <PhoneRequiredModal
+        isOpen={isLoggedIn && needsPhone}
+        onComplete={async () => {
+          clearNeedsPhone();
+          await refreshAuth();
+          try {
+            const res = await fetch("/api/user", { cache: "no-store" });
+            const data = await res.json();
+            if (data.success) {
+              setUserCoins(data.wallet.balance);
+              setOrderHistory(data.orders || []);
+              setSyncedPhone(data.wallet.phone || "");
+            }
+          } catch (err) {
+            console.error("Failed to refresh profile after phone save:", err);
+          }
+        }}
       />
     </div>
   );
