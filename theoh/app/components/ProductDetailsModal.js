@@ -7,6 +7,7 @@ import { resolveProductImage } from "../lib/productImages";
 import SafeImage from "./SafeImage";
 import { lookupAddonCalories } from "../lib/addonCalories";
 import { X, Check, Plus, Minus } from "lucide-react";
+import { useOverlayBack, backOverlayHistory } from "../lib/overlayHistory";
 
 function formatSizeCustomerGets(sizeOption, baseCalories) {
   const calories =
@@ -23,7 +24,8 @@ export default function ProductDetailsModal({
   onAddToCart,
   cartLine = null,
   onUpdateCartLine = null,
-  initialSizeLabel = null
+  initialSizeLabel = null,
+  manageHistory = true,
 }) {
   const [activeTab, setActiveTab] = useState("nutrition");
   const [quantity, setQuantity] = useState(1);
@@ -105,11 +107,20 @@ export default function ProductDetailsModal({
     resolveProductImage(item.image, item.category, item.name)
   ];
 
+  useOverlayBack(manageHistory, "product-details", onClose);
+
+  const handleClose = () => {
+    if (manageHistory && backOverlayHistory()) {
+      return;
+    }
+    onClose();
+  };
+
   return (
-    <div className="modal-overlay product-details-overlay" onClick={onClose}>
+    <div className="modal-overlay product-details-overlay" onClick={handleClose}>
       <button
         className="modal-close-btn product-details-close"
-        onClick={(e) => { e.stopPropagation(); onClose(); }}
+        onClick={(e) => { e.stopPropagation(); handleClose(); }}
         type="button"
         aria-label="Close"
       >

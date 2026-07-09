@@ -15,6 +15,7 @@ export default function ProfilePage() {
   const [syncedPhone, setSyncedPhone] = useState("");
   const [favorites, setFavorites] = useState([]);
   const [cart, setCart] = useState([]);
+  const [profileBootReady, setProfileBootReady] = useState(false);
 
   useEffect(() => {
     if (authLoading) return;
@@ -24,10 +25,12 @@ export default function ProfilePage() {
       setOrderHistory([]);
       setSyncedPhone("");
       setCart([]);
+      setProfileBootReady(true);
       return;
     }
 
     setCart(readUserCart(user.id));
+    setProfileBootReady(false);
 
     fetch("/api/user", { cache: "no-store" })
       .then((res) => parseJsonResponse(res))
@@ -40,7 +43,8 @@ export default function ProfilePage() {
           setFavorites(data.wallet.favorites);
         }
       })
-      .catch((err) => console.error("Error refreshing profile:", err));
+      .catch((err) => console.error("Error refreshing profile:", err))
+      .finally(() => setProfileBootReady(true));
   }, [authLoading, isProfileComplete, user?.id]);
 
   useEffect(() => {
@@ -68,6 +72,8 @@ export default function ProfilePage() {
     }
   };
 
+  const isProfileLoading = authLoading || (isProfileComplete && !profileBootReady);
+
   return (
     <div className="app-container">
       <Navbar 
@@ -85,12 +91,18 @@ export default function ProfilePage() {
         setActiveSection={() => {}}
       />
       <main className="profile-page-main">
-        <UserDashboard
-          userCoins={userCoins} 
-          orderHistory={orderHistory} 
-          onFetchProfile={handleFetchProfile}
-          activePhone={syncedPhone}
-        />
+        {isProfileLoading ? (
+          <div className="menu-catalog-loading" aria-live="polite" aria-busy="true">
+            <div className="loading-spinner-luxury" aria-hidden="true" />
+          </div>
+        ) : (
+          <UserDashboard
+            userCoins={userCoins} 
+            orderHistory={orderHistory} 
+            onFetchProfile={handleFetchProfile}
+            activePhone={syncedPhone}
+          />
+        )}
       </main>
       <Footer onDashboardToggle={() => {}} setActiveSection={() => {}} />
     </div>

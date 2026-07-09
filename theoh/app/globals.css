@@ -1917,7 +1917,8 @@ button {
   transition: color 0.2s ease;
 }
 
-.footer-contact-link:hover {
+.footer-contact-link:hover,
+a.footer-contact-location:hover {
   color: var(--accent-gold);
 }
 

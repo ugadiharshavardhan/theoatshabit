@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import Image from "next/image";
 import { parseJsonResponse } from "../lib/fetchJson";
 import { lookupAddonCalories } from "../lib/addonCalories";
@@ -31,6 +31,7 @@ import {
 } from "../lib/orderEnjoyDetails";
 import AdminDateRangeFilter from "./AdminDateRangeFilter";
 import AdminBootLoader from "./AdminBootLoader";
+import { useOverlayBack, backOverlayHistory } from "../lib/overlayHistory";
 import ItemSizeBadge from "./ItemSizeBadge";
 import ProductImageUpload from "./ProductImageUpload";
 import LoadingButton from "./LoadingButton";
@@ -226,6 +227,58 @@ export default function AdminDashboard({
   const [upcomingImageUploading, setUpcomingImageUploading] = useState(false);
   const [selectedEventRegs, setSelectedEventRegs] = useState(null); // null or { eventTitle, list: [] }
   const [actionLoading, setActionLoading] = useState(null);
+
+  const closeAllAdminOverlays = useCallback(() => {
+    setProductImageUploading(false);
+    setProductForm(null);
+    setCategoryForm(null);
+    setAddonForm(null);
+    setCouponForm(null);
+    setCoinAdjustForm(null);
+    setUpdateForm(null);
+    setEventForm(null);
+    setUpcomingImageUploading(false);
+    setUpcomingItemForm(null);
+    setSelectedOrder(null);
+    setSelectedCustomer(null);
+    setEditingCustomerFields(null);
+    setSelectedEventRegs(null);
+  }, []);
+
+  const dismissAdminOverlay = () => {
+    if (!backOverlayHistory()) {
+      closeAllAdminOverlays();
+    }
+  };
+
+  const activeAdminOverlay = useMemo(() => {
+    if (productForm) return "admin-product-form";
+    if (categoryForm) return "admin-category-form";
+    if (addonForm) return "admin-addon-form";
+    if (couponForm) return "admin-coupon-form";
+    if (coinAdjustForm) return "admin-coin-form";
+    if (updateForm) return "admin-update-form";
+    if (eventForm) return "admin-event-form";
+    if (upcomingItemForm) return "admin-upcoming-form";
+    if (selectedOrder) return "admin-order-detail";
+    if (selectedCustomer) return "admin-customer-detail";
+    if (selectedEventRegs) return "admin-event-regs";
+    return null;
+  }, [
+    productForm,
+    categoryForm,
+    addonForm,
+    couponForm,
+    coinAdjustForm,
+    updateForm,
+    eventForm,
+    upcomingItemForm,
+    selectedOrder,
+    selectedCustomer,
+    selectedEventRegs,
+  ]);
+
+  useOverlayBack(Boolean(activeAdminOverlay), activeAdminOverlay, closeAllAdminOverlays);
 
   // Local copy of products for optimistic stock toggle (instant UI update)
   const [localProducts, setLocalProducts] = useState(products);
@@ -759,8 +812,7 @@ export default function AdminDashboard({
     }
     const res = await executeAction(payload, "product-submit");
     if (res.success) {
-      setProductImageUploading(false);
-      setProductForm(null);
+      dismissAdminOverlay();
     }
   };
 
@@ -2060,9 +2112,9 @@ export default function AdminDashboard({
 
             {/* PRODUCT EDIT/CREATE FORM OVERLAY */}
             {productForm && (
-              <div className="details-overlay-backdrop form-modal-overlay" onClick={() => { setProductImageUploading(false); setProductForm(null); }}>
+              <div className="details-overlay-backdrop form-modal-overlay" onClick={dismissAdminOverlay}>
                 <div className="form-modal-box admin-form-modal admin-form-modal--wide glass-dark-effect" onClick={(e) => e.stopPropagation()}>
-                  <FormModalCloseButton onClick={() => { setProductImageUploading(false); setProductForm(null); }} />
+                  <FormModalCloseButton onClick={dismissAdminOverlay} />
                   <h4>{productForm.mode === "create" ? "Create Item" : "Modify Item"}</h4>
                   <form onSubmit={handleProductSubmit}>
                     <div className="form-row">
@@ -2190,7 +2242,7 @@ export default function AdminDashboard({
                       </label>
                     </div>
                     <div className="form-actions">
-                      <button type="button" className="btn-secondary" onClick={() => { setProductImageUploading(false); setProductForm(null); }}>Cancel</button>
+                      <button type="button" className="btn-secondary" onClick={dismissAdminOverlay}>Cancel</button>
                       <LoadingButton type="submit" className="btn-primary" loading={isActionLoading("product-submit") || productImageUploading} loadingText={productImageUploading ? "Uploading Image…" : "Saving…"}>
                         Save Changes
                       </LoadingButton>
@@ -2258,9 +2310,9 @@ export default function AdminDashboard({
 
             {/* CATEGORY FORM OVERLAY */}
             {categoryForm && (
-              <div className="details-overlay-backdrop form-modal-overlay" onClick={() => setCategoryForm(null)}>
+              <div className="details-overlay-backdrop form-modal-overlay" onClick={dismissAdminOverlay}>
                 <div className="form-modal-box admin-form-modal glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "400px" }}>
-                  <FormModalCloseButton onClick={() => setCategoryForm(null)} />
+                  <FormModalCloseButton onClick={dismissAdminOverlay} />
                   <h4>{categoryForm.mode === "create" ? "Create Category" : "Modify Category"}</h4>
                   <form onSubmit={handleCategorySubmit}>
                     <div className="input-group">
@@ -2341,9 +2393,9 @@ export default function AdminDashboard({
 
             {/* ADDON FORM OVERLAY */}
             {addonForm && (
-              <div className="details-overlay-backdrop form-modal-overlay" onClick={() => setAddonForm(null)}>
+              <div className="details-overlay-backdrop form-modal-overlay" onClick={dismissAdminOverlay}>
                 <div className="form-modal-box admin-form-modal glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "450px" }}>
-                  <FormModalCloseButton onClick={() => setAddonForm(null)} />
+                  <FormModalCloseButton onClick={dismissAdminOverlay} />
                   <h4>{addonForm.mode === "create" ? "Add Addon upgrade" : "Modify Addon upgrade"}</h4>
                   <form onSubmit={handleAddonSubmit}>
                     <div className="input-group">
@@ -2464,9 +2516,9 @@ export default function AdminDashboard({
 
             {/* COUPON FORM OVERLAY */}
             {couponForm && (
-              <div className="details-overlay-backdrop form-modal-overlay" onClick={() => setCouponForm(null)}>
+              <div className="details-overlay-backdrop form-modal-overlay" onClick={dismissAdminOverlay}>
                 <div className="form-modal-box admin-form-modal glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "450px" }}>
-                  <FormModalCloseButton onClick={() => setCouponForm(null)} />
+                  <FormModalCloseButton onClick={dismissAdminOverlay} />
                   <h4>{couponForm.mode === "create" ? "Create Coupon" : "Modify Coupon"}</h4>
                   <form onSubmit={handleCouponSubmit}>
                     <div className="form-row">
@@ -2627,9 +2679,9 @@ export default function AdminDashboard({
 
             {/* COIN ADJUSTMENT FORM OVERLAY */}
             {coinAdjustForm && (
-              <div className="details-overlay-backdrop form-modal-overlay" onClick={() => setCoinAdjustForm(null)}>
+              <div className="details-overlay-backdrop form-modal-overlay" onClick={dismissAdminOverlay}>
                 <div className="form-modal-box admin-form-modal glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "400px" }}>
-                  <FormModalCloseButton onClick={() => setCoinAdjustForm(null)} />
+                  <FormModalCloseButton onClick={dismissAdminOverlay} />
                   <h4>Adjust Coin Wallet</h4>
                   <p style={{ fontSize: "12px", color: "rgba(255,255,255,0.6)" }}>Target Guest Phone: <strong>{coinAdjustForm.phone}</strong></p>
                   <form onSubmit={handleCoinAdjustSubmit}>
@@ -2738,9 +2790,9 @@ export default function AdminDashboard({
 
             {/* CUSTOMER DETAILS DIALOG */}
             {selectedCustomer && (
-              <div className="details-overlay-backdrop" onClick={() => { setSelectedCustomer(null); setEditingCustomerFields(null); }}>
+              <div className="details-overlay-backdrop" onClick={dismissAdminOverlay}>
                 <div className="form-modal-box glass-dark-effect admin-form-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "600px" }}>
-                  <FormModalCloseButton onClick={() => { setSelectedCustomer(null); setEditingCustomerFields(null); }} />
+                  <FormModalCloseButton onClick={dismissAdminOverlay} />
                   <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: "10px", marginBottom: "15px", paddingRight: "44px" }}>
                     <h4>Customer Profile: {selectedCustomer.name}</h4>
                   </div>
@@ -3391,11 +3443,11 @@ export default function AdminDashboard({
           GLOBAL ORDER DETAILS DRAWER — available from any tab
           ======================================================== */}
       {selectedOrder && (
-        <div className="details-overlay-backdrop" style={{ zIndex: 2000 }} onClick={() => setSelectedOrder(null)}>
+        <div className="details-overlay-backdrop" style={{ zIndex: 2000 }} onClick={dismissAdminOverlay}>
           <div className="details-drawer glass-dark-effect" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
               <h4>Order Details</h4>
-              <button className="btn-close" onClick={() => setSelectedOrder(null)}>×</button>
+              <button className="btn-close" onClick={dismissAdminOverlay}>×</button>
             </div>
             <div className="drawer-body">
               <div className="drawer-section">
@@ -3522,9 +3574,9 @@ export default function AdminDashboard({
 
       {/* UPDATE MODAL FORM */}
       {updateForm && (
-        <div className="details-overlay-backdrop form-modal-overlay" onClick={() => setUpdateForm(null)}>
+        <div className="details-overlay-backdrop form-modal-overlay" onClick={dismissAdminOverlay}>
           <div className="form-modal-box admin-form-modal glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ background: "rgba(10, 15, 12, 0.95)", border: "1px solid rgba(212, 175, 55, 0.2)", backdropFilter: "blur(20px)" }}>
-            <FormModalCloseButton onClick={() => setUpdateForm(null)} />
+            <FormModalCloseButton onClick={dismissAdminOverlay} />
             <h4 style={{ fontFamily: "var(--font-display)" }}>{updateForm.mode === "create" ? "Create Brand Announcement" : "Modify Brand Announcement"}</h4>
             <form onSubmit={handleUpdateSubmit}>
               <div className="input-group" style={{ marginBottom: "15px" }}>
@@ -3587,7 +3639,7 @@ export default function AdminDashboard({
               </div>
 
               <div className="form-actions">
-                <button type="button" className="btn-secondary" onClick={() => setUpdateForm(null)}>Cancel</button>
+                <button type="button" className="btn-secondary" onClick={dismissAdminOverlay}>Cancel</button>
                 <LoadingButton type="submit" className="btn-primary" loading={isActionLoading("update-submit")} loadingText="Saving…">{updateForm.mode === "create" ? "Save Announcement" : "Save Changes"}</LoadingButton>
               </div>
             </form>
@@ -3597,9 +3649,9 @@ export default function AdminDashboard({
 
       {/* EVENT MODAL FORM */}
       {eventForm && (
-        <div className="details-overlay-backdrop form-modal-overlay" onClick={() => setEventForm(null)}>
+        <div className="details-overlay-backdrop form-modal-overlay" onClick={dismissAdminOverlay}>
           <div className="form-modal-box admin-form-modal glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ background: "rgba(10, 15, 12, 0.95)", border: "1px solid rgba(212, 175, 55, 0.2)", backdropFilter: "blur(20px)" }}>
-            <FormModalCloseButton onClick={() => setEventForm(null)} />
+            <FormModalCloseButton onClick={dismissAdminOverlay} />
             <h4 style={{ fontFamily: "var(--font-display)" }}>{eventForm.mode === "create" ? "Create Pop-up Event" : "Modify Pop-up Event"}</h4>
             <form onSubmit={handleEventSubmit}>
               <div className="input-group" style={{ marginBottom: "15px" }}>
@@ -3669,7 +3721,7 @@ export default function AdminDashboard({
               </div>
 
               <div className="form-actions">
-                <button type="button" className="btn-secondary" onClick={() => setEventForm(null)}>Cancel</button>
+                <button type="button" className="btn-secondary" onClick={dismissAdminOverlay}>Cancel</button>
                 <LoadingButton type="submit" className="btn-primary" loading={isActionLoading("event-submit")} loadingText="Saving…">{eventForm.mode === "create" ? "Save Event" : "Save Changes"}</LoadingButton>
               </div>
             </form>
@@ -3679,9 +3731,9 @@ export default function AdminDashboard({
 
       {/* UPCOMING ITEM FORM */}
       {upcomingItemForm && (
-        <div className="details-overlay-backdrop form-modal-overlay" onClick={() => { setUpcomingImageUploading(false); setUpcomingItemForm(null); }}>
+        <div className="details-overlay-backdrop form-modal-overlay" onClick={dismissAdminOverlay}>
           <div className="form-modal-box admin-form-modal glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "800px", width: "100%" }}>
-            <FormModalCloseButton onClick={() => { setUpcomingImageUploading(false); setUpcomingItemForm(null); }} />
+            <FormModalCloseButton onClick={dismissAdminOverlay} />
             <h3 className="admin-title" style={{ marginBottom: "25px", paddingRight: "44px" }}>{upcomingItemForm.mode === "create" ? "Add Upcoming Item" : "Edit Upcoming Item"}</h3>
             <div style={{ display: 'flex', gap: '30px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
               <form onSubmit={handleUpcomingItemSubmit} style={{ flex: '1 1 100%' }}>
@@ -3715,7 +3767,7 @@ export default function AdminDashboard({
 
                 <div className="form-actions" style={{ justifyContent: 'flex-start', gap: '15px' }}>
                   <LoadingButton type="submit" className="btn-primary" loading={isActionLoading("upcoming-submit") || upcomingImageUploading} loadingText={upcomingImageUploading ? "Uploading Image…" : "Saving…"}>{upcomingItemForm.mode === "create" ? "Save Item" : "Save Changes"}</LoadingButton>
-                  <button type="button" className="btn-secondary" onClick={() => { setUpcomingImageUploading(false); setUpcomingItemForm(null); }}>Cancel</button>
+                  <button type="button" className="btn-secondary" onClick={dismissAdminOverlay}>Cancel</button>
                 </div>
               </form>
             </div>
@@ -3725,14 +3777,14 @@ export default function AdminDashboard({
 
       {/* VIEW REGISTERED GUESTS DRAWER/MODAL */}
       {selectedEventRegs && (
-        <div className="details-overlay-backdrop" style={{ zIndex: 2000 }} onClick={() => setSelectedEventRegs(null)}>
+        <div className="details-overlay-backdrop" style={{ zIndex: 2000 }} onClick={dismissAdminOverlay}>
           <div className="details-drawer glass-dark-effect" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
               <div>
                 <h4 style={{ color: "var(--accent-gold)", fontSize: "16px", margin: "0" }}>Registered Guests</h4>
                 <p style={{ fontSize: "11px", color: "rgba(255,255,255,0.6)", margin: "4px 0 0 0" }}>{selectedEventRegs.eventTitle}</p>
               </div>
-              <button className="btn-close" onClick={() => setSelectedEventRegs(null)}>×</button>
+              <button className="btn-close" onClick={dismissAdminOverlay}>×</button>
             </div>
             <div className="drawer-body">
               {selectedEventRegs.list.length === 0 ? (

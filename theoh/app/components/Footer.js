@@ -3,7 +3,8 @@
 import { MapPin } from "lucide-react";
 import {
   CONTACT_EMAIL,
-  CONTACT_LOCATION
+  CONTACT_LOCATION,
+  CONTACT_LOCATION_MAP_LINK
 } from "../lib/contactInfo";
 import {
   ContactPhoneIconLink,
@@ -91,9 +92,18 @@ export default function Footer({ onDashboardToggle, setActiveSection, onSectionN
                 size={18}
               />
             </li>
-            <li className="footer-contact-location">
-              <MapPin size={16} aria-hidden="true" />
-              <span>{CONTACT_LOCATION}</span>
+            <li>
+              <a
+                href={CONTACT_LOCATION_MAP_LINK}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="footer-contact-link footer-contact-location"
+                title={`View ${CONTACT_LOCATION} on Google Maps`}
+                aria-label={`Open ${CONTACT_LOCATION} in Google Maps`}
+              >
+                <MapPin size={16} aria-hidden="true" />
+                <span>{CONTACT_LOCATION}</span>
+              </a>
             </li>
           </ul>
         </div>

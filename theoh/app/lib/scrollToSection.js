@@ -1,4 +1,61 @@
 export const LANDING_NAV_OFFSET = 80;
+export const LANDING_SECTION_HISTORY_KEY = "landingSection";
+
+export function normalizeLandingSectionId(sectionId) {
+  if (!sectionId || sectionId === "home") return "home";
+  return sectionId;
+}
+
+export function getLandingSectionFromLocation(locationLike) {
+  if (typeof window === "undefined" && !locationLike) return "home";
+  const source =
+    locationLike ||
+    (typeof window !== "undefined"
+      ? { pathname: window.location.pathname, search: window.location.search }
+      : null);
+  if (!source) return "home";
+
+  const params = new URLSearchParams(source.search || "");
+  return normalizeLandingSectionId(params.get("section"));
+}
+
+export function buildLandingSectionPath(sectionId) {
+  if (typeof window === "undefined") return "/";
+  const url = new URL(window.location.href);
+  const normalized = normalizeLandingSectionId(sectionId);
+  if (normalized === "home") {
+    url.searchParams.delete("section");
+  } else {
+    url.searchParams.set("section", normalized);
+  }
+  return `${url.pathname}${url.search}`;
+}
+
+export function pushLandingSectionHistory(sectionId) {
+  if (typeof window === "undefined") return;
+  const normalized = normalizeLandingSectionId(sectionId);
+  window.history.pushState(
+    { [LANDING_SECTION_HISTORY_KEY]: normalized },
+    "",
+    buildLandingSectionPath(normalized)
+  );
+}
+
+export function replaceLandingSectionHistory(sectionId) {
+  if (typeof window === "undefined") return;
+  const normalized = normalizeLandingSectionId(sectionId);
+  window.history.replaceState(
+    { [LANDING_SECTION_HISTORY_KEY]: normalized },
+    "",
+    buildLandingSectionPath(normalized)
+  );
+}
+
+export function readLandingSectionFromHistoryEvent(event) {
+  const fromState = event?.state?.[LANDING_SECTION_HISTORY_KEY];
+  if (fromState) return normalizeLandingSectionId(fromState);
+  return getLandingSectionFromLocation();
+}
 
 export function getSectionScrollTop(sectionId) {
   if (typeof window === "undefined") return null;

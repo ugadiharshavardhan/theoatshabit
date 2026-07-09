@@ -11,6 +11,8 @@ import { getSettingNumber, hasSettingsLoaded, canRedeemCoins, getCoinsRedemption
 import { getDeliveryTimeSlots, filterAvailableTimeSlots } from "../lib/deliveryTimeSlots";
 import { parseJsonResponse } from "../lib/fetchJson";
 import { isValidPhone, sanitizePhoneInput } from "../lib/phone";
+import { useOverlayBack, backOverlayHistory } from "../lib/overlayHistory";
+import { saveCheckoutResumeDraft } from "../lib/checkoutResume";
 
 export default function CheckoutStepper({ 
   orderSummary, 
@@ -28,7 +30,10 @@ export default function CheckoutStepper({
   onAddToCart,
   onUpdateCartItem,
   onRemoveCartItem,
-  userCoins = 0
+  userCoins = 0,
+  checkoutSource = "home",
+  resumeDraft = null,
+  onResumeConsumed = null,
 }) {
   const [step, setStep] = useState(1); // 1: Dining/Suite, 2: Selections, 3: Payment, 4: Confirmation
   const stepperTopRef = useRef(null);
@@ -197,6 +202,47 @@ export default function CheckoutStepper({
   const [serverTotals, setServerTotals] = useState(null);
   const [serverTotalsLoading, setServerTotalsLoading] = useState(false);
   const [serverQuoteError, setServerQuoteError] = useState("");
+
+  useEffect(() => {
+    if (!resumeDraft) return;
+    if (resumeDraft.step) setStep(resumeDraft.step);
+    if (resumeDraft.addressData) {
+      setAddressData((prev) => ({ ...prev, ...resumeDraft.addressData }));
+    }
+    if (resumeDraft.localPromoCode) setLocalPromoCode(resumeDraft.localPromoCode);
+    if (resumeDraft.localPromoPercent) setLocalPromoPercent(resumeDraft.localPromoPercent);
+    if (resumeDraft.useCoinsLocal) setUseCoinsLocal(true);
+    if (resumeDraft.showConfirmModal) {
+      setShowConfirmModal(true);
+    }
+    onResumeConsumed?.();
+  }, [resumeDraft, onResumeConsumed]);
+
+  const checkoutOverlayId =
+    step < 4 && !confirmedSnapshot
+      ? showConfirmModal
+        ? "checkout-confirm"
+        : detailItem
+          ? "checkout-product-details"
+          : `checkout-step-${step}`
+      : null;
+
+  useOverlayBack(Boolean(checkoutOverlayId), checkoutOverlayId, () => {
+    if (showConfirmModal) {
+      setShowConfirmModal(false);
+      return;
+    }
+    if (detailItem) {
+      setDetailItem(null);
+      setDetailCartIndex(null);
+      return;
+    }
+    if (step > 1) {
+      setStep((current) => Math.max(1, current - 1));
+      return;
+    }
+    onClose?.();
+  });
 
   const packingCharge = getSettingNumber(settings, "packing_charge");
   const gstPercent = getSettingNumber(settings, "gst_percent");
@@ -646,7 +692,13 @@ export default function CheckoutStepper({
   };
 
   const handlePrevStep = () => {
-    setStep(prev => Math.max(1, prev - 1));
+    if (step > 1) {
+      if (!backOverlayHistory()) {
+        setStep((current) => Math.max(1, current - 1));
+      }
+      return;
+    }
+    handleLeaveCheckout();
   };
 
   const getDeliveryDisplayAddress = () => {
@@ -711,15 +763,35 @@ export default function CheckoutStepper({
       : "—";
 
   const handleLeaveCheckout = () => {
-    if (onClose) onClose();
+    onClose?.();
   };
 
-  const handleAddMoreItems = () => {
+  const handleAddMoreItems = (options = {}) => {
+    const { reopenOrderSummary = false } = options;
+    const cartTotalQty = cartItems.reduce((sum, item) => sum + item.quantity, 0);
+    saveCheckoutResumeDraft({
+      step,
+      addressData,
+      orderSummary,
+      localPromoCode,
+      localPromoPercent,
+      useCoinsLocal,
+      coinDiscountApplied: Boolean(orderSummary.useCoins || useCoinsLocal),
+      cartTotalQty,
+      showConfirmModal: reopenOrderSummary,
+      awaitResume: true,
+      source: checkoutSource,
+    });
     if (onAddMoreItems) {
       onAddMoreItems();
       return;
     }
     handleLeaveCheckout();
+  };
+
+  const handleAddMoreFromOrderSummary = () => {
+    setShowConfirmModal(false);
+    handleAddMoreItems({ reopenOrderSummary: true });
   };
 
   const handleSuccessNavigate = (target) => {
@@ -851,7 +923,7 @@ export default function CheckoutStepper({
             </div>
             <button 
               type="button" 
-              onClick={() => { setShowConfirmModal(false); window.location.href = "/?section=menu"; }} 
+              onClick={handleAddMoreFromOrderSummary}
               style={{
                 background: 'none',
                 border: 'none',
@@ -1900,6 +1972,7 @@ export default function CheckoutStepper({
         <ProductDetailsModal
           item={detailItem}
           cartLine={detailCartIndex != null ? cartItems[detailCartIndex] : null}
+          manageHistory={false}
           onClose={() => {
             setDetailItem(null);
             setDetailCartIndex(null);

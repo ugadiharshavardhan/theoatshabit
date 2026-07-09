@@ -21,6 +21,11 @@ import { notifyCartUpdate } from "../components/CartFloatingBar";
 import { readUserCart, writeUserCart } from "../lib/userSessionStorage";
 import { reconcileCartWithMenu } from "../lib/checkoutPricingShared";
 import { parseJsonResponse } from "../lib/fetchJson";
+import {
+  readCheckoutResumeDraft,
+  clearCheckoutResumeDraft,
+  buildCheckoutOrderSummary,
+} from "../lib/checkoutResume";
 
 export default function CartPage() {
   const router = useRouter();
@@ -36,12 +41,14 @@ export default function CartPage() {
   const [cart, setCart] = useState([]);
   const [menuItems, setMenuItems] = useState([]);
   const [menuReady, setMenuReady] = useState(false);
+  const [cartBootReady, setCartBootReady] = useState(false);
   const [selectedItem, setSelectedItem] = useState(null);
   const [cartEditIndex, setCartEditIndex] = useState(null);
   const [userCoins, setUserCoins] = useState(0);
   const [syncedPhone, setSyncedPhone] = useState("");
   const [orderHistory, setOrderHistory] = useState([]);
   const [checkoutSummary, setCheckoutSummary] = useState(null);
+  const [checkoutResumeDraft, setCheckoutResumeDraft] = useState(null);
   const [coinDiscountApplied, setCoinDiscountApplied] = useState(false);
   const [promoDiscount, setPromoDiscount] = useState(0);
   const [settings, setSettings] = useState({});
@@ -73,11 +80,13 @@ export default function CartPage() {
       setOrderHistory([]);
       setSyncedPhone("");
       setCart([]);
+      setCartBootReady(true);
       return;
     }
 
     const storedCart = readUserCart(user.id);
     setCart(menuReady && menuItems.length ? reconcileCartWithMenu(storedCart, menuItems) : storedCart);
+    setCartBootReady(true);
 
     fetch("/api/user", { cache: "no-store" })
       .then((res) => parseJsonResponse(res))
@@ -270,6 +279,8 @@ export default function CartPage() {
     setCoinDiscountApplied(false);
     setPromoDiscount(0);
     setCheckoutSummary(null);
+    setCheckoutResumeDraft(null);
+    clearCheckoutResumeDraft();
   };
 
   const handleAddMoreItemsFromCart = () => {
@@ -278,10 +289,33 @@ export default function CartPage() {
 
   const handleAddMoreItems = () => {
     setCheckoutSummary(null);
-    setCoinDiscountApplied(false);
-    setPromoDiscount(0);
     router.push("/?section=menu");
   };
+
+  useEffect(() => {
+    if (!cartBootReady) return;
+
+    const draft = readCheckoutResumeDraft();
+    if (!draft?.awaitResume || draft.source !== "cart" || checkoutSummary) return;
+
+    const cartTotalQty = cart.reduce((sum, item) => sum + item.quantity, 0);
+    if (cartTotalQty <= (draft.cartTotalQty || 0)) return;
+
+    clearCheckoutResumeDraft();
+    setCoinDiscountApplied(Boolean(draft.coinDiscountApplied));
+    setPromoDiscount((draft.localPromoPercent || 0) * 100);
+    setCheckoutResumeDraft(draft);
+    setCheckoutSummary(
+      buildCheckoutOrderSummary({
+        cart,
+        settings,
+        userCoins,
+        coinDiscountApplied: Boolean(draft.coinDiscountApplied),
+        promoDiscountPercent: (draft.localPromoPercent || 0) * 100,
+        isProfileComplete,
+      })
+    );
+  }, [cart, checkoutSummary, settings, userCoins, isProfileComplete, cartBootReady]);
 
   // Compute pricing totals
   const subtotal = cart.reduce((sum, item) => sum + (item.price + (item.addonsTotal || 0)) * item.quantity, 0);
@@ -347,6 +381,8 @@ export default function CartPage() {
     }
   };
 
+  const isCartLoading = authLoading || !menuReady || (isProfileComplete && !cartBootReady);
+
   return (
     <div className="app-container">
       <Navbar 
@@ -367,6 +403,9 @@ export default function CartPage() {
             onOrderSuccess={handleOrderConfirmed}
             onClose={handleCheckoutClose}
             onAddMoreItems={handleAddMoreItems}
+            checkoutSource="cart"
+            resumeDraft={checkoutResumeDraft}
+            onResumeConsumed={() => setCheckoutResumeDraft(null)}
             addUserCoins={(coins) => {
               const updatedCoins = userCoins + coins;
               setUserCoins(updatedCoins);
@@ -389,7 +428,7 @@ export default function CartPage() {
             onRemoveCartItem={handleRemoveCartItem}
             userCoins={userCoins}
           />
-        ) : cart.length > 0 && !menuReady ? (
+        ) : isCartLoading ? (
           <div className="menu-catalog-loading" aria-live="polite" aria-busy="true">
             <div className="loading-spinner-luxury" aria-hidden="true" />
           </div>

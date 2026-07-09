@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import { ArrowRight, Award, MapPin, Leaf, Flame, Sparkles } from "lucide-react";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
@@ -33,7 +34,19 @@ import { parseJsonResponse } from "./lib/fetchJson";
 import { hasCompletedAppBoot, markAppBootComplete } from "./lib/appBoot";
 import { notifyCartUpdate } from "./components/CartFloatingBar";
 import { readUserCart, writeUserCart } from "./lib/userSessionStorage";
-import { scrollToLandingSectionWithRetry } from "./lib/scrollToSection";
+import {
+  scrollToLandingSectionWithRetry,
+  scrollToLandingSection,
+  pushLandingSectionHistory,
+  replaceLandingSectionHistory,
+  readLandingSectionFromHistoryEvent,
+} from "./lib/scrollToSection";
+import { OVERLAY_HISTORY_KEY } from "./lib/overlayHistory";
+import {
+  readCheckoutResumeDraft,
+  clearCheckoutResumeDraft,
+  buildCheckoutOrderSummary,
+} from "./lib/checkoutResume";
 import { cacheMenuAllCount, getMostOrderedMenuItems, getCachedMenuSkeletonCount, getCachedUpcomingMarqueeVisible, cacheUpcomingMarqueeVisible, DEFAULT_MENU_SKELETON_COUNT } from "./lib/menuCatalogSkeleton";
 
 function readStoredNumber(key, fallback = 0) {
@@ -57,6 +70,7 @@ function readStoredJson(key, fallback) {
 }
 
 export default function Home() {
+  const router = useRouter();
   const {
     user,
     loading: authLoading,
@@ -83,6 +97,7 @@ export default function Home() {
   const [cart, setCart] = useState([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [checkoutSummary, setCheckoutSummary] = useState(null); // null when not in checkout
+  const [checkoutResumeDraft, setCheckoutResumeDraft] = useState(null);
   const [coinDiscountApplied, setCoinDiscountApplied] = useState(false);
   const [appAlert, setAppAlert] = useState(null);
 
@@ -134,6 +149,7 @@ export default function Home() {
   const menuHeightLockRef = useRef(null);
   const userCancelledAutoScrollRef = useRef(false);
   const initialUrlSectionScrollDoneRef = useRef(false);
+  const isHistoryNavigationRef = useRef(false);
   const isAutoScrollingRef = useRef(false);
 
   const MIN_SECTION_LOADER_MS = 400;
@@ -178,11 +194,16 @@ export default function Home() {
     });
   };
 
-  const navigateToLandingSection = (sectionId) => {
+  const navigateToLandingSection = (sectionId, { updateHistory = true } = {}) => {
     userCancelledAutoScrollRef.current = false;
     setActiveDashboard(null);
     setActiveSection(sectionId);
     markSectionLoading(sectionId);
+
+    if (updateHistory && !isHistoryNavigationRef.current) {
+      pushLandingSectionHistory(sectionId);
+    }
+    isHistoryNavigationRef.current = false;
 
     if (sectionId === "home") {
       isAutoScrollingRef.current = true;
@@ -379,10 +400,7 @@ export default function Home() {
 
     initialUrlSectionScrollDoneRef.current = true;
     beginLandingSectionScroll(section, { enableRetry: false });
-
-    const url = new URL(window.location);
-    url.searchParams.delete("section");
-    window.history.replaceState({}, document.title, url);
+    replaceLandingSectionHistory(section);
   }, [pageBootReady]);
 
   useEffect(() => {
@@ -466,14 +484,15 @@ export default function Home() {
     setReserveUpcomingMarquee(getCachedUpcomingMarqueeVisible());
     setClientLayoutReady(true);
 
-    const section = new URLSearchParams(window.location.search).get("section");
-    if (section) {
+    const section = new URLSearchParams(window.location.search).get("section") || "home";
+    if (section !== "home") {
       setActiveSection(section);
       if (SECTIONS_WITH_LOADER.has(section)) {
         loadingSectionStartedRef.current = Date.now();
         setLoadingSectionId(section);
       }
     }
+    replaceLandingSectionHistory(section);
 
     if (hasCompletedAppBoot()) {
       setAppBootComplete(true);
@@ -586,11 +605,41 @@ export default function Home() {
       }
     };
 
+    const handlePopState = (event) => {
+      if (event.state?.[OVERLAY_HISTORY_KEY]) {
+        return;
+      }
+
+      const section = readLandingSectionFromHistoryEvent(event);
+      isHistoryNavigationRef.current = true;
+      userCancelledAutoScrollRef.current = true;
+      cancelPendingSectionScroll();
+      setActiveDashboard(null);
+      setActiveSection(section);
+
+      if (section === "home") {
+        isAutoScrollingRef.current = true;
+        window.setTimeout(() => {
+          isAutoScrollingRef.current = false;
+        }, 300);
+        window.scrollTo({ top: 0, behavior: "auto" });
+        return;
+      }
+
+      isAutoScrollingRef.current = true;
+      window.setTimeout(() => {
+        isAutoScrollingRef.current = false;
+      }, 300);
+      scrollToLandingSection(section, { behavior: "auto" });
+    };
+
+    window.addEventListener("popstate", handlePopState);
     window.addEventListener("wheel", cancelAutoScrollOnUserInput, { passive: true });
     window.addEventListener("touchstart", cancelAutoScrollOnUserInput, { passive: true });
     window.addEventListener("keydown", cancelAutoScrollOnKey);
 
     return () => {
+      window.removeEventListener("popstate", handlePopState);
       window.removeEventListener("wheel", cancelAutoScrollOnUserInput);
       window.removeEventListener("touchstart", cancelAutoScrollOnUserInput);
       window.removeEventListener("keydown", cancelAutoScrollOnKey);
@@ -958,15 +1007,47 @@ export default function Home() {
 
   const handleCheckoutClose = () => {
     setCheckoutSummary(null);
+    setCheckoutResumeDraft(null);
     setCoinDiscountApplied(false);
+    clearCheckoutResumeDraft();
   };
 
   const handleAddMoreItems = () => {
     postCheckoutScrollRef.current = "menu";
-    setActiveSection("menu");
     setCheckoutSummary(null);
-    setCoinDiscountApplied(false);
+    setActiveSection("menu");
+    pushLandingSectionHistory("menu");
+    requestAnimationFrame(() => {
+      scrollToLandingSection("menu", { behavior: "smooth" });
+    });
   };
+
+  useEffect(() => {
+    const draft = readCheckoutResumeDraft();
+    if (!draft?.awaitResume || checkoutSummary) return;
+
+    const cartTotalQty = cart.reduce((sum, item) => sum + item.quantity, 0);
+    if (cartTotalQty <= (draft.cartTotalQty || 0)) return;
+
+    if (draft.source === "cart") {
+      router.push("/cart");
+      return;
+    }
+
+    clearCheckoutResumeDraft();
+    setCoinDiscountApplied(Boolean(draft.coinDiscountApplied));
+    setCheckoutResumeDraft(draft);
+    setCheckoutSummary(
+      buildCheckoutOrderSummary({
+        cart,
+        settings: settings || {},
+        userCoins,
+        coinDiscountApplied: Boolean(draft.coinDiscountApplied),
+        promoDiscountPercent: (draft.localPromoPercent || 0) * 100,
+        isProfileComplete,
+      })
+    );
+  }, [cart, checkoutSummary, settings, userCoins, isProfileComplete, router]);
 
   const requestCheckout = (summary) => {
     if (!isProfileComplete) {
@@ -1171,6 +1252,9 @@ export default function Home() {
             onOrderSuccess={handleOrderConfirmed}
             onClose={handleCheckoutClose}
             onAddMoreItems={handleAddMoreItems}
+            checkoutSource="home"
+            resumeDraft={checkoutResumeDraft}
+            onResumeConsumed={() => setCheckoutResumeDraft(null)}
             addUserCoins={(coins) => setUserCoins(prev => prev + coins)}
             onViewDashboard={() => setActiveDashboard("user")}
             onNavigateAfterSuccess={(target) => {
