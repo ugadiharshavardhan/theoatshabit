@@ -33,6 +33,7 @@ import AdminDateRangeFilter from "./AdminDateRangeFilter";
 import ItemSizeBadge from "./ItemSizeBadge";
 import ProductImageUpload from "./ProductImageUpload";
 import LoadingButton from "./LoadingButton";
+import FormModalCloseButton from "./FormModalCloseButton";
 import { 
   IndianRupee, Inbox, Users, Plus, Check, ChevronRight, Trash2, 
   Settings, Award, Sparkles, LogOut, Lock, Search, Filter, 
@@ -2113,6 +2114,7 @@ export default function AdminDashboard({
             {productForm && (
               <div className="details-overlay-backdrop form-modal-overlay" onClick={() => { setProductImageUploading(false); setProductForm(null); }}>
                 <div className="form-modal-box admin-form-modal admin-form-modal--wide glass-dark-effect" onClick={(e) => e.stopPropagation()}>
+                  <FormModalCloseButton onClick={() => { setProductImageUploading(false); setProductForm(null); }} />
                   <h4>{productForm.mode === "create" ? "Create Item" : "Modify Item"}</h4>
                   <form onSubmit={handleProductSubmit}>
                     <div className="form-row">
@@ -2320,6 +2322,7 @@ export default function AdminDashboard({
             {categoryForm && (
               <div className="details-overlay-backdrop form-modal-overlay" onClick={() => setCategoryForm(null)}>
                 <div className="form-modal-box admin-form-modal glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "400px" }}>
+                  <FormModalCloseButton onClick={() => setCategoryForm(null)} />
                   <h4>{categoryForm.mode === "create" ? "Create Category" : "Modify Category"}</h4>
                   <form onSubmit={handleCategorySubmit}>
                     <div className="input-group">
@@ -2402,6 +2405,7 @@ export default function AdminDashboard({
             {addonForm && (
               <div className="details-overlay-backdrop form-modal-overlay" onClick={() => setAddonForm(null)}>
                 <div className="form-modal-box admin-form-modal glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "450px" }}>
+                  <FormModalCloseButton onClick={() => setAddonForm(null)} />
                   <h4>{addonForm.mode === "create" ? "Add Addon upgrade" : "Modify Addon upgrade"}</h4>
                   <form onSubmit={handleAddonSubmit}>
                     <div className="input-group">
@@ -2524,6 +2528,7 @@ export default function AdminDashboard({
             {couponForm && (
               <div className="details-overlay-backdrop form-modal-overlay" onClick={() => setCouponForm(null)}>
                 <div className="form-modal-box admin-form-modal glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "450px" }}>
+                  <FormModalCloseButton onClick={() => setCouponForm(null)} />
                   <h4>{couponForm.mode === "create" ? "Create Coupon" : "Modify Coupon"}</h4>
                   <form onSubmit={handleCouponSubmit}>
                     <div className="form-row">
@@ -2686,6 +2691,7 @@ export default function AdminDashboard({
             {coinAdjustForm && (
               <div className="details-overlay-backdrop form-modal-overlay" onClick={() => setCoinAdjustForm(null)}>
                 <div className="form-modal-box admin-form-modal glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "400px" }}>
+                  <FormModalCloseButton onClick={() => setCoinAdjustForm(null)} />
                   <h4>Adjust Coin Wallet</h4>
                   <p style={{ fontSize: "12px", color: "rgba(255,255,255,0.6)" }}>Target Guest Phone: <strong>{coinAdjustForm.phone}</strong></p>
                   <form onSubmit={handleCoinAdjustSubmit}>
@@ -2795,10 +2801,10 @@ export default function AdminDashboard({
             {/* CUSTOMER DETAILS DIALOG */}
             {selectedCustomer && (
               <div className="details-overlay-backdrop" onClick={() => { setSelectedCustomer(null); setEditingCustomerFields(null); }}>
-                <div className="form-modal-box glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "600px" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: "10px", marginBottom: "15px" }}>
+                <div className="form-modal-box glass-dark-effect admin-form-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "600px" }}>
+                  <FormModalCloseButton onClick={() => { setSelectedCustomer(null); setEditingCustomerFields(null); }} />
+                  <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: "10px", marginBottom: "15px", paddingRight: "44px" }}>
                     <h4>Customer Profile: {selectedCustomer.name}</h4>
-                    <button className="btn-close" onClick={() => { setSelectedCustomer(null); setEditingCustomerFields(null); }} style={{ border: "none", background: "transparent", color: "#fff", cursor: "pointer", fontSize: "20px" }}>×</button>
                   </div>
                   <p><strong>Primary Contact Phone:</strong> {selectedCustomer.phone}</p>
                   <p><strong>Loyalty Coins Balance:</strong> <span className="font-gold">★ {selectedCustomer.coinsBalance} coins</span></p>
@@ -3566,8 +3572,9 @@ export default function AdminDashboard({
 
       {/* UPDATE MODAL FORM */}
       {updateForm && (
-        <div className="details-overlay-backdrop" style={{ display: "flex", justifyContent: "center", alignItems: "center" }}>
-          <div className="form-modal-box glass-dark-effect" style={{ background: "rgba(10, 15, 12, 0.95)", border: "1px solid rgba(212, 175, 55, 0.2)", backdropFilter: "blur(20px)" }}>
+        <div className="details-overlay-backdrop form-modal-overlay" onClick={() => setUpdateForm(null)}>
+          <div className="form-modal-box admin-form-modal glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ background: "rgba(10, 15, 12, 0.95)", border: "1px solid rgba(212, 175, 55, 0.2)", backdropFilter: "blur(20px)" }}>
+            <FormModalCloseButton onClick={() => setUpdateForm(null)} />
             <h4 style={{ fontFamily: "var(--font-display)" }}>{updateForm.mode === "create" ? "Create Brand Announcement" : "Modify Brand Announcement"}</h4>
             <form onSubmit={handleUpdateSubmit}>
               <div className="input-group" style={{ marginBottom: "15px" }}>
@@ -3640,8 +3647,9 @@ export default function AdminDashboard({
 
       {/* EVENT MODAL FORM */}
       {eventForm && (
-        <div className="details-overlay-backdrop" style={{ display: "flex", justifyContent: "center", alignItems: "center" }}>
-          <div className="form-modal-box glass-dark-effect" style={{ background: "rgba(10, 15, 12, 0.95)", border: "1px solid rgba(212, 175, 55, 0.2)", backdropFilter: "blur(20px)" }}>
+        <div className="details-overlay-backdrop form-modal-overlay" onClick={() => setEventForm(null)}>
+          <div className="form-modal-box admin-form-modal glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ background: "rgba(10, 15, 12, 0.95)", border: "1px solid rgba(212, 175, 55, 0.2)", backdropFilter: "blur(20px)" }}>
+            <FormModalCloseButton onClick={() => setEventForm(null)} />
             <h4 style={{ fontFamily: "var(--font-display)" }}>{eventForm.mode === "create" ? "Create Pop-up Event" : "Modify Pop-up Event"}</h4>
             <form onSubmit={handleEventSubmit}>
               <div className="input-group" style={{ marginBottom: "15px" }}>
@@ -3721,10 +3729,10 @@ export default function AdminDashboard({
 
       {/* UPCOMING ITEM FORM */}
       {upcomingItemForm && (
-        <div className="modal-overlay">
-          <div className="modal-content glass-effect" style={{ maxWidth: '800px', width: '100%', padding: '30px', position: 'relative' }}>
-            <button className="btn-close" onClick={() => { setUpcomingImageUploading(false); setUpcomingItemForm(null); }} style={{ position: 'absolute', top: '20px', right: '20px' }}>×</button>
-            <h3 className="admin-title" style={{ marginBottom: '25px' }}>{upcomingItemForm.mode === "create" ? "Add Upcoming Item" : "Edit Upcoming Item"}</h3>
+        <div className="details-overlay-backdrop form-modal-overlay" onClick={() => { setUpcomingImageUploading(false); setUpcomingItemForm(null); }}>
+          <div className="form-modal-box admin-form-modal glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "800px", width: "100%" }}>
+            <FormModalCloseButton onClick={() => { setUpcomingImageUploading(false); setUpcomingItemForm(null); }} />
+            <h3 className="admin-title" style={{ marginBottom: "25px", paddingRight: "44px" }}>{upcomingItemForm.mode === "create" ? "Add Upcoming Item" : "Edit Upcoming Item"}</h3>
             <div style={{ display: 'flex', gap: '30px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
               <form onSubmit={handleUpcomingItemSubmit} style={{ flex: '1 1 100%' }}>
                 <div className="input-group" style={{ marginBottom: "20px" }}>
@@ -4560,6 +4568,7 @@ export default function AdminDashboard({
           border-radius: 8px;
           border: 1px solid rgba(255,255,255,0.1);
           box-sizing: border-box;
+          position: relative;
         }
         .form-modal-overlay .form-modal-box {
           margin: 0;

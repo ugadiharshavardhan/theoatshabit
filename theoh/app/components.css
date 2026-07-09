@@ -1228,6 +1228,42 @@
   border-color: var(--primary-brand);
 }
 
+.form-modal-close-btn {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 5;
+  padding: 0;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.form-modal-close-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+.form-modal-close-btn--light {
+  background: #ffffff;
+  color: var(--text-charcoal);
+  border-color: var(--border-color);
+}
+
+.form-modal-close-btn--light:hover {
+  background: var(--primary-brand);
+  color: #ffffff;
+  border-color: var(--primary-brand);
+}
+
 .product-details-overlay .product-details-close {
   position: fixed;
   top: max(16px, env(safe-area-inset-top, 16px));

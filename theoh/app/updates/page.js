@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
+import FormModalCloseButton from "../components/FormModalCloseButton";
 import { Sparkles, Calendar, ArrowLeft, MapPin, CheckCircle, FileText, Send, Store } from "lucide-react";
 import { parseJsonResponse } from "../lib/fetchJson";
 
@@ -50,6 +51,12 @@ export default function UpdatesPage() {
     }
     fetchData();
   }, []);
+
+  const closeRegistrationModal = () => {
+    setRegisterEvent(null);
+    setRegSuccess(false);
+    setSubmitting(false);
+  };
 
   const handleRegisterSubmit = async (e) => {
     e.preventDefault();
@@ -299,9 +306,16 @@ export default function UpdatesPage() {
 
       {/* REGISTRATION MODAL */}
       {registerEvent && (
-        <div style={{ position: "fixed", top: "0", left: "0", right: "0", bottom: "0", background: "rgba(0,0,0,0.6)", display: "flex", justifyContent: "center", alignItems: "center", zIndex: "10000", padding: "20px", backdropFilter: "blur(4px)" }}>
-          <div style={{ background: "#fff", padding: "35px", borderRadius: "20px", width: "100%", maxWidth: "450px", border: "1px solid var(--border-color)", boxShadow: "0 20px 60px rgba(0,0,0,0.15)", position: "relative" }}>
-            
+        <div
+          style={{ position: "fixed", top: "0", left: "0", right: "0", bottom: "0", background: "rgba(0,0,0,0.6)", display: "flex", justifyContent: "center", alignItems: "center", zIndex: "10000", padding: "20px", backdropFilter: "blur(4px)" }}
+          onClick={closeRegistrationModal}
+        >
+          <div
+            style={{ background: "#fff", padding: "35px", borderRadius: "20px", width: "100%", maxWidth: "450px", border: "1px solid var(--border-color)", boxShadow: "0 20px 60px rgba(0,0,0,0.15)", position: "relative" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <FormModalCloseButton variant="light" onClick={closeRegistrationModal} />
+
             {regSuccess ? (
               <div style={{ textAlign: "center", padding: "20px 0" }}>
                 <CheckCircle size={56} style={{ color: "var(--success-color)", marginBottom: "20px" }} />
@@ -310,7 +324,7 @@ export default function UpdatesPage() {
               </div>
             ) : (
               <>
-                <h3 style={{ fontFamily: "var(--font-title)", color: "var(--primary-brand)", fontSize: "1.6rem", marginTop: "0", marginBottom: "10px" }}>Secure Your Attendance</h3>
+                <h3 style={{ fontFamily: "var(--font-title)", color: "var(--primary-brand)", fontSize: "1.6rem", marginTop: "0", marginBottom: "10px", paddingRight: "36px" }}>Secure Your Attendance</h3>
                 <p style={{ color: "var(--text-gray)", fontSize: "0.9rem", marginBottom: "25px", lineHeight: "1.5" }}>Kindly provide your credentials to join us for <strong>{registerEvent.title}</strong> at {registerEvent.location}.</p>
                 
                 <form onSubmit={handleRegisterSubmit} style={{ display: "flex", flexDirection: "column", gap: "15px" }}>
@@ -352,7 +366,7 @@ export default function UpdatesPage() {
                   <div style={{ display: "flex", gap: "10px", marginTop: "15px" }}>
                     <button 
                       type="button" 
-                      onClick={() => setRegisterEvent(null)}
+                      onClick={closeRegistrationModal}
                       style={{ flex: 1, padding: "12px", background: "rgba(0,0,0,0.05)", border: "none", borderRadius: "8px", color: "var(--text-charcoal)", cursor: "pointer", fontWeight: "600", fontSize: "14px" }}
                     >
                       Cancel

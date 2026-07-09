@@ -1184,7 +1184,7 @@ export default function Home() {
                 <h2 className="about-title">Crafted for nourishment. Served with pride.</h2>
                 <div className="about-divider"></div>
                 <p className="about-desc">
-                  At <strong>THE OH !</strong>, we believe premium nutrition and extraordinary taste are never in conflict. Every bowl is thoughtfully prepared to fuel your day with natural energy.
+                  Every bowl is built fresh to order — premium oats, fruit, nuts, and clean add-ons layered with care. At <BrandName />, we believe food should taste as good as it makes you feel: honest ingredients, satisfying flavour, and steady energy that carries you through the day.
                 </p>
                 <p className="about-desc">
                   We thoughtfully combine organic ingredients with premium quality selections, including fresh fruits, natural sweeteners, and seasonal items. Building an oats habit supports steady energy, better digestion, and wholesome nourishment in every bite.
