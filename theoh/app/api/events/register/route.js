@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import { registerForEvent } from "@/app/lib/dbService";
+import { getPhoneLast10, isValidPhone } from "@/app/lib/phone";
 
 export async function POST(request) {
   try {
     const body = await request.json();
     const { eventId, name, phone, email } = body;
+    const normalizedPhone = getPhoneLast10(phone);
 
     if (!eventId || !name || !phone) {
       return NextResponse.json(
@@ -13,9 +15,16 @@ export async function POST(request) {
       );
     }
 
+    if (!isValidPhone(normalizedPhone)) {
+      return NextResponse.json(
+        { success: false, error: "A valid 10-digit phone number is required." },
+        { status: 400 }
+      );
+    }
+
     const data = await registerForEvent(eventId, {
       user_name: name,
-      user_phone: phone,
+      user_phone: normalizedPhone,
       user_email: email
     });
 

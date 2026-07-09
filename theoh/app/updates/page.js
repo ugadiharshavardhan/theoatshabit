@@ -6,6 +6,7 @@ import Footer from "../components/Footer";
 import FormModalCloseButton from "../components/FormModalCloseButton";
 import { Sparkles, Calendar, ArrowLeft, MapPin, CheckCircle, FileText, Send, Store } from "lucide-react";
 import { parseJsonResponse } from "../lib/fetchJson";
+import { isValidPhone, sanitizePhoneInput } from "../lib/phone";
 
 export default function UpdatesPage() {
   const [updates, setUpdates] = useState([]);
@@ -61,6 +62,11 @@ export default function UpdatesPage() {
   const handleRegisterSubmit = async (e) => {
     e.preventDefault();
     if (!registerEvent) return;
+
+    if (!isValidPhone(regForm.phone)) {
+      alert("Enter a valid 10-digit phone number.");
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -346,8 +352,11 @@ export default function UpdatesPage() {
                       type="tel" 
                       required 
                       value={regForm.phone} 
-                      onChange={(e) => setRegForm({...regForm, phone: e.target.value})} 
-                      placeholder="e.g. +91 9876543210"
+                      onChange={(e) => setRegForm({...regForm, phone: sanitizePhoneInput(e.target.value)})} 
+                      placeholder="9876543210"
+                      inputMode="numeric"
+                      maxLength={10}
+                      pattern="\d{10}"
                       style={{ padding: "10px 14px", border: "1px solid var(--border-color)", borderRadius: "8px", outline: "none", fontSize: "14px" }}
                     />
                   </div>

@@ -1382,10 +1382,6 @@ export default function Home() {
 
                 <div className="manifesto-badges-row">
                   <div className="manifesto-badge">
-                    <Leaf size={14} className="icon-primary" />
-                    <span>Premium Selections</span>
-                  </div>
-                  <div className="manifesto-badge">
                     <Flame size={14} className="icon-gold" />
                     <span>Premium Quality</span>
                   </div>

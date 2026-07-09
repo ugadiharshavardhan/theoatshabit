@@ -21,6 +21,7 @@ import { repeatOrderItemsToCart } from "../lib/repeatOrder";
 import { notifyCartUpdate } from "./CartFloatingBar";
 import LoadingButton from "./LoadingButton";
 import { parseJsonResponse } from "@/app/lib/fetchJson";
+import { isValidPhone, sanitizePhoneInput } from "@/app/lib/phone";
 
 function getDisplayAddress(addr) {
   return normalizeProfileAddress(addr);
@@ -292,8 +293,8 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
     setErrorMsg("");
     setSuccessMsg("");
 
-    const digits = phoneInput.replace(/[^0-9]/g, "");
-    if (digits.length < 10) {
+    const digits = sanitizePhoneInput(phoneInput);
+    if (!isValidPhone(digits)) {
       setErrorMsg("Enter a valid 10-digit phone number.");
       return;
     }
@@ -303,7 +304,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
       return;
     }
 
-    const phoneToSave = digits.slice(-10);
+    const phoneToSave = digits;
     setSyncLoading(true);
     try {
       const res = await fetch("/api/user", {
@@ -338,10 +339,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
 
   const getPhoneToSave = () => (phoneInput || syncedProfile?.phone || "").trim();
 
-  const validatePhone = (phoneToSave) => {
-    const digits = phoneToSave.replace(/[^0-9]/g, "");
-    return Boolean(phoneToSave && digits.length >= 10);
-  };
+  const validatePhone = (phoneToSave) => isValidPhone(phoneToSave);
 
   const handleSaveAddress = async () => {
     if (saveAddressLoading) return;
@@ -442,7 +440,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
   const previousOrders = displayHistory.filter((order) => isPreviousOrderStatus(order.status));
   const hasAccessedSuite =
     Boolean(authUser) ||
-    Boolean(syncedProfile || (phoneInput.trim() && phoneInput.replace(/[^0-9]/g, "").length >= 10));
+    Boolean(syncedProfile || isValidPhone(phoneInput));
 
   const orderHasFullBreakdown = (order) =>
     Array.isArray(order?.itemsList) &&
@@ -642,11 +640,14 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
                   id="profile-user-phone"
                   type="tel"
                   className={`dashboard-input dashboard-input-full${!isEditingProfile ? " dashboard-input-locked" : ""}`}
-                  placeholder="+91 9876543210"
+                  placeholder="9876543210"
                   value={phoneInput}
-                  onChange={(e) => setPhoneInput(e.target.value)}
+                  onChange={(e) => setPhoneInput(sanitizePhoneInput(e.target.value))}
                   disabled={!isEditingProfile || syncLoading}
                   readOnly={!isEditingProfile}
+                  inputMode="numeric"
+                  maxLength={10}
+                  pattern="\d{10}"
                 />
               </div>
               <div className="dashboard-field-group">

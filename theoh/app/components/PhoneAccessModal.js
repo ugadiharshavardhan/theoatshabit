@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { X, Phone, ShieldCheck } from "lucide-react";
-import { isValidPhone } from "../lib/phone";
+import { isValidPhone, sanitizePhoneInput } from "../lib/phone";
 import { parseJsonResponse } from "../lib/fetchJson";
 
 export default function PhoneAccessModal({ isOpen, onClose, onVerified, initialPhone = "" }) {
@@ -18,7 +18,7 @@ export default function PhoneAccessModal({ isOpen, onClose, onVerified, initialP
   }, [isOpen, initialPhone]);
 
   const handleAccessSuite = async () => {
-    const trimmed = phoneInput.trim();
+    const trimmed = sanitizePhoneInput(phoneInput);
     if (!isValidPhone(trimmed)) {
       setErrorMsg("Please enter a valid 10-digit mobile number.");
       return;
@@ -70,9 +70,12 @@ export default function PhoneAccessModal({ isOpen, onClose, onVerified, initialP
           <input
             type="tel"
             className="phone-access-input"
-            placeholder="+91 9876543210"
+            placeholder="9876543210"
             value={phoneInput}
-            onChange={(e) => setPhoneInput(e.target.value)}
+            onChange={(e) => setPhoneInput(sanitizePhoneInput(e.target.value))}
+            inputMode="numeric"
+            maxLength={10}
+            pattern="\d{10}"
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();

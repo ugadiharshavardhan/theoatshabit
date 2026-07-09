@@ -2163,19 +2163,9 @@ export default function AdminDashboard({
                     {categories.find(c => c.id === parseInt(productForm.category_id))?.name?.toLowerCase() === "oats" && (
                       <div className="input-group" style={{ marginTop: "15px" }}>
                         <label>Oats Sub-category</label>
-                        <select 
-                          value={productForm.subCategory || "regular"} 
+                        <select
+                          value={productForm.subCategory || "regular"}
                           onChange={(e) => setProductForm({ ...productForm, subCategory: e.target.value })}
-                          style={{
-                            width: "100%",
-                            background: "rgba(10, 15, 12, 0.6)",
-                            border: "1px solid rgba(1, 30, 2, 0.2)",
-                            color: "#fff",
-                            padding: "8px 12px",
-                            borderRadius: "6px",
-                            outline: "none",
-                            fontFamily: "Inter"
-                          }}
                         >
                           <option value="regular">Regular</option>
                           <option value="oats signature">Oats Signature</option>
@@ -4622,6 +4612,14 @@ export default function AdminDashboard({
         }
         .input-group input:focus, .input-group select:focus, .input-group textarea:focus {
           border-color: #011E02;
+        }
+        .input-group select {
+          color-scheme: dark;
+          cursor: pointer;
+        }
+        .input-group select option {
+          background-color: #0c1410 !important;
+          color: #ffffff !important;
         }
         .input-group input:user-invalid,
         .input-group select:user-invalid,

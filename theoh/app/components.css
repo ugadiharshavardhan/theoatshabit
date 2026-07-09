@@ -5841,13 +5841,30 @@ textarea {
 }
 
 .modal-content .input-group input,
-.modal-content .input-group select,
 .modal-content .input-group textarea,
 .console-tab-pane .input-group input,
-.console-tab-pane .input-group select,
 .console-tab-pane .input-group textarea {
   border: 1px solid #ffffff !important;
   background-color: transparent !important;
+  color: #ffffff !important;
+}
+
+.modal-content .input-group select,
+.console-tab-pane .input-group select,
+.admin-form-modal .input-group select,
+.admin-console-layout .input-group select {
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  background-color: rgba(10, 15, 12, 0.96) !important;
+  color: #ffffff !important;
+  color-scheme: dark;
+}
+
+.modal-content .input-group select option,
+.console-tab-pane .input-group select option,
+.admin-form-modal .input-group select option,
+.admin-console-layout .input-group select option,
+.admin-console-layout select option {
+  background-color: #0c1410 !important;
   color: #ffffff !important;
 }
 

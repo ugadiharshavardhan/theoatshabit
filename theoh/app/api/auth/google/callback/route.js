@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { exchangeGoogleCode } from "@/app/lib/googleOAuth";
 import { establishSessionForEmail } from "@/app/lib/establishSession";
-import { supabase } from "@/app/lib/supabaseClient";
+import { ensureAuthUserForEmail } from "@/app/lib/authUserLookup";
+import { upsertUserProfile } from "@/app/lib/userProfileSync";
 import { normalizeUserEmail } from "@/app/lib/userAuth";
 import { profileNeedsPhone } from "@/app/lib/userRegistration";
 import { getAppOrigin } from "@/app/lib/appOrigin";
@@ -39,32 +40,26 @@ export async function GET(request) {
     const redirectUri = `${origin}/api/auth/google/callback`;
     const googleProfile = await exchangeGoogleCode(code, redirectUri);
     const email = normalizeUserEmail(googleProfile.email);
+    const fullName = String(googleProfile.fullName || email.split("@")[0]).trim() || "User";
 
-    const { data: registeredProfile, error: profileError } = await supabase
-      .from("user_details")
-      .select("user_id, phone")
-      .eq("email", email)
-      .maybeSingle();
+    const authUser = await ensureAuthUserForEmail({
+      email,
+      fullName,
+      authProvider: "google",
+    });
 
-    if (profileError) throw profileError;
-
-    if (!registeredProfile?.user_id) {
-      return NextResponse.redirect(new URL("/profile?auth=signup_required", origin));
-    }
-
-    const { data: authData, error: authError } = await supabase.auth.admin.getUserById(
-      registeredProfile.user_id
-    );
-
-    if (authError || !authData?.user) {
-      return NextResponse.redirect(new URL("/profile?auth=signup_required", origin));
-    }
+    const profile = await upsertUserProfile({
+      userId: authUser.id,
+      email,
+      fullName,
+      authProvider: "google",
+    });
 
     await establishSessionForEmail(email, {
       idToken: googleProfile.idToken,
     });
 
-    const needsPhone = profileNeedsPhone(registeredProfile, registeredProfile.user_id);
+    const needsPhone = profileNeedsPhone(profile, authUser.id);
     const redirectUrl = new URL(nextPath, origin);
     if (needsPhone) {
       redirectUrl.searchParams.set("auth", "phone_required");

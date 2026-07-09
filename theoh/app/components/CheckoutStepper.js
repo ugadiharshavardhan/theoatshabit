@@ -10,6 +10,7 @@ import { calculateCoinsEarned } from "../lib/coins";
 import { getSettingNumber, hasSettingsLoaded, canRedeemCoins, getCoinsRedemptionSettings, getDeliveryPricingSettings, formatDeliveryPricingLabel } from "../lib/settings";
 import { getDeliveryTimeSlots, filterAvailableTimeSlots } from "../lib/deliveryTimeSlots";
 import { parseJsonResponse } from "../lib/fetchJson";
+import { isValidPhone, sanitizePhoneInput } from "../lib/phone";
 
 export default function CheckoutStepper({ 
   orderSummary, 
@@ -109,8 +110,7 @@ export default function CheckoutStepper({
   const validateStep1 = () => {
     const errors = {};
     const name = addressData.name.trim();
-    const phone = addressData.phone.trim();
-    const cleanPhone = phone.replace(/[^0-9]/g, "");
+    const phone = sanitizePhoneInput(addressData.phone);
 
     if (!name) {
       errors.name = "Please enter your guest name.";
@@ -120,7 +120,7 @@ export default function CheckoutStepper({
 
     if (!phone) {
       errors.phone = "Please enter your phone number.";
-    } else if (cleanPhone.length < 10) {
+    } else if (!isValidPhone(phone)) {
       errors.phone = "Enter a valid 10-digit phone number.";
     }
 
@@ -1434,16 +1434,17 @@ export default function CheckoutStepper({
                   type="tel" 
                   name="tel"
                   autoComplete="tel"
-                  placeholder="e.g. +91 9876543210"
+                  placeholder="9876543210"
                   value={addressData.phone} 
                   onChange={(e) => {
-                    setAddressData({...addressData, phone: e.target.value});
+                    setAddressData({...addressData, phone: sanitizePhoneInput(e.target.value)});
                     clearFieldError("phone");
                   }}
                   className={inputInvalidClass("phone").trim()}
                   required
-                  minLength={10}
-                  pattern="[\d\s+\-()]{10,}"
+                  inputMode="numeric"
+                  maxLength={10}
+                  pattern="\d{10}"
                 />
                 {fieldErrors.phone && <p className="field-error-msg">{fieldErrors.phone}</p>}
               </div>

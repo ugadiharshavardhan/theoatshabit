@@ -3,7 +3,7 @@ import { formatOrderItemSummary } from "@/app/lib/cartDisplay";
 import { buildOrderEnjoyDetails, parseScheduleFromInstructions } from "@/app/lib/orderEnjoyDetails";
 import { formatOrderNumber } from "@/app/lib/orderNumber";
 import { resolveProductImage } from "@/app/lib/productImages";
-import { getPhoneLast10 } from "@/app/lib/phone";
+import { getPhoneLast10, isValidPhone } from "@/app/lib/phone";
 import { supabase } from "@/app/lib/supabaseClient";
 import { createClient } from "@/app/lib/supabase/server";
 import { getWalletDetails, getUsedCouponCodes } from "@/app/lib/dbService";
@@ -400,7 +400,7 @@ export async function POST(request) {
       }
     }
 
-    if (!normalizedPhone || normalizedPhone.length < 10) {
+    if (!normalizedPhone || !isValidPhone(normalizedPhone)) {
       return NextResponse.json(
         { success: false, error: "A valid 10-digit phone number is required." },
         { status: 400 }

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Phone } from "lucide-react";
 import LoadingButton from "./LoadingButton";
 import { parseJsonResponse } from "@/app/lib/fetchJson";
+import { isValidPhone, sanitizePhoneInput } from "@/app/lib/phone";
 
 export default function PhoneRequiredModal({ isOpen, onComplete }) {
   const [phone, setPhone] = useState("");
@@ -17,13 +18,13 @@ export default function PhoneRequiredModal({ isOpen, onComplete }) {
     if (loading) return;
 
     setErrorMsg("");
-    const digits = phone.replace(/[^0-9]/g, "");
-    if (digits.length < 10) {
+    const digits = sanitizePhoneInput(phone);
+    if (!isValidPhone(digits)) {
       setErrorMsg("Enter a valid 10-digit phone number.");
       return;
     }
 
-    const phoneToSave = digits.slice(-10);
+    const phoneToSave = digits;
     setLoading(true);
     try {
       const res = await fetch("/api/user", {
@@ -66,12 +67,15 @@ export default function PhoneRequiredModal({ isOpen, onComplete }) {
             id="phone-required-input"
             type="tel"
             className="phone-required-input"
-            placeholder="+91 9876543210"
+            placeholder="9876543210"
             value={phone}
-            onChange={(event) => setPhone(event.target.value)}
+            onChange={(event) => setPhone(sanitizePhoneInput(event.target.value))}
             disabled={loading}
             autoFocus
             required
+            inputMode="numeric"
+            maxLength={10}
+            pattern="\d{10}"
           />
           {errorMsg && <p className="phone-required-error">{errorMsg}</p>}
           <LoadingButton
