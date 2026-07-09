@@ -242,6 +242,29 @@ export async function GET(request) {
       });
     }
 
+    const productIds = [
+      ...new Set(
+        orders.flatMap((order) =>
+          (order.order_items || []).map((item) => item.product_id).filter(Boolean)
+        )
+      )
+    ];
+
+    const productImageMap = new Map();
+    if (productIds.length > 0) {
+      const { data: productRows } = await supabase
+        .from("products")
+        .select("id, name, image, categories(name)")
+        .in("id", productIds);
+
+      for (const product of productRows || []) {
+        productImageMap.set(
+          product.id,
+          resolveProductImage(product.image, product.categories?.name, product.name)
+        );
+      }
+    }
+
     // 3. Format past orders list to match client UI expectation
     const formattedOrders = orders.map((order) => {
       const itemsString = order.order_items
@@ -280,7 +303,9 @@ export async function GET(request) {
           quantity: item.quantity,
           price: parseFloat(item.price || 0),
           selected_addons: parseOrderAddons(item.selected_addons),
-          image: resolveProductImage(null, "Oats", item.name)
+          image:
+            productImageMap.get(item.product_id) ??
+            resolveProductImage(null, "Oats", item.name)
         }))
       };
 

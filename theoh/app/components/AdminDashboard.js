@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import Image from "next/image";
 import { parseJsonResponse } from "../lib/fetchJson";
 import { lookupAddonCalories } from "../lib/addonCalories";
-import { BRAND_LOGO } from "../lib/productImages";
+import { BRAND_LOGO, resolveProductImage } from "../lib/productImages";
 import { getCaloriesForSize } from "../lib/productCalories";
 import { normalizeSizePricesInput, extractSizePricesRaw, sanitizeSizePricesInput, extractSizeGramsRaw } from "../lib/productSizes";
 import { normalizeSizeGramsInput, sanitizeSizeGramsInput } from "../lib/productPortions";
@@ -2058,7 +2058,7 @@ export default function AdminDashboard({
                   <tbody>
                     {filteredProductsList.map(prod => (
                       <tr key={prod.id}>
-                        <td><img src={prod.image} alt={prod.name} style={{ width: "32px", height: "32px", borderRadius: "4px", objectFit: "cover" }} /></td>
+                        <td><img src={resolveProductImage(prod.image, prod.categoryName, prod.name)} alt={prod.name} style={{ width: "32px", height: "32px", borderRadius: "4px", objectFit: "cover" }} /></td>
                         <td><strong>{prod.name}</strong></td>
                         <td>{prod.categoryName}</td>
                         <td>{prod.sizePricesRaw || prod.sizes?.map((s) => s.price).join(", ") || formatPrice(prod?.price)}</td>
