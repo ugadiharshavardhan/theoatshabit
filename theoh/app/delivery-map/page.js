@@ -102,7 +102,7 @@ export default function DeliveryMapPage() {
           ) : (
             <>
               <p style={{ color: "#1b4332", fontSize: "1rem", maxWidth: "560px", lineHeight: 1.6, margin: 0 }}>
-                Pickup and delivery dispatch from our kitchen at{" "}
+                Pickup and delivery dispatch from our cloud kitchen at{" "}
                 <a
                   href={mapLink}
                   target="_blank"
