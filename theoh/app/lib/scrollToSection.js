@@ -35,7 +35,7 @@ export function pushLandingSectionHistory(sectionId) {
   if (typeof window === "undefined") return;
   const normalized = normalizeLandingSectionId(sectionId);
   window.history.pushState(
-    { [LANDING_SECTION_HISTORY_KEY]: normalized },
+    { ...window.history.state, [LANDING_SECTION_HISTORY_KEY]: normalized },
     "",
     buildLandingSectionPath(normalized)
   );
@@ -45,7 +45,7 @@ export function replaceLandingSectionHistory(sectionId) {
   if (typeof window === "undefined") return;
   const normalized = normalizeLandingSectionId(sectionId);
   window.history.replaceState(
-    { [LANDING_SECTION_HISTORY_KEY]: normalized },
+    { ...window.history.state, [LANDING_SECTION_HISTORY_KEY]: normalized },
     "",
     buildLandingSectionPath(normalized)
   );

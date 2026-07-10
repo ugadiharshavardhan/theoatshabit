@@ -111,7 +111,7 @@ export async function GET(request) {
         },
         orders: [],
         addresses: authProfile?.delivery_address
-          ? [normalizeProfileAddress(authProfile.delivery_address)]
+          ? [normalizeProfileAddress(authProfile.delivery_address)].filter(Boolean)
           : [],
         usedCouponCodes: [],
       });

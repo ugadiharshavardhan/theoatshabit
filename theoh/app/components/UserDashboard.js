@@ -21,6 +21,7 @@ import { notifyCartUpdate } from "./CartFloatingBar";
 import LoadingButton from "./LoadingButton";
 import { useAuth } from "../hooks/useAuth";
 import { isValidPhone, sanitizePhoneInput } from "@/app/lib/phone";
+import { parseJsonResponse } from "../lib/fetchJson";
 
 function getDisplayAddress(addr) {
   return normalizeProfileAddress(addr);
@@ -812,7 +813,7 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
                   loading={saveAddressLoading}
                   loadingText="Saving…"
                 >
-                  Save
+                  Save Address
                 </LoadingButton>
                 <button
                   type="button"

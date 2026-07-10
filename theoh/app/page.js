@@ -31,7 +31,8 @@ import BrandName from "./components/BrandName";
 import { ContactPhoneIconLink, ContactInstagramIconLink, ContactEmailIconLink } from "./components/ContactIconLinks";
 import SplashBrandTitle from "./components/SplashBrandTitle";
 import { parseJsonResponse } from "./lib/fetchJson";
-import { markAppBootComplete } from "./lib/appBoot";
+import { consumeOverlayPopStateSuppression } from "./lib/appBoot";
+import { shouldRenderSplash, suppressSplashPermanently } from "./lib/splashSession";
 import { notifyCartUpdate } from "./components/CartFloatingBar";
 import { readUserCart, writeUserCart } from "./lib/userSessionStorage";
 import {
@@ -47,7 +48,7 @@ import {
   clearCheckoutResumeDraft,
   buildCheckoutOrderSummary,
 } from "./lib/checkoutResume";
-import { cacheMenuAllCount, getMostOrderedMenuItems, getCachedMenuSkeletonCount, getCachedUpcomingMarqueeVisible, cacheUpcomingMarqueeVisible, DEFAULT_MENU_SKELETON_COUNT } from "./lib/menuCatalogSkeleton";
+import { cacheMenuAllCount, cacheMenuPayload, readCachedMenuPayload, getMostOrderedMenuItems, getCachedMenuSkeletonCount, getCachedUpcomingMarqueeVisible, cacheUpcomingMarqueeVisible, DEFAULT_MENU_SKELETON_COUNT } from "./lib/menuCatalogSkeleton";
 
 function readStoredNumber(key, fallback = 0) {
   if (typeof window === "undefined") return fallback;
@@ -123,7 +124,7 @@ export default function Home() {
   const [contactForm, setContactForm] = useState({ name: "", email: "", notes: "" });
   const [contactSubmitted, setContactSubmitted] = useState(false);
   const [contactError, setContactError] = useState("");
-  const [bootVisible, setBootVisible] = useState(true);
+  const [bootVisible, setBootVisible] = useState(false);
   const [splashFade, setSplashFade] = useState(false);
   const [showTelugu, setShowTelugu] = useState(false);
   const [splashAnimationComplete, setSplashAnimationComplete] = useState(false);
@@ -150,6 +151,9 @@ export default function Home() {
   const initialUrlSectionScrollDoneRef = useRef(false);
   const isHistoryNavigationRef = useRef(false);
   const isAutoScrollingRef = useRef(false);
+  const selectedItemRef = useRef(null);
+  const checkoutSummaryRef = useRef(null);
+  const appBootCompleteRef = useRef(false);
 
   const MIN_SECTION_LOADER_MS = 400;
   const SPLASH_TELUGU_DELAY_MS = 350;
@@ -163,6 +167,7 @@ export default function Home() {
   );
 
   const markSectionLoading = useCallback((sectionId) => {
+    if (appBootCompleteRef.current) return;
     if (!SECTIONS_WITH_LOADER.has(sectionId)) return;
     loadingSectionStartedRef.current = Date.now();
     setLoadingSectionId(sectionId);
@@ -253,10 +258,10 @@ export default function Home() {
   const isSectionLoading = useCallback(
     (sectionId) => {
       if (!SECTIONS_WITH_LOADER.has(sectionId)) return false;
+      if (appBootComplete) return false;
       if (loadingSectionId === sectionId) return true;
       if (!sectionLoadersReady) return false;
-      if (!appBootComplete) return !isSectionDataReady(sectionId);
-      return false;
+      return !isSectionDataReady(sectionId);
     },
     [loadingSectionId, sectionLoadersReady, appBootComplete, isSectionDataReady]
   );
@@ -273,6 +278,7 @@ export default function Home() {
       setUpcomingItems(data.upcomingItems);
       cacheUpcomingMarqueeVisible(data.upcomingItems.length > 0);
     }
+    cacheMenuPayload(data);
     return true;
   };
 
@@ -515,8 +521,28 @@ export default function Home() {
 
   const isLandingVisible = !activeDashboard && !checkoutSummary;
 
-  // Full splash on every load; dismiss only after data is ready and the brand animation finishes.
+  // Splash only on first visit / reload — never on overlay back (see splashSession.js).
   useLayoutEffect(() => {
+    const playSplash = shouldRenderSplash();
+
+    if (playSplash) {
+      setBootVisible(true);
+    } else {
+      suppressSplashPermanently();
+      setAppBootComplete(true);
+      setSplashAnimationComplete(true);
+      setShowTelugu(true);
+      setHeroVideoFailed(true);
+      setMenuFetchSettled(true);
+      setProfileBootReady(true);
+      setMenuBootReady(true);
+
+      const cachedMenu = readCachedMenuPayload();
+      if (cachedMenu) {
+        applyMenuPayload({ success: true, ...cachedMenu });
+      }
+    }
+
     setMenuSkeletonCount(getCachedMenuSkeletonCount());
     setReserveUpcomingMarquee(getCachedUpcomingMarqueeVisible());
     setClientLayoutReady(true);
@@ -524,12 +550,14 @@ export default function Home() {
     const section = new URLSearchParams(window.location.search).get("section") || "home";
     if (section !== "home") {
       setActiveSection(section);
-      if (SECTIONS_WITH_LOADER.has(section)) {
+      if (SECTIONS_WITH_LOADER.has(section) && playSplash) {
         loadingSectionStartedRef.current = Date.now();
         setLoadingSectionId(section);
       }
     }
-    replaceLandingSectionHistory(section);
+    if (playSplash) {
+      replaceLandingSectionHistory(section);
+    }
     setSectionLoadersReady(true);
   }, []);
 
@@ -580,9 +608,9 @@ export default function Home() {
   useEffect(() => {
     if (!pageBootReady || !bootVisible || !splashAnimationComplete) return;
 
+    suppressSplashPermanently();
     setSplashFade(true);
     const fadeTimer = setTimeout(() => {
-      markAppBootComplete();
       setBootVisible(false);
       setAppBootComplete(true);
     }, SPLASH_FADE_OUT_MS);
@@ -591,8 +619,33 @@ export default function Home() {
   }, [pageBootReady, bootVisible, splashAnimationComplete]);
 
   useEffect(() => {
+    const handlePageShow = (event) => {
+      if (!event.persisted) return;
+      suppressSplashPermanently();
+      setBootVisible(false);
+      setAppBootComplete(true);
+      setSplashAnimationComplete(true);
+    };
+
+    window.addEventListener("pageshow", handlePageShow);
+    return () => window.removeEventListener("pageshow", handlePageShow);
+  }, []);
+
+  useEffect(() => {
+    appBootCompleteRef.current = appBootComplete;
+  }, [appBootComplete]);
+
+  useEffect(() => {
     activeSectionRef.current = activeSection;
   }, [activeSection]);
+
+  useEffect(() => {
+    selectedItemRef.current = selectedItem;
+  }, [selectedItem]);
+
+  useEffect(() => {
+    checkoutSummaryRef.current = checkoutSummary;
+  }, [checkoutSummary]);
 
   useEffect(() => {
     const cancelAutoScrollOnUserInput = () => {
@@ -609,7 +662,22 @@ export default function Home() {
     };
 
     const handlePopState = (event) => {
+      if (consumeOverlayPopStateSuppression()) {
+        suppressSplashPermanently();
+        setBootVisible(false);
+        setAppBootComplete(true);
+        setSplashAnimationComplete(true);
+        return;
+      }
+
       if (event.state?.[OVERLAY_HISTORY_KEY]) {
+        return;
+      }
+
+      // Overlay back (product details, checkout steps) — overlay handler already closed UI.
+      if (selectedItemRef.current || checkoutSummaryRef.current) {
+        suppressSplashPermanently();
+        setBootVisible(false);
         return;
       }
 
@@ -1415,6 +1483,16 @@ export default function Home() {
                     key={item.id}
                     item={item}
                     onQuickView={(item, options = {}) => {
+                      suppressSplashPermanently();
+                      if (
+                        activeSectionRef.current === "menu" &&
+                        !window.history.state?.[OVERLAY_HISTORY_KEY]
+                      ) {
+                        const urlSection = new URLSearchParams(window.location.search).get("section");
+                        if (urlSection !== "menu") {
+                          pushLandingSectionHistory("menu");
+                        }
+                      }
                       setCartEditIndex(null);
                       setSelectedItem(item);
                       setSelectedSizeLabel(options.sizeLabel || null);
@@ -1613,9 +1691,12 @@ export default function Home() {
           initialSizeLabel={selectedSizeLabel}
           cartLine={cartEditIndex != null ? cart[cartEditIndex] : null}
           onClose={() => {
+            suppressSplashPermanently();
+            selectedItemRef.current = null;
             setSelectedItem(null);
             setSelectedSizeLabel(null);
             setCartEditIndex(null);
+            setLoadingSectionId(null);
           }}
           onAddToCart={handleAddToCart}
           onUpdateCartLine={

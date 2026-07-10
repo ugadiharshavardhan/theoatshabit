@@ -1,5 +1,6 @@
 export const DEFAULT_MENU_SKELETON_COUNT = 8;
 const UPCOMING_MARQUEE_CACHE_KEY = "theoh_has_upcoming_marquee";
+const MENU_PAYLOAD_CACHE_KEY = "theoh_menu_payload_v1";
 
 export function getMostOrderedMenuItems(menuItems, mostOrderedProductIds = []) {
   const rankById = new Map(
@@ -47,6 +48,39 @@ export function cacheMenuAllCount(menuItems) {
     return;
   }
   sessionStorage.setItem("theoh_menu_all_count", String(menuItems.length));
+}
+
+export function cacheMenuPayload(data) {
+  if (typeof window === "undefined" || !data?.success || !Array.isArray(data.menu)) {
+    return;
+  }
+  try {
+    sessionStorage.setItem(
+      MENU_PAYLOAD_CACHE_KEY,
+      JSON.stringify({
+        menu: data.menu,
+        mostOrderedProductIds: data.mostOrderedProductIds || [],
+        settings: data.settings || {},
+        coupons: data.coupons || [],
+        upcomingItems: data.upcomingItems || [],
+      })
+    );
+  } catch {
+    // Ignore storage failures.
+  }
+}
+
+export function readCachedMenuPayload() {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = sessionStorage.getItem(MENU_PAYLOAD_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed?.menu) || parsed.menu.length === 0) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
 }
 
 export function getCachedUpcomingMarqueeVisible() {

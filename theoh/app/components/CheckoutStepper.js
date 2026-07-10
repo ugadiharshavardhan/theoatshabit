@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect, useMemo, useRef } from "react";
-import { Check, CreditCard, Landmark, Truck, ShieldCheck, ShoppingCart, Award, ExternalLink, Trash2, MapPin } from "lucide-react";
-import LocationVerifierModal from "./LocationVerifierModal";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { Check, CreditCard, Landmark, Truck, ShieldCheck, ShoppingCart, Award, ExternalLink, Trash2 } from "lucide-react";
+import InlineDeliveryMap from "./InlineDeliveryMap";
+import LoadingButton from "./LoadingButton";
 import ProductDetailsModal from "./ProductDetailsModal";
 import TermsOfServiceBlock from "./TermsOfServiceBlock";
 import { hasMapLinkInAddress, getDeliveryRouteMapEmbedUrl, getDeliveryRouteMapLink } from "../lib/delivery";
@@ -50,53 +51,125 @@ export default function CheckoutStepper({
   const [savedAddresses, setSavedAddresses] = useState([]);
   const [userOrderCount, setUserOrderCount] = useState(0);
   const [usedCouponCodes, setUsedCouponCodes] = useState([]);
+  const [saveAddressLoading, setSaveAddressLoading] = useState(false);
+  const [addressSaveMessage, setAddressSaveMessage] = useState("");
 
-  useEffect(() => {
-    const cleanPhone = addressData.phone.replace(/[^0-9]/g, "");
-    if (cleanPhone.length >= 10) {
-      fetch(`/api/user?phone=${cleanPhone}`)
-        .then(res => res.text())
-        .then(text => {
-          const trimmed = (text || "").trim();
-          if (!trimmed) return;
-          try {
-            const data = JSON.parse(trimmed);
-            if (data.success) {
-            if (data.wallet) {
-              setUserOrderCount(data.wallet.orderCount || 0);
-              setAddressData(prev => ({
-                ...prev,
-                name: prev.name || data.wallet.customerName || ""
-              }));
-            }
-            if (data.usedCouponCodes) {
-              setUsedCouponCodes(data.usedCouponCodes.map((c) => c.toUpperCase()));
-            }
-            if (data.addresses && Array.isArray(data.addresses)) {
-              setSavedAddresses(data.addresses);
-              setAddressData(prev => ({
-                ...prev,
-                location:
-                  prev.location ||
-                  (data.addresses.length > 0 && hasMapLinkInAddress(data.addresses[0])
-                    ? data.addresses[0]
-                    : prev.location)
-              }));
-            }
-            }
-          } catch (e) {
-            console.error("JSON parse error:", e);
-          }
-        })
-        .catch(err => console.error("Error fetching user addresses:", err));
-    } else {
+  const loadCheckoutProfile = useCallback(async (phone) => {
+    const cleanPhone = sanitizePhoneInput(phone);
+    if (!isValidPhone(cleanPhone)) {
       setSavedAddresses([]);
       setUsedCouponCodes([]);
       setUserOrderCount(0);
+      return;
     }
-  }, [addressData.phone]);
 
-  const [isLocationVerifierOpen, setIsLocationVerifierOpen] = useState(false);
+    try {
+      const res = await fetch(`/api/user?phone=${cleanPhone}`);
+      const text = await res.text();
+      const trimmed = (text || "").trim();
+      if (!trimmed) return;
+
+      const data = JSON.parse(trimmed);
+      if (!data.success) return;
+
+      const profileAddresses = [];
+      const walletAddress = data.wallet?.deliveryAddress;
+      if (walletAddress && hasMapLinkInAddress(walletAddress)) {
+        profileAddresses.push(walletAddress);
+      }
+      if (Array.isArray(data.addresses)) {
+        for (const addr of data.addresses) {
+          if (addr && hasMapLinkInAddress(addr) && !profileAddresses.includes(addr)) {
+            profileAddresses.push(addr);
+          }
+        }
+      }
+
+      setSavedAddresses(profileAddresses);
+      if (data.wallet) {
+        setUserOrderCount(data.wallet.orderCount || 0);
+      }
+      if (data.usedCouponCodes) {
+        setUsedCouponCodes(data.usedCouponCodes.map((c) => c.toUpperCase()));
+      }
+
+      setAddressData((prev) => ({
+        ...prev,
+        name: prev.name || data.wallet?.customerName || "",
+        location:
+          prev.location ||
+          (profileAddresses[0] && hasMapLinkInAddress(profileAddresses[0])
+            ? profileAddresses[0]
+            : prev.location),
+      }));
+    } catch (err) {
+      console.error("Error fetching user profile for checkout:", err);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!syncedPhone) return;
+    setAddressData((prev) => ({
+      ...prev,
+      phone: prev.phone || sanitizePhoneInput(syncedPhone),
+    }));
+  }, [syncedPhone]);
+
+  useEffect(() => {
+    loadCheckoutProfile(addressData.phone);
+  }, [addressData.phone, loadCheckoutProfile]);
+
+  const primarySavedAddress = savedAddresses[0] || "";
+  const hasPinnedLocation = hasMapLinkInAddress(addressData.location);
+  const canSaveAddress =
+    hasPinnedLocation &&
+    isValidPhone(sanitizePhoneInput(addressData.phone)) &&
+    addressData.location !== primarySavedAddress;
+
+  const handleSaveAddress = async () => {
+    if (saveAddressLoading || !canSaveAddress) return;
+
+    setAddressSaveMessage("");
+    const phone = sanitizePhoneInput(addressData.phone);
+    const name = addressData.name.trim() || "User";
+
+    if (!isValidPhone(phone)) {
+      setAddressSaveMessage("Enter a valid 10-digit phone number before saving your address.");
+      return;
+    }
+
+    if (!hasPinnedLocation) {
+      setAddressSaveMessage("Pin your delivery location on the map first.");
+      return;
+    }
+
+    setSaveAddressLoading(true);
+    try {
+      const res = await fetch("/api/user", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          phone,
+          customerName: name,
+          deliveryAddress: addressData.location.trim(),
+        }),
+      });
+      const data = await parseJsonResponse(res);
+      if (data.success) {
+        const saved = addressData.location.trim();
+        setSavedAddresses([saved]);
+        setAddressSaveMessage("Address saved. It will be used automatically next time you order.");
+      } else {
+        setAddressSaveMessage(data.error || "Could not save your address. Please try again.");
+      }
+    } catch (err) {
+      console.error("Failed to save checkout address:", err);
+      setAddressSaveMessage("Connection error while saving your address.");
+    } finally {
+      setSaveAddressLoading(false);
+    }
+  };
+
   const [appAlert, setAppAlert] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
   const showAlert = (message) => setAppAlert({ message });
@@ -257,10 +330,6 @@ export default function CheckoutStepper({
         ? `${deliveryFeeInfo.distanceKm} km shortest two-wheeler route`
         : `${deliveryFeeInfo.distanceKm} km from kitchen`
       : null;
-  const routeEmbedUrl =
-    deliveryFeeInfo.routeEmbedUrl || getDeliveryRouteMapEmbedUrl(addressData.location);
-  const routeMapLink =
-    deliveryFeeInfo.routeMapLink || getDeliveryRouteMapLink(addressData.location);
 
   useEffect(() => {
     if (addressData.diningMode !== "delivery" || !addressData.location.trim()) {
@@ -1522,17 +1591,21 @@ export default function CheckoutStepper({
               </div>
 
               {addressData.diningMode === "delivery" ? (
-                <div className="input-group span-2" data-checkout-field="location">
+                <div className="input-group span-2 checkout-address-block" data-checkout-field="location">
                   <label>Residence Address</label>
                   <p className="address-field-hint">
-                    Pin your delivery spot on the map for this order. This address is saved with the order only — your profile address in My Profile is not changed unless you update it there.
+                    Pin your delivery spot on the map, then tap Save Address once. We&apos;ll load it automatically every time you order.
                   </p>
 
-                  {savedAddresses.filter(hasMapLinkInAddress).length > 0 && (
-                    <div style={{ marginBottom: "12px" }}>
-                      <span className="saved-address-label">
-                        Previously saved profile addresses:
-                      </span>
+                  {primarySavedAddress && hasPinnedLocation && addressData.location === primarySavedAddress && (
+                    <p className="checkout-saved-address-active">
+                      Using your saved address: {getDeliveryDisplayAddress()}
+                    </p>
+                  )}
+
+                  {savedAddresses.filter(hasMapLinkInAddress).length > 1 && (
+                    <div className="checkout-saved-address-picker">
+                      <span className="saved-address-label">Saved addresses</span>
                       <select
                         name="saved-address"
                         value={savedAddresses.includes(addressData.location) ? addressData.location : ""}
@@ -1540,6 +1613,7 @@ export default function CheckoutStepper({
                           if (e.target.value) {
                             setAddressData({ ...addressData, location: e.target.value });
                             clearFieldError("location");
+                            setAddressSaveMessage("");
                           }
                         }}
                         className={`checkout-saved-address-select${inputInvalidClass("location")}`}
@@ -1552,63 +1626,57 @@ export default function CheckoutStepper({
                     </div>
                   )}
 
-                  {!hasMapLinkInAddress(addressData.location) ? (
-                    <div className={`location-pin-block${fieldErrors.location ? " input-invalid-block" : ""}`}>
-                      <button
-                        type="button"
-                        className="use-current-location-btn"
-                        onClick={() => {
-                          setIsLocationVerifierOpen(true);
-                          clearFieldError("location");
-                        }}
-                      >
-                        <MapPin size={14} /> Pin Delivery Location on Map
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="confirmed-location-block">
-                      <p className="confirmed-location-text">{getDeliveryDisplayAddress()}</p>
-                      {routeEmbedUrl && (
-                        <>
-                          <p className="delivery-route-caption">
-                            Route from kitchen to your pinned location
-                          </p>
-                          <div className="confirmed-location-map delivery-route-map">
-                            <iframe
-                              title="Confirmed delivery route"
-                              src={routeEmbedUrl}
-                              loading="lazy"
-                              referrerPolicy="no-referrer-when-downgrade"
-                              allowFullScreen
-                            />
-                          </div>
-                        </>
-                      )}
-                      {routeMapLink && (
-                        <a
-                          href={routeMapLink}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="enjoy-route-link checkout-map-link"
+                  <InlineDeliveryMap
+                    autoStart={hasPinnedLocation}
+                    showSearch
+                    interactive
+                    value={addressData.location}
+                    onChange={(addr) => {
+                      setAddressData((prev) => ({ ...prev, location: addr }));
+                      clearFieldError("location");
+                      setAddressSaveMessage("");
+                    }}
+                  />
+
+                  {hasPinnedLocation && (
+                    <div className="checkout-save-address-row">
+                      {canSaveAddress ? (
+                        <LoadingButton
+                          type="button"
+                          onClick={handleSaveAddress}
+                          className="btn-secondary btn-compact checkout-save-address-btn"
+                          loading={saveAddressLoading}
+                          loadingText="Saving…"
                         >
-                          Open in Maps
-                        </a>
+                          Save Address
+                        </LoadingButton>
+                      ) : (
+                        <p className="checkout-save-address-saved-note">
+                          This address is saved as your default delivery location.
+                        </p>
                       )}
-                      <button
-                        type="button"
-                        className="use-current-location-btn"
-                        onClick={() => setIsLocationVerifierOpen(true)}
-                      >
-                        <MapPin size={14} /> Change Pin on Map
-                      </button>
-                      <p className="checkout-delivery-fee-note">
-                        {deliveryFeeLoading
-                          ? "Calculating shortest two-wheeler delivery distance..."
-                          : deliveryDistanceLabel
-                          ? `Delivery: ₹${deliveryFeeInfo.deliveryFee} (${deliveryDistanceLabel} — ${deliveryPricingLabel}). Map and link use the same route.`
-                          : `Delivery fee: ₹${deliveryFeeInfo.deliveryFee}`}
-                      </p>
+                      {addressSaveMessage && (
+                        <p
+                          className={
+                            addressSaveMessage.includes("saved")
+                              ? "checkout-save-address-success"
+                              : "checkout-save-address-error"
+                          }
+                        >
+                          {addressSaveMessage}
+                        </p>
+                      )}
                     </div>
+                  )}
+
+                  {hasPinnedLocation && (
+                    <p className="checkout-delivery-fee-note">
+                      {deliveryFeeLoading
+                        ? "Calculating shortest two-wheeler delivery distance..."
+                        : deliveryDistanceLabel
+                        ? `Delivery: ₹${deliveryFeeInfo.deliveryFee} (${deliveryDistanceLabel} — ${deliveryPricingLabel}).`
+                        : `Delivery fee: ₹${deliveryFeeInfo.deliveryFee}`}
+                    </p>
                   )}
                   {fieldErrors.location && <p className="field-error-msg">{fieldErrors.location}</p>}
                 </div>
@@ -2000,15 +2068,6 @@ export default function CheckoutStepper({
           }
         />
       )}
-
-      <LocationVerifierModal 
-        isOpen={isLocationVerifierOpen} 
-        onClose={() => setIsLocationVerifierOpen(false)} 
-        onConfirm={(addr) => {
-          setAddressData(prev => ({ ...prev, location: addr }));
-          clearFieldError("location");
-        }} 
-      />
 
       {appAlert && (
         <div className="modal-overlay" style={{ zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)' }}>

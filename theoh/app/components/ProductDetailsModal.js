@@ -7,7 +7,7 @@ import { resolveProductImage } from "../lib/productImages";
 import SafeImage from "./SafeImage";
 import { lookupAddonCalories } from "../lib/addonCalories";
 import { X, Check, Plus, Minus } from "lucide-react";
-import { useOverlayBack, backOverlayHistory } from "../lib/overlayHistory";
+import { useOverlayBack, dismissOverlayHistory } from "../lib/overlayHistory";
 
 function formatSizeCustomerGets(sizeOption, baseCalories) {
   const calories =
@@ -83,6 +83,13 @@ export default function ProductDetailsModal({
   const selectedCalories =
     selectedSize.calories ?? getCaloriesForSize(item.calories, selectedSize.label);
 
+  const handleClose = () => {
+    onClose();
+    if (manageHistory) {
+      dismissOverlayHistory();
+    }
+  };
+
   const handleAddToCartClick = () => {
     if (!inStock) return;
     const payload = {
@@ -100,7 +107,7 @@ export default function ProductDetailsModal({
     } else {
       onAddToCart(item, payload);
     }
-    onClose();
+    handleClose();
   };
 
   const galleryImages = [
@@ -108,13 +115,6 @@ export default function ProductDetailsModal({
   ];
 
   useOverlayBack(manageHistory, "product-details", onClose);
-
-  const handleClose = () => {
-    if (manageHistory && backOverlayHistory()) {
-      return;
-    }
-    onClose();
-  };
 
   return (
     <div className="modal-overlay product-details-overlay" onClick={handleClose}>
