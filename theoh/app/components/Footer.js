@@ -55,7 +55,7 @@ export default function Footer({ onDashboardToggle, setActiveSection, onSectionN
             <BrandName inline={false} showTelugu />
           </div>
           <p className="brand-desc">
-            {BRAND_NAME} crafts signature Premium Oat Bowls from the finest ingredients, thoughtfully prepared, honestly nutritious, and delivered fresh to your door.
+            {BRAND_NAME} crafts signature Premium Oat Bowls from the finest ingredients, thoughtfully prepared, nutritious, and delivered fresh to your door.
           </p>
         </div>
 

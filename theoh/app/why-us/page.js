@@ -79,7 +79,7 @@ export default function WhyUsPage() {
                   <div className="why-us-feature-body">
                     <h4>Premium Ingredients</h4>
                     <p>
-                      We carefully select premium quality items for every recipe. Thoughtfully sourced ingredients, no synthetic processing, no added sugars, just honest, wholesome nutrition.
+                      We carefully select premium quality items for every recipe. Thoughtfully sourced ingredients, no synthetic processing, no added sugars, just wholesome nutrition.
                     </p>
                   </div>
                 </div>
@@ -101,7 +101,7 @@ export default function WhyUsPage() {
                     <Sparkles size={20} color="#2E7D32" />
                   </div>
                   <div className="why-us-feature-body">
-                    <h4>A Legacy of Honest Food</h4>
+                    <h4>A Legacy of Wholesome Food</h4>
                     <p>
                       We take immense pride in crafting every Premium Oat Bowl with fresh premium quality ingredients, transparent nutrition, and flavours that respect both your palate and your body.
                     </p>

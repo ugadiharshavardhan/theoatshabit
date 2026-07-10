@@ -82,7 +82,7 @@ export default function DeliveryMapPage() {
               fontWeight: "700"
             }}
           >
-            Kitchen Location
+            Cloud Location
           </span>
           <h1
             style={{
@@ -141,7 +141,7 @@ export default function DeliveryMapPage() {
               allowFullScreen
               loading="lazy"
               referrerPolicy="strict-origin-when-cross-origin"
-              title={`THE OH ! Kitchen Location${deskAddress ? ` - ${deskAddress}` : ""}`}
+              title={`THE OH ! Cloud Location${deskAddress ? ` - ${deskAddress}` : ""}`}
             />
           )}
         </div>
