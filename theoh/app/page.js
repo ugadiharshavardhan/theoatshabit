@@ -41,6 +41,7 @@ import {
   pushLandingSectionHistory,
   replaceLandingSectionHistory,
   readLandingSectionFromHistoryEvent,
+  getLandingSectionFromLocation,
 } from "./lib/scrollToSection";
 import { OVERLAY_HISTORY_KEY } from "./lib/overlayHistory";
 import {
@@ -181,7 +182,10 @@ export default function Home() {
     }
   }, []);
 
-  const beginLandingSectionScroll = (sectionId, { enableRetry = false } = {}) => {
+  const beginLandingSectionScroll = (
+    sectionId,
+    { enableRetry = false, behavior = "smooth" } = {}
+  ) => {
     pendingScrollSectionRef.current = sectionId;
     if (pendingScrollCleanupRef.current) {
       pendingScrollCleanupRef.current();
@@ -189,9 +193,10 @@ export default function Home() {
     isAutoScrollingRef.current = true;
     window.setTimeout(() => {
       isAutoScrollingRef.current = false;
-    }, 900);
+    }, behavior === "auto" ? 400 : 900);
     pendingScrollCleanupRef.current = scrollToLandingSectionWithRetry(sectionId, {
       enableRetry,
+      behavior,
       onComplete: () => {
         if (pendingScrollSectionRef.current === sectionId) {
           pendingScrollSectionRef.current = null;
@@ -434,17 +439,19 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (!pageBootReady || typeof window === "undefined") return;
+    if (!clientLayoutReady || typeof window === "undefined") return;
     if (initialUrlSectionScrollDoneRef.current || userCancelledAutoScrollRef.current) return;
 
-    const params = new URLSearchParams(window.location.search);
-    const section = params.get("section");
-    if (!section) return;
+    const section = getLandingSectionFromLocation();
+    if (!section || section === "home") return;
 
     initialUrlSectionScrollDoneRef.current = true;
-    beginLandingSectionScroll(section, { enableRetry: false });
+    setActiveSection(section);
+    // Jump straight to the requested section (no home → scroll animation).
+    beginLandingSectionScroll(section, { enableRetry: true, behavior: "auto" });
     replaceLandingSectionHistory(section);
-  }, [pageBootReady]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once layout is ready for deep-links
+  }, [clientLayoutReady]);
 
   useEffect(() => {
     if (!menuItems.length) return;
@@ -522,8 +529,12 @@ export default function Home() {
   const isLandingVisible = !activeDashboard && !checkoutSummary;
 
   // Splash only on first visit / reload — never on overlay back (see splashSession.js).
+  // Deep-links (?section=menu|about|contact) skip splash and jump straight to that section.
   useLayoutEffect(() => {
-    const playSplash = shouldRenderSplash();
+    const sectionParam = new URLSearchParams(window.location.search).get("section");
+    const section = sectionParam || "home";
+    const isDeepLink = Boolean(sectionParam) && section !== "home";
+    const playSplash = !isDeepLink && shouldRenderSplash();
 
     if (playSplash) {
       setBootVisible(true);
@@ -547,15 +558,17 @@ export default function Home() {
     setReserveUpcomingMarquee(getCachedUpcomingMarqueeVisible());
     setClientLayoutReady(true);
 
-    const section = new URLSearchParams(window.location.search).get("section") || "home";
-    if (section !== "home") {
+    if (isDeepLink) {
       setActiveSection(section);
+      activeSectionRef.current = section;
       if (SECTIONS_WITH_LOADER.has(section) && playSplash) {
         loadingSectionStartedRef.current = Date.now();
         setLoadingSectionId(section);
       }
-    }
-    if (playSplash) {
+      // Instant jump before paint so users never see the hero first.
+      scrollToLandingSection(section, { behavior: "auto" });
+      replaceLandingSectionHistory(section);
+    } else if (playSplash) {
       replaceLandingSectionHistory(section);
     }
     setSectionLoadersReady(true);

@@ -81,18 +81,20 @@ export default function Navbar({
     setMobileMenuOpen(false);
     if (id === "updates") {
       if (typeof window !== "undefined") {
-        window.location.href = "/updates";
+        window.location.assign("/updates");
       }
       return;
     }
     if (id === "why-us") {
       if (typeof window !== "undefined") {
-        window.location.href = "/why-us";
+        window.location.assign("/why-us");
       }
       return;
     }
     if (typeof window !== "undefined" && window.location.pathname !== "/") {
-      window.location.href = `/?section=${id}`;
+      // Land directly on the section — home page deep-link handler jumps instantly.
+      const target = id === "home" ? "/" : `/?section=${id}`;
+      window.location.assign(target);
       return;
     }
     if (onSectionNavigate) {

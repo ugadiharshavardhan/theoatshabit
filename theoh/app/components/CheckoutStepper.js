@@ -1702,8 +1702,16 @@ export default function CheckoutStepper({
               <div className="input-group span-2 checkout-datetime-group" data-checkout-field="deliveryDate">
                 <label>Date and Time for Delivery / Pickup</label>
                 <div className="checkout-datetime-row">
-                  <div className="checkout-datetime-field" data-checkout-field="deliveryDate">
+                  <div
+                    className={`checkout-datetime-field${addressData.deliveryDate ? "" : " is-date-empty"}`}
+                    data-checkout-field="deliveryDate"
+                  >
                     <span className="checkout-datetime-sublabel">Date</span>
+                    {!addressData.deliveryDate && (
+                      <span className="checkout-date-placeholder" aria-hidden="true">
+                        dd/mm/yyyy
+                      </span>
+                    )}
                     <input
                       type="date"
                       name="delivery-date"
@@ -1716,6 +1724,7 @@ export default function CheckoutStepper({
                       }}
                       min={new Date().toISOString().slice(0, 10)}
                       required
+                      aria-label="Delivery date"
                     />
                   </div>
                   <div className="checkout-datetime-field" data-checkout-field="deliveryTimeSlot">

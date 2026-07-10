@@ -17,7 +17,8 @@ import { BRAND_NAME } from "../lib/brand";
 export default function Footer({ onDashboardToggle, setActiveSection, onSectionNavigate }) {
   const handleLinkClick = (id) => {
     if (typeof window !== "undefined" && window.location.pathname !== "/") {
-      window.location.href = `/?section=${id}`;
+      const target = id === "home" ? "/" : `/?section=${id}`;
+      window.location.assign(target);
       return;
     }
 

@@ -1647,6 +1647,10 @@
     font-size: 16px;
   }
 
+  .checkout-date-placeholder {
+    font-size: 16px;
+  }
+
   .checkout-datetime-group select.checkout-datetime-input {
     height: 42px;
     min-height: 42px;
@@ -3317,6 +3321,7 @@
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+  position: relative;
 }
 
 .checkout-datetime-sublabel {
@@ -3326,6 +3331,35 @@
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--text-gray);
+}
+
+.checkout-date-placeholder {
+  position: absolute;
+  left: 14px;
+  right: 42px;
+  bottom: 0;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  z-index: 1;
+  color: #9a9a9a;
+  font-family: var(--font-body);
+  font-size: 0.88rem;
+  line-height: 1;
+}
+
+.checkout-datetime-field.is-date-empty .checkout-datetime-input[type="date"] {
+  color: transparent;
+}
+
+.checkout-datetime-field.is-date-empty .checkout-datetime-input[type="date"]::-webkit-datetime-edit,
+.checkout-datetime-field.is-date-empty .checkout-datetime-input[type="date"]::-webkit-datetime-edit-fields-wrapper,
+.checkout-datetime-field.is-date-empty .checkout-datetime-input[type="date"]::-webkit-datetime-edit-text,
+.checkout-datetime-field.is-date-empty .checkout-datetime-input[type="date"]::-webkit-datetime-edit-month-field,
+.checkout-datetime-field.is-date-empty .checkout-datetime-input[type="date"]::-webkit-datetime-edit-day-field,
+.checkout-datetime-field.is-date-empty .checkout-datetime-input[type="date"]::-webkit-datetime-edit-year-field {
+  color: transparent;
 }
 
 .checkout-datetime-group .checkout-datetime-input {
@@ -3366,6 +3400,8 @@
   height: 1.2rem;
   cursor: pointer;
   margin-left: 4px;
+  position: relative;
+  z-index: 2;
 }
 
 .checkout-datetime-group select.checkout-datetime-input {
@@ -6547,6 +6583,12 @@ textarea {
     min-height: 48px;
     font-size: 16px;
     padding: 0 10px;
+  }
+
+  .checkout-date-placeholder {
+    left: 10px;
+    height: 48px;
+    font-size: 16px;
   }
 
   .checkout-datetime-group select.checkout-datetime-input {
