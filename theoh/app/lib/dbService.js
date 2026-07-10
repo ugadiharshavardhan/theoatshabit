@@ -11,7 +11,7 @@ import {
 } from "./productSizes";
 import { enrichSizesWithCalories } from "./productCalories";
 import { enrichSizesWithPortions } from "./productPortions";
-import { BOWL_TOPPING_CATEGORIES } from "./addonHelpers";
+import { BOWL_TOPPING_CATEGORIES, normalizeMenuCategory, isBreadSpreadCategory } from "./addonHelpers";
 
 function shapeAddon(addon, categoryName) {
   return {
@@ -91,8 +91,9 @@ export async function getMenu() {
   // Format database records to match the frontend expectations
   return (productsRes.data || []).map((item) => {
     const { cleanDescription, subCategory, sizePricesRaw, sizeGramsRaw } = parseDescriptionParts(item.description || "");
-    const categoryName = item.categories?.name || "Oats";
+    const categoryName = normalizeMenuCategory(item.categories?.name || "Oats");
     const isOats = String(categoryName).trim().toLowerCase() === "oats";
+    const isBreads = String(categoryName).trim().toLowerCase() === "breads";
 
     const sizes = enrichSizesWithPortions(
       enrichSizesWithCalories(parseSizePrices(sizePricesRaw, item.price), item.calories),
@@ -102,6 +103,9 @@ export async function getMenu() {
 
     const addons = isOats
       ? bowlToppings
+      : isBreads
+      ? addonsByCategoryId.get(item.category_id) ||
+        allAddons.filter((addon) => isBreadSpreadCategory(addon.categoryName))
       : addonsByCategoryId.get(item.category_id) || [];
 
     return {

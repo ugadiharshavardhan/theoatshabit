@@ -230,7 +230,11 @@ export default function ProductDetailsModal({
 
             {item.category !== "Butter" && addonsList.length > 0 && (
               <div className="details-section customization-section">
-                <h4 className="section-title">Craft Your Bowl</h4>
+                <h4 className="section-title">
+                  {String(item.category).toLowerCase() === "breads"
+                    ? "Add Spreads"
+                    : "Craft Your Bowl"}
+                </h4>
                 {addonGroups.map((group) => (
                   <div key={group.category} className="addon-group-block">
                     <h5 className="addon-group-title">{group.category}</h5>
@@ -305,19 +309,19 @@ export default function ProductDetailsModal({
                     <tbody>
                       <tr>
                         <td>Protein</td>
-                        <td>{item.protein ?? Math.round(item.price * 1.5)}g</td>
+                        <td>{item.protein ?? Math.round(item.price * 1.5)}g/100g</td>
                       </tr>
                       <tr>
                         <td>Carbohydrates</td>
-                        <td>{item.carbohydrates ?? Math.round(item.price * 2.2)}g</td>
+                        <td>{item.carbohydrates ?? Math.round(item.price * 2.2)}g/100g</td>
                       </tr>
                       <tr>
                         <td>Healthy Fats</td>
-                        <td>{item.fats ?? Math.round(item.price * 0.8)}g</td>
+                        <td>{item.fats ?? Math.round(item.price * 0.8)}g/100g</td>
                       </tr>
                       <tr>
                         <td>Dietary Fiber</td>
-                        <td>4.5g</td>
+                        <td>4.5g/100g</td>
                       </tr>
                     </tbody>
                   </table>

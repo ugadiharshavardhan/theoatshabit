@@ -24,6 +24,10 @@ export const ADDON_CALORIES_PER_100G = {
   "Pumpkin Seeds": 559,
   "Sunflower Seeds": 584,
   "Watermelon Seeds": 557,
+  "Almond Butter (Creamy / Crunchy)": 614,
+  "Almond Butter (Creamy/Crunchy)": 614,
+  "Dark Chocolate Peanut Butter": 588,
+  "Peanut Butter": 588,
 };
 
 export function lookupAddonCalories(name) {

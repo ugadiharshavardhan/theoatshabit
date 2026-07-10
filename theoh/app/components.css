@@ -150,6 +150,36 @@
   color: #ffffff;
 }
 
+/* Admin sidebar logo — same Dream Avenue + white look as scrolled navbar */
+.admin-console-layout .admin-sidebar-logo.navbar-logo-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.admin-console-layout .admin-sidebar-logo .logo-main-text {
+  font-family: var(--font-dream-avenue), "Dream Avenue", serif !important;
+  font-weight: 400 !important;
+  font-style: normal !important;
+  font-synthesis: none !important;
+  font-size: 1.42rem !important;
+  letter-spacing: 0.04em !important;
+  line-height: 1 !important;
+  text-transform: uppercase !important;
+  color: #ffffff !important;
+  -webkit-font-smoothing: antialiased;
+}
+
+.admin-console-layout .admin-sidebar-logo .logo-telugu-text {
+  font-family: var(--font-peddana), "Peddana", serif !important;
+  font-size: 0.68rem !important;
+  letter-spacing: 0.01em !important;
+  line-height: 1.05 !important;
+  margin-top: 0 !important;
+  color: #ffffff !important;
+  text-align: center;
+}
+
 .brand-name-inline {
   display: inline;
   vertical-align: baseline;

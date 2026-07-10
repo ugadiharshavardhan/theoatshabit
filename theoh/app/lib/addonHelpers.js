@@ -1,14 +1,34 @@
 /** Addon taxonomy categories (not product menu sections). */
-export const ADDON_GROUP_CATEGORIES = ["Fruits", "Nuts", "Seeds"];
+export const ADDON_GROUP_CATEGORIES = ["Fruits", "Nuts", "Seeds", "Spreads"];
 
 /** Bowl toppings shown on Oats products. */
 export const BOWL_TOPPING_CATEGORIES = ["Fruits", "Nuts", "Seeds"];
+
+/** Spreads shown on Breads products. */
+export const BREAD_SPREAD_CATEGORIES = ["Breads", "Spreads", "Butter"];
 
 export function isAddonGroupCategory(name) {
   if (!name) return false;
   return ADDON_GROUP_CATEGORIES.some(
     (entry) => entry.toLowerCase() === String(name).trim().toLowerCase()
   );
+}
+
+export function isBreadSpreadCategory(name) {
+  if (!name) return false;
+  return BREAD_SPREAD_CATEGORIES.some(
+    (entry) => entry.toLowerCase() === String(name).trim().toLowerCase()
+  );
+}
+
+export function normalizeMenuCategory(name) {
+  const value = String(name || "").trim();
+  if (!value) return value;
+  const lower = value.toLowerCase();
+  if (lower === "bread & butter" || lower === "bread" || lower === "breads") {
+    return "Breads";
+  }
+  return value;
 }
 
 export function getAddonQuantity(addon) {
@@ -47,10 +67,15 @@ export function groupAddonsByCategory(addons = []) {
 
   for (const addon of addons) {
     const categoryName = String(addon.categoryName || addon.category || "").trim();
-    const matched = ADDON_GROUP_CATEGORIES.find(
-      (entry) => entry.toLowerCase() === categoryName.toLowerCase()
-    );
-    const key = matched || "Other";
+    let key = "Other";
+    if (isBreadSpreadCategory(categoryName)) {
+      key = "Spreads";
+    } else {
+      const matched = ADDON_GROUP_CATEGORIES.find(
+        (entry) => entry.toLowerCase() === categoryName.toLowerCase()
+      );
+      if (matched) key = matched;
+    }
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(addon);
   }

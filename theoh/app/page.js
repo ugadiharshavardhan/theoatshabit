@@ -50,6 +50,7 @@ import {
   buildCheckoutOrderSummary,
 } from "./lib/checkoutResume";
 import { cacheMenuAllCount, cacheMenuPayload, readCachedMenuPayload, getMostOrderedMenuItems, getCachedMenuSkeletonCount, getCachedUpcomingMarqueeVisible, cacheUpcomingMarqueeVisible, DEFAULT_MENU_SKELETON_COUNT } from "./lib/menuCatalogSkeleton";
+import { normalizeMenuCategory } from "./lib/addonHelpers";
 
 function readStoredNumber(key, fallback = 0) {
   if (typeof window === "undefined") return fallback;
@@ -1197,7 +1198,8 @@ export default function Home() {
           if (selectedCategory === "Favorites") {
             return favorites.includes(item.id);
           }
-          return selectedCategory === "All" || item.category === selectedCategory;
+          if (selectedCategory === "All") return true;
+          return normalizeMenuCategory(item.category) === selectedCategory;
         });
 
   const displayMenuItems =

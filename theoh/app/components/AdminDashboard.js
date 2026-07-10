@@ -6,6 +6,7 @@ import { parseJsonResponse } from "../lib/fetchJson";
 import { lookupAddonCalories } from "../lib/addonCalories";
 import { ADDON_GROUP_CATEGORIES, isAddonGroupCategory } from "../lib/addonHelpers";
 import { BRAND_LOGO, resolveProductImage } from "../lib/productImages";
+import BrandName from "./BrandName";
 import { getCaloriesForSize } from "../lib/productCalories";
 import { normalizeSizePricesInput, extractSizePricesRaw, sanitizeSizePricesInput, extractSizeGramsRaw } from "../lib/productSizes";
 import { normalizeSizeGramsInput, sanitizeSizeGramsInput } from "../lib/productPortions";
@@ -1729,9 +1730,8 @@ export default function AdminDashboard({
       {/* Sidebar Navigation */}
       <aside className={`console-sidebar glass-dark-effect ${isSidebarOpen ? "open" : ""}`}>
         <div className="sidebar-brand" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <div>
-            <span className="brand-logo-txt">THE OH !</span>
-            <span className="brand-subtitle-txt">!!ఓట్స్ హాబిట్!!</span>
+          <div className="navbar-logo-text admin-sidebar-logo">
+            <BrandName inline={false} showTelugu />
           </div>
           <button className="sidebar-close-btn-mobile" onClick={() => setIsSidebarOpen(false)} aria-label="Close Sidebar" style={{ background: "transparent", border: "none", color: "#fff", cursor: "pointer", display: "none" }}>
             <X size={20} />
@@ -2404,7 +2404,7 @@ export default function AdminDashboard({
               >
                 All
               </button>
-              {[...ADDON_GROUP_CATEGORIES, "Breads"].map((name) => {
+              {[...ADDON_GROUP_CATEGORIES.filter((n) => n !== "Spreads"), "Breads"].map((name) => {
                 const cat = categories.find((c) => c.name === name);
                 if (!cat) return null;
                 const active = String(addonCategoryFilter) === String(cat.id);
@@ -4112,18 +4112,6 @@ export default function AdminDashboard({
           display: flex;
           flex-direction: column;
           gap: 2px;
-        }
-        .brand-logo-txt {
-          font-family: "Cinzel", serif;
-          font-size: 20px;
-          font-weight: 700;
-          color: #ffffff;
-          letter-spacing: 1px;
-        }
-        .brand-subtitle-txt {
-          font-family: "Peddana", serif;
-          font-size: 13px;
-          color: #ffffff;
         }
         .sidebar-nav-links {
           flex: 1;
