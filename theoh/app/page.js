@@ -775,6 +775,7 @@ export default function Home() {
     };
 
     const handleMouseMove = (e) => {
+      if (selectedItemRef.current || checkoutSummaryRef.current) return;
       setMousePos({ x: e.clientX, y: e.clientY });
     };
 
@@ -804,9 +805,9 @@ export default function Home() {
     };
   }, []);
 
-  // Soft lagging follower interpolation
+  // Soft lagging follower interpolation — pause while overlays are open to avoid scroll jank
   useEffect(() => {
-    if (!enableMouseEffects) return;
+    if (!enableMouseEffects || selectedItem || checkoutSummary) return;
 
     let frameId;
     const updateFollower = () => {
@@ -822,14 +823,20 @@ export default function Home() {
     };
     frameId = requestAnimationFrame(updateFollower);
     return () => cancelAnimationFrame(frameId);
-  }, [mousePos, enableMouseEffects]);
+  }, [mousePos, enableMouseEffects, selectedItem, checkoutSummary]);
 
   // Cart operations
   const normalizeAddonKey = (addons = []) =>
-    [...addons].map((a) => `${a.name}::${Number(a.price)}`).sort().join("|");
+    [...addons]
+      .map((a) => `${a.name}::${Number(a.price)}::${Math.max(1, parseInt(a.quantity, 10) || 1)}`)
+      .sort()
+      .join("|");
 
   const computeAddonsTotal = (addons = []) =>
-    addons.reduce((sum, a) => sum + parseFloat(a.price || 0), 0);
+    addons.reduce((sum, a) => {
+      const qty = Math.max(1, parseInt(a.quantity, 10) || 1);
+      return sum + parseFloat(a.price || 0) * qty;
+    }, 0);
 
   const buildCartLine = (item, overrides = {}) => {
     const selectedAddons = Array.isArray(overrides.selectedAddons)
@@ -1278,7 +1285,7 @@ export default function Home() {
         </div>
       )}
 
-      {enableMouseEffects && (
+      {enableMouseEffects && !selectedItem && !checkoutSummary && (
         <>
           <div
             className="mouse-follower"

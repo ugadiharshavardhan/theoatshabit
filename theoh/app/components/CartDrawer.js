@@ -96,11 +96,14 @@ export default function CartDrawer({
                       </h4>
                       {item.selectedAddons && item.selectedAddons.length > 0 ? (
                         <div className="cart-item-addons">
-                          {item.selectedAddons.map((a) => (
-                            <span key={`${a.name}-${a.price}`} className="addon-tag">
-                              +{a.name} ₹{parseFloat(a.price).toFixed(0)}
+                          {item.selectedAddons.map((a) => {
+                            const qty = Math.max(1, parseInt(a.quantity, 10) || 1);
+                            return (
+                            <span key={`${a.name}-${a.price}-${qty}`} className="addon-tag">
+                              +{a.name}{qty > 1 ? ` ×${qty}` : ""} ₹{(parseFloat(a.price) * qty).toFixed(0)}
                             </span>
-                          ))}
+                            );
+                          })}
                         </div>
                       ) : (
                         <p className="cart-item-no-addons">No add-ons selected</p>

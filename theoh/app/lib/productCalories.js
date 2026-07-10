@@ -55,7 +55,9 @@ export function getAddonServingCalories(addon) {
   if (!Number.isFinite(per100)) return 0;
   const grams = parseInt(addon?.grams, 10);
   const portion = Number.isFinite(grams) && grams > 0 ? grams : ADDON_PORTION_GRAMS;
-  return Math.round((per100 / 100) * portion);
+  const qty = parseInt(addon?.quantity, 10);
+  const quantity = Number.isFinite(qty) && qty > 0 ? qty : 1;
+  return Math.round((per100 / 100) * portion) * quantity;
 }
 
 export function getCartLineCalories(item) {

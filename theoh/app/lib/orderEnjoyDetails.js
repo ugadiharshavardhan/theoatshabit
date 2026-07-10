@@ -15,7 +15,10 @@ function parseAddons(addons = []) {
 }
 
 function getAddonsTotal(addons = []) {
-  return parseAddons(addons).reduce((sum, addon) => sum + parseFloat(addon.price || 0), 0);
+  return parseAddons(addons).reduce((sum, addon) => {
+    const qty = Math.max(1, parseInt(addon.quantity, 10) || 1);
+    return sum + parseFloat(addon.price || 0) * qty;
+  }, 0);
 }
 
 export function detectDiningMode(address = "") {

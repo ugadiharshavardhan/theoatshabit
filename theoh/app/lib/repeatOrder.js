@@ -4,17 +4,7 @@ import { normalizeOrderItems } from "./orderEnjoyDetails";
 import { getCaloriesForSize } from "./productCalories";
 import { getGramsForSize } from "./productPortions";
 import { resolveProductImage } from "./productImages";
-
-function normalizeAddonKey(addons = []) {
-  return [...addons]
-    .map((addon) => `${addon.name}::${Number(addon.price)}`)
-    .sort()
-    .join("|");
-}
-
-function computeAddonsTotal(addons = []) {
-  return addons.reduce((sum, addon) => sum + parseFloat(addon.price || 0), 0);
-}
+import { computeAddonsTotal, normalizeAddonKey } from "./addonHelpers";
 
 export function findMenuItemForOrderItem(orderItem, menuItems = []) {
   const productId = orderItem.product_id ?? orderItem.productId ?? orderItem.id;

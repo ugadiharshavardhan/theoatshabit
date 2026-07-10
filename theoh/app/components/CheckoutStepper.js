@@ -926,7 +926,10 @@ export default function CheckoutStepper({
                     </span>
                     {item.selectedAddons?.length > 0 && (
                       <span className="order-summary-item-addons">
-                        + {item.selectedAddons.map((a) => `${a.name} (₹${parseFloat(a.price).toFixed(0)})`).join(", ")}
+                        + {item.selectedAddons.map((a) => {
+                          const qty = Math.max(1, parseInt(a.quantity, 10) || 1);
+                          return `${a.name}${qty > 1 ? ` ×${qty}` : ""} (₹${(parseFloat(a.price) * qty).toFixed(0)})`;
+                        }).join(", ")}
                       </span>
                     )}
                   </div>
@@ -1289,7 +1292,10 @@ export default function CheckoutStepper({
                       </p>
                       {item.selectedAddons && item.selectedAddons.length > 0 ? (
                         <p className="addons-subtext">
-                          Add-ons: {item.selectedAddons.map((a) => `${a.name} (+₹${parseFloat(a.price).toFixed(0)})`).join(", ")}
+                          Add-ons: {item.selectedAddons.map((a) => {
+                            const qty = Math.max(1, parseInt(a.quantity, 10) || 1);
+                            return `${a.name}${qty > 1 ? ` ×${qty}` : ""} (+₹${(parseFloat(a.price) * qty).toFixed(0)})`;
+                          }).join(", ")}
                         </p>
                       ) : null}
                       <button
@@ -1869,7 +1875,10 @@ export default function CheckoutStepper({
                       </span>
                       {item.selectedAddons?.length > 0 && (
                         <span className="enjoy-item-addons">
-                          + {item.selectedAddons.map((a) => `${a.name} (₹${parseFloat(a.price).toFixed(0)})`).join(", ")}
+                          + {item.selectedAddons.map((a) => {
+                          const qty = Math.max(1, parseInt(a.quantity, 10) || 1);
+                          return `${a.name}${qty > 1 ? ` ×${qty}` : ""} (₹${(parseFloat(a.price) * qty).toFixed(0)})`;
+                        }).join(", ")}
                         </span>
                       )}
                     </div>

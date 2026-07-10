@@ -105,11 +105,15 @@ export function validateCartItems(cartItems = [], dbMenu = []) {
       for (const addon of item.selectedAddons) {
         const dbAddon = dbItem.addons?.find((entry) => entry.name === addon.name);
         if (dbAddon) {
-          addonsTotal += dbAddon.price;
+          const qty = Math.max(1, parseInt(addon.quantity, 10) || 1);
+          addonsTotal += dbAddon.price * qty;
           validatedAddons.push({
             id: dbAddon.id,
             name: dbAddon.name,
-            price: dbAddon.price
+            price: dbAddon.price,
+            grams: dbAddon.grams ?? 30,
+            categoryName: dbAddon.categoryName || null,
+            quantity: qty
           });
         }
       }

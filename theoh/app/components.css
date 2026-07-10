@@ -1189,6 +1189,47 @@
   padding: 20px;
 }
 
+/* Product details: no blur / glass / smooth-scroll effects — those cause scroll lag on addons */
+.product-details-overlay {
+  background-color: rgba(15, 77, 47, 0.55);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.product-details-overlay .modal-container,
+.product-details-panel {
+  background: #fffaf3;
+  border: 1px solid rgba(15, 77, 47, 0.12);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  animation: none;
+  scroll-behavior: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  transform: translateZ(0);
+}
+
+.product-details-overlay::-webkit-scrollbar,
+.product-details-overlay .modal-container::-webkit-scrollbar {
+  width: 6px;
+}
+
+.product-details-overlay .modal-container::-webkit-scrollbar-thumb {
+  background: rgba(15, 77, 47, 0.25);
+  border-radius: 999px;
+  border: none;
+}
+
+.product-details-overlay .addon-card {
+  transition: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.product-details-overlay .addon-card:hover {
+  transform: none;
+}
+
 .modal-container {
   width: 100%;
   max-width: 960px;
@@ -1799,8 +1840,9 @@
   border-radius: 12px;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
-  cursor: pointer;
+  cursor: default;
   background-color: rgba(255, 255, 255, 0.5);
   transition: var(--transition-fast);
 }
@@ -1813,6 +1855,56 @@
 .addon-card.selected {
   border-color: var(--primary-brand);
   background-color: rgba(15, 77, 47, 0.03);
+}
+
+.addon-group-block {
+  margin-bottom: 16px;
+}
+
+.addon-group-title {
+  margin: 0 0 10px;
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(1, 30, 2, 0.65);
+  font-weight: 700;
+}
+
+.addon-qty-selector {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  background: rgba(1, 30, 2, 0.06);
+  border-radius: 999px;
+  padding: 3px;
+}
+
+.addon-qty-btn {
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--primary-brand);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.addon-qty-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.addon-qty-value {
+  min-width: 18px;
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--primary-brand);
 }
 
 .addon-checkbox {

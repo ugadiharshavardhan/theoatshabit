@@ -149,10 +149,16 @@ export default function CartPage() {
   };
 
   const normalizeAddonKey = (addons = []) =>
-    [...addons].map((a) => `${a.name}::${Number(a.price)}`).sort().join("|");
+    [...addons]
+      .map((a) => `${a.name}::${Number(a.price)}::${Math.max(1, parseInt(a.quantity, 10) || 1)}`)
+      .sort()
+      .join("|");
 
   const computeAddonsTotal = (addons = []) =>
-    addons.reduce((sum, a) => sum + parseFloat(a.price || 0), 0);
+    addons.reduce((sum, a) => {
+      const qty = Math.max(1, parseInt(a.quantity, 10) || 1);
+      return sum + parseFloat(a.price || 0) * qty;
+    }, 0);
 
   const buildCartLine = (item, overrides = {}) => {
     const selectedAddons = Array.isArray(overrides.selectedAddons)
@@ -494,11 +500,14 @@ export default function CartPage() {
                           </h4>
                           {item.selectedAddons && item.selectedAddons.length > 0 ? (
                             <div className="cart-page-item-addons">
-                              {item.selectedAddons.map((a) => (
-                                <span key={`${a.name}-${a.price}`} className="addon-tag cart-page-addon-tag">
-                                  +{a.name} ₹{parseFloat(a.price).toFixed(0)}
+                              {item.selectedAddons.map((a) => {
+                                const qty = Math.max(1, parseInt(a.quantity, 10) || 1);
+                                return (
+                                <span key={`${a.name}-${a.price}-${qty}`} className="addon-tag cart-page-addon-tag">
+                                  +{a.name}{qty > 1 ? ` ×${qty}` : ""} ₹{(parseFloat(a.price) * qty).toFixed(0)}
                                 </span>
-                              ))}
+                                );
+                              })}
                             </div>
                           ) : (
                             <p className="cart-page-no-addons">No add-ons selected</p>

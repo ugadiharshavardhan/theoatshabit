@@ -11,6 +11,21 @@ import {
 } from "./productSizes";
 import { enrichSizesWithCalories } from "./productCalories";
 import { enrichSizesWithPortions } from "./productPortions";
+import { BOWL_TOPPING_CATEGORIES } from "./addonHelpers";
+
+function shapeAddon(addon, categoryName) {
+  return {
+    id: addon.id,
+    name: addon.name,
+    price: parseFloat(addon.price),
+    grams: addon.grams != null ? parseInt(addon.grams, 10) : 30,
+    categoryName: categoryName || null,
+    calories:
+      addon.calories != null
+        ? parseFloat(addon.calories)
+        : lookupAddonCalories(addon.name)
+  };
+}
 
 /**
  * Fetch all menu categories, products, and their custom addons,
@@ -21,37 +36,73 @@ export async function getMenu() {
     throw new Error("Database is not configured. Check SUPABASE env vars.");
   }
 
-  const { data, error } = await supabase
-    .from("products")
-    .select(`
-      *,
-      categories (
-        name,
-        product_addons (
-          id,
-          name,
-          price,
-          calories,
-          grams
+  const [productsRes, addonsRes] = await Promise.all([
+    supabase
+      .from("products")
+      .select(`
+        *,
+        categories (
+          name
         )
-      )
-    `)
-    .order("id", { ascending: true });
+      `)
+      .order("id", { ascending: true }),
+    supabase
+      .from("product_addons")
+      .select(`
+        id,
+        name,
+        price,
+        calories,
+        grams,
+        category_id,
+        categories (
+          name
+        )
+      `)
+      .order("id", { ascending: true })
+  ]);
 
-  if (error) {
-    console.error("Error fetching menu from Supabase:", error);
-    throw error;
+  if (productsRes.error) {
+    console.error("Error fetching menu from Supabase:", productsRes.error);
+    throw productsRes.error;
+  }
+  if (addonsRes.error) {
+    console.error("Error fetching addons from Supabase:", addonsRes.error);
+    throw addonsRes.error;
+  }
+
+  const allAddons = (addonsRes.data || []).map((addon) =>
+    shapeAddon(addon, addon.categories?.name)
+  );
+
+  const bowlToppings = allAddons.filter((addon) =>
+    BOWL_TOPPING_CATEGORIES.some(
+      (name) => name.toLowerCase() === String(addon.categoryName || "").toLowerCase()
+    )
+  );
+
+  const addonsByCategoryId = new Map();
+  for (const addon of addonsRes.data || []) {
+    const key = addon.category_id;
+    if (!addonsByCategoryId.has(key)) addonsByCategoryId.set(key, []);
+    addonsByCategoryId.get(key).push(shapeAddon(addon, addon.categories?.name));
   }
 
   // Format database records to match the frontend expectations
-  return data.map((item) => {
+  return (productsRes.data || []).map((item) => {
     const { cleanDescription, subCategory, sizePricesRaw, sizeGramsRaw } = parseDescriptionParts(item.description || "");
+    const categoryName = item.categories?.name || "Oats";
+    const isOats = String(categoryName).trim().toLowerCase() === "oats";
 
     const sizes = enrichSizesWithPortions(
       enrichSizesWithCalories(parseSizePrices(sizePricesRaw, item.price), item.calories),
       item.calories,
       sizeGramsRaw
     );
+
+    const addons = isOats
+      ? bowlToppings
+      : addonsByCategoryId.get(item.category_id) || [];
 
     return {
       id: item.id,
@@ -62,10 +113,10 @@ export async function getMenu() {
       sizeGramsRaw,
       calories: item.calories,
       rating: parseFloat(item.rating || 4.8),
-      category: item.categories?.name || "Oats",
+      category: categoryName,
       description: cleanDescription,
       subCategory,
-      image: resolveProductImage(item.image, item.categories?.name, item.name),
+      image: resolveProductImage(item.image, categoryName, item.name),
       inStock: item.in_stock !== false && (item.quantity == null || item.quantity > 0),
       quantity: item.quantity != null ? parseInt(item.quantity, 10) : null,
       stockQuantity: item.quantity != null ? parseInt(item.quantity, 10) : null,
@@ -73,16 +124,7 @@ export async function getMenu() {
       carbohydrates: item.carbohydrates,
       fats: item.fats,
       ingredients: item.ingredients,
-      addons: item.categories?.product_addons?.map((addon) => ({
-        id: addon.id,
-        name: addon.name,
-        price: parseFloat(addon.price),
-        grams: addon.grams != null ? parseInt(addon.grams, 10) : 30,
-        calories:
-          addon.calories != null
-            ? parseFloat(addon.calories)
-            : lookupAddonCalories(addon.name)
-      })) || []
+      addons
     };
   });
 }

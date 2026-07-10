@@ -123,7 +123,10 @@ export async function GET(request) {
         ? supabase.from("products").select("*, categories(name)").order("id", { ascending: true })
         : Promise.resolve(empty),
       need.addons
-        ? supabase.from("product_addons").select("*").order("id", { ascending: true })
+        ? supabase
+            .from("product_addons")
+            .select("*, categories(id, name)")
+            .order("id", { ascending: true })
         : Promise.resolve(empty),
       need.coupons
         ? supabase.from("coupons").select("*").order("created_at", { ascending: false })
@@ -178,7 +181,18 @@ export async function GET(request) {
       };
     });
     
-    const addons = addonsRes.data || [];
+    const addons = (addonsRes.data || [])
+      .map((addon) => ({
+        ...addon,
+        categoryName: addon.categories?.name || null,
+        category_id: addon.category_id
+      }))
+      .sort((a, b) => {
+        const catA = String(a.categoryName || "").toLowerCase();
+        const catB = String(b.categoryName || "").toLowerCase();
+        if (catA !== catB) return catA.localeCompare(catB);
+        return String(a.name || "").localeCompare(String(b.name || ""));
+      });
     const coupons = couponsRes.data || [];
     const wallets = walletsRes.data || [];
     const settingsList = settingsRes.data || [];

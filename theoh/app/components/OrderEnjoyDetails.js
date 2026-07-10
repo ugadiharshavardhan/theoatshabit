@@ -53,7 +53,11 @@ export default function OrderEnjoyDetails({
                     </span>
                     {addons.length > 0 && (
                       <span className="enjoy-item-addons">
-                        + {addons.map((addon) => `${addon.name} (₹${parseFloat(addon.price || 0).toFixed(0)})`).join(", ")}
+                        + {addons.map((addon) => {
+                          const qty = Math.max(1, parseInt(addon.quantity, 10) || 1);
+                          const line = parseFloat(addon.price || 0) * qty;
+                          return `${addon.name}${qty > 1 ? ` ×${qty}` : ""} (₹${line.toFixed(0)})`;
+                        }).join(", ")}
                       </span>
                     )}
                   </div>

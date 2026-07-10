@@ -6,7 +6,12 @@ import { getCaloriesForSize, getAddonServingCalories, ADDON_PORTION_GRAMS } from
 import { resolveProductImage } from "../lib/productImages";
 import SafeImage from "./SafeImage";
 import { lookupAddonCalories } from "../lib/addonCalories";
-import { X, Check, Plus, Minus } from "lucide-react";
+import {
+  computeAddonsTotal,
+  getAddonQuantity,
+  groupAddonsByCategory
+} from "../lib/addonHelpers";
+import { X, Plus, Minus } from "lucide-react";
 import { useOverlayBack, dismissOverlayHistory } from "../lib/overlayHistory";
 
 function formatSizeCustomerGets(sizeOption, baseCalories) {
@@ -16,6 +21,16 @@ function formatSizeCustomerGets(sizeOption, baseCalories) {
   if (calories != null) parts.push(`${calories} kcal`);
   if (sizeOption.grams != null) parts.push(`${sizeOption.grams}g`);
   return parts.length ? parts.join(" · ") : null;
+}
+
+function resolveAddon(addon) {
+  const caloriesPer100g = addon.calories ?? lookupAddonCalories(addon.name);
+  const portionGrams = addon.grams != null ? parseInt(addon.grams, 10) : ADDON_PORTION_GRAMS;
+  return {
+    ...addon,
+    grams: Number.isFinite(portionGrams) && portionGrams > 0 ? portionGrams : ADDON_PORTION_GRAMS,
+    calories: caloriesPer100g ?? addon.calories ?? null
+  };
 }
 
 export default function ProductDetailsModal({
@@ -41,10 +56,16 @@ export default function ProductDetailsModal({
   const isEditing = cartLine != null && typeof onUpdateCartLine === "function";
 
   const addonsList = item.addons || [];
+  const addonGroups = groupAddonsByCategory(addonsList);
 
   useEffect(() => {
     setQuantity(cartLine?.quantity ?? 1);
-    setSelectedAddons(cartLine?.selectedAddons ? [...cartLine.selectedAddons] : []);
+    setSelectedAddons(
+      (cartLine?.selectedAddons || []).map((addon) => ({
+        ...resolveAddon(addon),
+        quantity: Math.max(1, getAddonQuantity(addon) || 1)
+      }))
+    );
     setMainImage(resolveProductImage(item.image, item.category, item.name));
     setActiveTab("ingredients");
     const sizeOptions = Array.isArray(item.sizes) && item.sizes.length > 0
@@ -57,19 +78,23 @@ export default function ProductDetailsModal({
     setSelectedSize(matchedSize);
   }, [item, cartLine, initialSizeLabel]);
 
-  const handleToggleAddon = (addon) => {
-    if (selectedAddons.find(a => a.name === addon.name)) {
-      setSelectedAddons(selectedAddons.filter(a => a.name !== addon.name));
-    } else {
-      setSelectedAddons([...selectedAddons, addon]);
-    }
+  const getSelectedQty = (addonName) => {
+    const match = selectedAddons.find((entry) => entry.name === addonName);
+    return getAddonQuantity(match);
   };
 
-  const calculateAddonsTotal = () => {
-    return selectedAddons.reduce((sum, current) => sum + parseFloat(current.price || 0), 0);
+  const setAddonQuantity = (addon, nextQty) => {
+    const resolved = resolveAddon(addon);
+    const qty = Math.max(0, Math.min(99, parseInt(nextQty, 10) || 0));
+    setSelectedAddons((prev) => {
+      const without = prev.filter((entry) => entry.name !== resolved.name);
+      if (qty <= 0) return without;
+      return [...without, { ...resolved, quantity: qty }];
+    });
   };
 
-  const finalPrice = (selectedSize.price + calculateAddonsTotal()) * quantity;
+  const addonsTotal = computeAddonsTotal(selectedAddons);
+  const finalPrice = (selectedSize.price + addonsTotal) * quantity;
   const availableQty = item.stockQuantity != null
     ? parseInt(item.stockQuantity, 10)
     : item.quantity != null
@@ -99,7 +124,7 @@ export default function ProductDetailsModal({
       portionGrams: selectedSize.grams,
       calories: selectedCalories,
       selectedAddons,
-      addonsTotal: calculateAddonsTotal(),
+      addonsTotal,
       quantity
     };
     if (isEditing) {
@@ -116,6 +141,14 @@ export default function ProductDetailsModal({
 
   useOverlayBack(manageHistory, "product-details", onClose);
 
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, []);
+
   return (
     <div className="modal-overlay product-details-overlay" onClick={handleClose}>
       <button
@@ -127,9 +160,8 @@ export default function ProductDetailsModal({
         <X size={20} strokeWidth={2.5} />
       </button>
 
-      <div className="modal-container glass-effect" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-container product-details-panel" onClick={(e) => e.stopPropagation()}>
         <div className="modal-grid">
-          {/* Gallery Section */}
           <div className="modal-gallery">
             <div className="main-image-wrapper">
               <SafeImage
@@ -165,7 +197,6 @@ export default function ProductDetailsModal({
             </div>
           </div>
 
-          {/* Details & Actions Section */}
           <div className="modal-details">
             <div className="details-header">
               <span className="details-tag">Signature Selection</span>
@@ -197,46 +228,64 @@ export default function ProductDetailsModal({
               </div>
             </div>
 
-            {/* Customization Addons */}
             {item.category !== "Butter" && addonsList.length > 0 && (
               <div className="details-section customization-section">
                 <h4 className="section-title">Craft Your Bowl</h4>
-                <div className="addons-grid">
-                  {addonsList.map((addon) => {
-                    const isChecked = selectedAddons.some(a => a.name === addon.name);
-                    const caloriesPer100g = addon.calories ?? lookupAddonCalories(addon.name);
-                    const portionGrams = addon.grams != null ? parseInt(addon.grams, 10) : ADDON_PORTION_GRAMS;
-                    const resolvedAddon = {
-                      ...addon,
-                      grams: Number.isFinite(portionGrams) && portionGrams > 0 ? portionGrams : ADDON_PORTION_GRAMS,
-                      calories: caloriesPer100g ?? addon.calories ?? null
-                    };
-                    const servingKcal = getAddonServingCalories(resolvedAddon);
-                    return (
-                      <div 
-                        key={addon.id || addon.name} 
-                        className={`addon-card ${isChecked ? "selected" : ""}`}
-                        onClick={() => handleToggleAddon(resolvedAddon)}
-                      >
-                        <div className="addon-checkbox">
-                          {isChecked && <Check size={12} color="white" />}
-                        </div>
-                        <div className="addon-info">
-                          <span className="addon-name">{addon.name}</span>
-                          <span className="addon-price">+₹{addon.price.toFixed(2)}</span>
-                          <span className="addon-calories">
-                            {resolvedAddon.grams}g
-                            {caloriesPer100g != null ? ` · ${servingKcal} kcal` : ""}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                {addonGroups.map((group) => (
+                  <div key={group.category} className="addon-group-block">
+                    <h5 className="addon-group-title">{group.category}</h5>
+                    <div className="addons-grid">
+                      {group.addons.map((addon) => {
+                        const resolved = resolveAddon(addon);
+                        const selectedQty = getSelectedQty(addon.name);
+                        const isSelected = selectedQty > 0;
+                        const servingKcal = getAddonServingCalories({
+                          ...resolved,
+                          quantity: 1
+                        });
+                        return (
+                          <div
+                            key={addon.id || addon.name}
+                            className={`addon-card ${isSelected ? "selected" : ""}`}
+                          >
+                            <div className="addon-info">
+                              <span className="addon-name">{addon.name}</span>
+                              <span className="addon-price">+₹{Number(addon.price).toFixed(0)}</span>
+                              <span className="addon-calories">
+                                {resolved.grams}g
+                                {resolved.calories != null ? ` · ${servingKcal} kcal` : ""}
+                              </span>
+                            </div>
+                            <div className="addon-qty-selector" onClick={(e) => e.stopPropagation()}>
+                              <button
+                                type="button"
+                                className="addon-qty-btn"
+                                aria-label={`Decrease ${addon.name}`}
+                                disabled={selectedQty <= 0}
+                                onClick={() => setAddonQuantity(resolved, selectedQty - 1)}
+                              >
+                                <Minus size={12} />
+                              </button>
+                              <span className="addon-qty-value">{selectedQty}</span>
+                              <button
+                                type="button"
+                                className="addon-qty-btn"
+                                aria-label={`Increase ${addon.name}`}
+                                disabled={selectedQty >= 99}
+                                onClick={() => setAddonQuantity(resolved, selectedQty + 1)}
+                              >
+                                <Plus size={12} />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
 
-            {/* Interactive Tabs */}
             <div className="details-section tabs-section">
               <div className="tabs-header">
                 {["nutrition", "ingredients"].map((tab) => (
@@ -288,10 +337,9 @@ export default function ProductDetailsModal({
               </div>
             </div>
 
-            {/* Stepper Quantity & Add to Cart Footer */}
             <div className="modal-actions-footer">
               <div className="quantity-selector">
-                <button 
+                <button
                   onClick={() => setQuantity(Math.max(1, quantity - 1))}
                   className="qty-btn"
                   disabled={quantity <= 1}
@@ -299,7 +347,7 @@ export default function ProductDetailsModal({
                   <Minus size={14} />
                 </button>
                 <span className="qty-value">{quantity}</span>
-                <button 
+                <button
                   onClick={() => setQuantity(Math.min(maxSelectableQty, quantity + 1))}
                   className="qty-btn"
                   disabled={quantity >= maxSelectableQty}

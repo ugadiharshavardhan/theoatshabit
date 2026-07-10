@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import Image from "next/image";
 import { parseJsonResponse } from "../lib/fetchJson";
 import { lookupAddonCalories } from "../lib/addonCalories";
+import { ADDON_GROUP_CATEGORIES, isAddonGroupCategory } from "../lib/addonHelpers";
 import { BRAND_LOGO, resolveProductImage } from "../lib/productImages";
 import { getCaloriesForSize } from "../lib/productCalories";
 import { normalizeSizePricesInput, extractSizePricesRaw, sanitizeSizePricesInput, extractSizeGramsRaw } from "../lib/productSizes";
@@ -201,6 +202,7 @@ export default function AdminDashboard({
   const [customerSearch, setCustomerSearch] = useState("");
   const [categorySearch, setCategorySearch] = useState("");
   const [addonSearch, setAddonSearch] = useState("");
+  const [addonCategoryFilter, setAddonCategoryFilter] = useState("all");
   const [couponSearch, setCouponSearch] = useState("");
   const [coinSearch, setCoinSearch] = useState("");
   const [paymentSearch, setPaymentSearch] = useState("");
@@ -928,18 +930,14 @@ export default function AdminDashboard({
       }
     };
     if (addonForm.mode === "create") {
-      if (addonForm.category_id === "all") {
-        payload.addon.category_id = "all";
-      } else {
-        payload.addon.category_id = parseInt(addonForm.category_id, 10);
-      }
+      payload.addon.category_id = parseInt(addonForm.category_id, 10);
     } else {
       if (addonForm.ids && addonForm.ids.length > 0) {
         payload.ids = addonForm.ids;
       } else {
         payload.id = addonForm.id;
       }
-      payload.addon.category_id = addonForm.category_id === "all" ? "all" : parseInt(addonForm.category_id, 10);
+      payload.addon.category_id = parseInt(addonForm.category_id, 10);
     }
     const res = await executeAction(payload, "addon-submit");
     if (res.success) {
@@ -1638,13 +1636,34 @@ export default function AdminDashboard({
   // Filters for Addons
   const getFilteredAddons = () => {
     let list = addons;
+    if (addonCategoryFilter !== "all") {
+      const filterId = parseInt(addonCategoryFilter, 10);
+      list = list.filter((a) => Number(a.category_id) === filterId);
+    }
     if (addonSearch.trim()) {
       const q = addonSearch.toLowerCase();
       list = list.filter(a => a.name.toLowerCase().includes(q));
     }
-    return list;
+    return [...list].sort((a, b) => {
+      const catA = String(resolveAddonCategoryName(a) || "").toLowerCase();
+      const catB = String(resolveAddonCategoryName(b) || "").toLowerCase();
+      if (catA !== catB) return catA.localeCompare(catB);
+      return String(a.name || "").localeCompare(String(b.name || ""));
+    });
   };
   const filteredAddonsList = getFilteredAddons();
+  const productCategories = categories.filter((c) => !isAddonGroupCategory(c.name));
+  const addonCategories = [
+    ...categories.filter((c) => isAddonGroupCategory(c.name)),
+    ...categories.filter((c) => !isAddonGroupCategory(c.name))
+  ];
+
+  function resolveAddonCategoryName(add) {
+    if (add?.categoryName) return add.categoryName;
+    if (add?.categories?.name) return add.categories.name;
+    const linked = categories.find((c) => Number(c.id) === Number(add?.category_id));
+    return linked?.name || null;
+  }
 
   // Filters for Coupons
   const getFilteredCoupons = () => {
@@ -2037,7 +2056,7 @@ export default function AdminDashboard({
                   style={{ border: "none", background: "transparent", color: "#fff", outline: "none", width: "100%", fontSize: "13px" }}
                 />
               </div>
-              <button className="btn-primary" onClick={() => { setProductImageUploading(false); setProductForm({ mode: "create", name: "", price: "", sizePricesRaw: "", sizeGramsRaw: "200,300,400", category_id: categories[0]?.id || 1, calories: "", rating: "4.8", description: "", image: "", in_stock: true, quantity: 100, subCategory: "regular", protein: "", carbohydrates: "", fats: "", ingredients: "" }); }}>
+              <button className="btn-primary" onClick={() => { setProductImageUploading(false); setProductForm({ mode: "create", name: "", price: "", sizePricesRaw: "", sizeGramsRaw: "120,180,210", category_id: productCategories[0]?.id || categories.find((c) => !isAddonGroupCategory(c.name))?.id || 1, calories: "", rating: "4.8", description: "", image: "", in_stock: true, quantity: 100, subCategory: "regular", protein: "", carbohydrates: "", fats: "", ingredients: "" }); }}>
                 <Plus size={16} /> Add Item
               </button>
             </div>
@@ -2164,7 +2183,7 @@ export default function AdminDashboard({
                       <div className="input-group">
                         <label>Category</label>
                         <select value={productForm.category_id} onChange={(e)=>setProductForm({...productForm, category_id: e.target.value})}>
-                          {categories.map(c => (
+                          {productCategories.map(c => (
                             <option key={c.id} value={c.id}>{c.name}</option>
                           ))}
                         </select>
@@ -2334,10 +2353,78 @@ export default function AdminDashboard({
                     style={{ border: "none", background: "transparent", color: "#fff", outline: "none", width: "100%", fontSize: "13px" }}
                   />
                 </div>
+                <select
+                  value={addonCategoryFilter}
+                  onChange={(e) => setAddonCategoryFilter(e.target.value)}
+                  style={{
+                    background: "rgba(255,255,255,0.05)",
+                    border: "1px solid rgba(255,255,255,0.1)",
+                    borderRadius: "6px",
+                    color: "#fff",
+                    padding: "7px 12px",
+                    fontSize: "13px",
+                    outline: "none"
+                  }}
+                >
+                  <option value="all">All Categories</option>
+                  {addonCategories.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
               </div>
-              <button className="btn-primary" onClick={() => setAddonForm({ mode: "create", category_id: "all", name: "", price: "", calories: "", grams: 30 })}>
+              <button
+                className="btn-primary"
+                onClick={() => {
+                  const fruits = categories.find((c) => c.name === "Fruits");
+                  setAddonForm({
+                    mode: "create",
+                    category_id: fruits?.id || categories[0]?.id || "",
+                    name: "",
+                    price: "",
+                    calories: "",
+                    grams: 30
+                  });
+                }}
+              >
                 <Plus size={16} /> Add Addon option
               </button>
+            </div>
+
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "16px" }}>
+              <button
+                type="button"
+                className={`btn-secondary ${addonCategoryFilter === "all" ? "active" : ""}`}
+                onClick={() => setAddonCategoryFilter("all")}
+                style={{
+                  padding: "6px 12px",
+                  fontSize: "12px",
+                  borderColor: addonCategoryFilter === "all" ? "var(--accent-gold, #c9a227)" : undefined,
+                  color: addonCategoryFilter === "all" ? "#fff" : undefined
+                }}
+              >
+                All
+              </button>
+              {[...ADDON_GROUP_CATEGORIES, "Breads"].map((name) => {
+                const cat = categories.find((c) => c.name === name);
+                if (!cat) return null;
+                const active = String(addonCategoryFilter) === String(cat.id);
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => setAddonCategoryFilter(String(cat.id))}
+                    style={{
+                      padding: "6px 12px",
+                      fontSize: "12px",
+                      borderColor: active ? "var(--accent-gold, #c9a227)" : undefined,
+                      color: active ? "#fff" : undefined
+                    }}
+                  >
+                    {name}
+                  </button>
+                );
+              })}
             </div>
 
             {filteredAddonsList.length === 0 ? (
@@ -2347,7 +2434,7 @@ export default function AdminDashboard({
                 <table className="console-custom-table">
                   <thead>
                     <tr>
-                      <th>Category Attachment</th>
+                      <th>Category</th>
                       <th>Addon Name</th>
                       <th>Price Upgrade</th>
                       <th>Portion</th>
@@ -2357,17 +2444,33 @@ export default function AdminDashboard({
                   </thead>
                   <tbody>
                     {filteredAddonsList.map(add => {
-                      const linkedCategory = categories.find(c => c.id === add.category_id);
+                      const categoryLabel = resolveAddonCategoryName(add) || "Uncategorized";
                       return (
                         <tr key={add.id}>
-                          <td>{add.category_id === "all" || !add.category_id ? "All Categories" : (linkedCategory ? linkedCategory.name : `Category ID ${add.category_id}`)}</td>
+                          <td>
+                            <span
+                              style={{
+                                display: "inline-block",
+                                padding: "4px 10px",
+                                borderRadius: "999px",
+                                background: "rgba(201, 162, 39, 0.18)",
+                                border: "1px solid rgba(201, 162, 39, 0.35)",
+                                color: "#f0d78c",
+                                fontSize: "12px",
+                                fontWeight: 600,
+                                letterSpacing: "0.03em"
+                              }}
+                            >
+                              {categoryLabel}
+                            </span>
+                          </td>
                           <td><strong>{add.name}</strong></td>
                           <td>+₹{formatPrice(add?.price)}</td>
                           <td>{add.grams != null ? `${add.grams}g` : "30g"}</td>
                           <td>{add.calories != null ? `${parseFloat(add.calories)} kcal` : "—"}</td>
                           <td>
                             <div style={{ display: "flex", gap: "8px" }}>
-                              <button className="icon-action-btn edit" onClick={() => setAddonForm({ mode: "edit", id: add.id, ...add })}>Edit</button>
+                              <button className="icon-action-btn edit" onClick={() => setAddonForm({ mode: "edit", id: add.id, ...add, grams: add.grams ?? 30 })}>Edit</button>
                               <button className="icon-action-btn delete" onClick={() => handleAddonDelete(add.id)}><Trash2 size={12} /></button>
                             </div>
                           </td>
@@ -2387,10 +2490,9 @@ export default function AdminDashboard({
                   <h4>{addonForm.mode === "create" ? "Add Addon upgrade" : "Modify Addon upgrade"}</h4>
                   <form onSubmit={handleAddonSubmit}>
                     <div className="input-group">
-                      <label>Attached Category</label>
+                      <label>Addon Category</label>
                       <select value={addonForm.category_id} onChange={(e)=>setAddonForm({...addonForm, category_id: e.target.value})}>
-                        <option value="all">All Categories</option>
-                        {categories.map(c => (
+                        {addonCategories.map(c => (
                           <option key={c.id} value={c.id}>{c.name}</option>
                         ))}
                       </select>
