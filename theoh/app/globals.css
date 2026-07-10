@@ -1419,6 +1419,11 @@ button {
   margin-bottom: 20px;
 }
 
+.about-desc .brand-name-inline--about .logo-main-text {
+  font-size: 1.4rem;
+  letter-spacing: 0.05em;
+}
+
 .manifesto-badges-row {
   display: flex;
   gap: 20px;
@@ -1592,6 +1597,16 @@ button {
   align-items: center;
   gap: 15px;
   font-size: 0.9rem;
+}
+
+.contact-location-link {
+  color: inherit;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.contact-location-link:hover {
+  color: var(--accent-gold);
 }
 
 .icon-gold {
@@ -2404,6 +2419,7 @@ a.footer-contact-location:hover {
   align-items: center;
   text-align: center;
   padding: 24px;
+  max-width: min(96vw, 560px);
 }
 
 @keyframes splash-float-tl {
@@ -2465,17 +2481,30 @@ a.footer-contact-location:hover {
 }
 
 .splash-brand-title {
-  font-family: var(--font-cinzel), "Cinzel", serif;
+  font-family: var(--font-dream-avenue), "Dream Avenue", serif;
   font-size: 2.8rem;
-  font-weight: 600;
+  font-weight: 400;
+  font-style: normal;
+  font-synthesis: none;
+  text-transform: uppercase;
   color: #ffffff;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   margin: 0 0 8px;
   line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.55em;
   min-height: 3.2rem;
+  width: 100%;
+  max-width: 100%;
+  -webkit-font-smoothing: antialiased;
+}
+
+.splash-brand-part {
+  display: inline-flex;
+  align-items: center;
 }
 
 .splash-typewriter-cursor {
@@ -2536,13 +2565,8 @@ a.footer-contact-location:hover {
 }
 
 .admin-boot-title {
-  font-family: var(--font-cinzel), "Cinzel", serif;
   font-size: 2.4rem;
-  font-weight: 600;
-  color: #ffffff;
-  letter-spacing: 0.06em;
   margin: 0 0 8px;
-  line-height: 1;
 }
 
 .admin-boot-subtitle {
@@ -2767,8 +2791,16 @@ a.footer-contact-location:hover {
 
 .splash-letter {
   display: inline-block;
-  opacity: 0;
-  animation: letter-pop 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  opacity: 1;
+}
+
+.splash-letter-latest {
+  animation: letter-pop 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.splash-letter-final {
+  display: inline-block;
+  opacity: 1;
 }
 
 @keyframes letter-pop {

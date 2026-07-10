@@ -9,7 +9,7 @@ import { readUserCart } from "../lib/userSessionStorage";
 import { parseJsonResponse } from "../lib/fetchJson";
 
 export default function ProfilePage() {
-  const { user, isProfileComplete, loading: authLoading } = useAuth();
+  const { user, isProfileComplete, loading: authLoading, isLoggedIn } = useAuth();
   const [userCoins, setUserCoins] = useState(0);
   const [orderHistory, setOrderHistory] = useState([]);
   const [syncedPhone, setSyncedPhone] = useState("");
@@ -20,11 +20,16 @@ export default function ProfilePage() {
   useEffect(() => {
     if (authLoading) return;
 
-    if (!isProfileComplete || !user?.id) {
+    if (!user?.id) {
       setUserCoins(0);
       setOrderHistory([]);
       setSyncedPhone("");
       setCart([]);
+      setProfileBootReady(true);
+      return;
+    }
+
+    if (!isProfileComplete) {
       setProfileBootReady(true);
       return;
     }
@@ -67,6 +72,10 @@ export default function ProfilePage() {
     setUserCoins(coins);
     setOrderHistory(history);
     setSyncedPhone(phone);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("theoh_coins", String(coins || 0));
+      if (phone) localStorage.setItem("theoh_phone", phone);
+    }
     if (dbFavorites) {
       setFavorites(dbFavorites);
     }
@@ -86,7 +95,7 @@ export default function ProfilePage() {
         onDashboardToggle={() => {}}
         activeDashboard="user"
         userCoins={userCoins}
-        isLoggedIn={isProfileComplete}
+        isLoggedIn={isLoggedIn || isProfileComplete}
         activeSection="profile"
         setActiveSection={() => {}}
       />

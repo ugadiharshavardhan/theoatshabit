@@ -7683,6 +7683,54 @@ textarea {
   cursor: wait;
 }
 
+/* Admin product stock status toggle */
+.admin-console-layout button.stock-toggle-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+  -webkit-text-fill-color: currentColor;
+}
+
+.admin-console-layout button.stock-toggle-pill.active {
+  background: rgba(46, 125, 50, 0.28) !important;
+  color: #A5D6A7 !important;
+  border-color: rgba(67, 160, 71, 0.55) !important;
+}
+
+.admin-console-layout button.stock-toggle-pill.active .loading-btn-label {
+  color: #A5D6A7 !important;
+  -webkit-text-fill-color: #A5D6A7 !important;
+}
+
+.admin-console-layout button.stock-toggle-pill.sold-out {
+  background: rgba(198, 40, 40, 0.22) !important;
+  color: #EF9A9A !important;
+  border-color: rgba(229, 57, 53, 0.5) !important;
+}
+
+.admin-console-layout button.stock-toggle-pill.sold-out .loading-btn-label {
+  color: #EF9A9A !important;
+  -webkit-text-fill-color: #EF9A9A !important;
+}
+
+.admin-console-layout button.stock-toggle-pill:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.admin-console-layout button.stock-toggle-pill:disabled {
+  opacity: 0.75;
+  cursor: wait;
+}
+
 /* Profile page mobile — narrower inputs and buttons only */
 @media (max-width: 768px) {
   .profile-page-main .dashboard-phone-row,

@@ -75,11 +75,16 @@ export default function CartPage() {
   useEffect(() => {
     if (authLoading) return;
 
-    if (!isProfileComplete || !user?.id) {
+    if (!user?.id) {
       setUserCoins(0);
       setOrderHistory([]);
       setSyncedPhone("");
       setCart([]);
+      setCartBootReady(true);
+      return;
+    }
+
+    if (!isProfileComplete) {
       setCartBootReady(true);
       return;
     }
@@ -381,6 +386,34 @@ export default function CartPage() {
     }
   };
 
+  const handlePhoneComplete = async (phone, saveData) => {
+    if (saveData?.wallet) {
+      setUserCoins(saveData.wallet.balance || 0);
+      setSyncedPhone(saveData.wallet.phone || phone);
+      if (typeof window !== "undefined") {
+        localStorage.setItem("theoh_coins", String(saveData.wallet.balance || 0));
+        localStorage.setItem("theoh_phone", saveData.wallet.phone || phone);
+      }
+    }
+
+    const result = await refreshAuth();
+    if (result?.ok && !result.needsPhone) {
+      clearNeedsPhone();
+    }
+
+    try {
+      const res = await fetch("/api/user", { cache: "no-store" });
+      const data = await parseJsonResponse(res);
+      if (data.success) {
+        setUserCoins(data.wallet.balance);
+        setOrderHistory(data.orders || []);
+        setSyncedPhone(data.wallet.phone || "");
+      }
+    } catch (err) {
+      console.error("Failed to refresh profile after phone save:", err);
+    }
+  };
+
   const isCartLoading = authLoading || !menuReady || (isProfileComplete && !cartBootReady);
 
   return (
@@ -577,21 +610,7 @@ export default function CartPage() {
 
       <PhoneRequiredModal
         isOpen={isLoggedIn && needsPhone}
-        onComplete={async () => {
-          clearNeedsPhone();
-          await refreshAuth();
-          try {
-            const res = await fetch("/api/user", { cache: "no-store" });
-            const data = await parseJsonResponse(res);
-            if (data.success) {
-              setUserCoins(data.wallet.balance);
-              setOrderHistory(data.orders || []);
-              setSyncedPhone(data.wallet.phone || "");
-            }
-          } catch (err) {
-            console.error("Failed to refresh profile after phone save:", err);
-          }
-        }}
+        onComplete={handlePhoneComplete}
       />
     </div>
   );

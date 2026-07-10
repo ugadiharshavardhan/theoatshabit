@@ -40,6 +40,26 @@ export async function sendAdminOtpEmail(to, otp) {
   });
 }
 
+export async function sendSignupOtpEmail(to, otp) {
+  const transporter = getTransporter();
+  const from = process.env.SMTP_FROM || process.env.SMTP_USER;
+
+  await transporter.sendMail({
+    from: `"THE OH !" <${from}>`,
+    to,
+    subject: "Verify Your Email — THE OH !",
+    text: `Your email verification code is: ${otp}\n\nEnter this code to complete your sign up. This code expires in 10 minutes. If you did not request this, you can ignore this email.`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px;">
+        <h2 style="color: #011e02; margin-bottom: 8px;">THE OH ! Email Verification</h2>
+        <p style="color: #444; line-height: 1.5;">Enter this code to verify your email and complete sign up:</p>
+        <p style="font-size: 32px; font-weight: bold; letter-spacing: 8px; color: #011e02; margin: 24px 0;">${otp}</p>
+        <p style="color: #888; font-size: 13px;">This code expires in 10 minutes.</p>
+      </div>
+    `
+  });
+}
+
 export async function sendPasswordResetOtpEmail(to, otp) {
   const transporter = getTransporter();
   const from = process.env.SMTP_FROM || process.env.SMTP_USER;

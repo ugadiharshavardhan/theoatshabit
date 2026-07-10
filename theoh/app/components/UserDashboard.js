@@ -14,13 +14,12 @@ import { clearUserSessionStorage, notifySessionCleared, readUserCart, writeUserC
 import { getOrderDisplayId } from "../lib/orderNumber";
 import { normalizeProfileAddress } from "../lib/profileAddress";
 import { hasMapLinkInAddress } from "../lib/delivery";
-import { getRestaurantMapLink } from "../lib/restaurantLocation";
-import { CONTACT_EMAIL, CONTACT_LOCATION } from "../lib/contactInfo";
+import { CONTACT_EMAIL, getPublicContactLocationLabel, getPublicContactMapLink } from "../lib/contactInfo";
 import { isActiveOrderStatus, isPreviousOrderStatus, isDeliveredOrderStatus } from "../lib/orderStatus";
 import { repeatOrderItemsToCart } from "../lib/repeatOrder";
 import { notifyCartUpdate } from "./CartFloatingBar";
 import LoadingButton from "./LoadingButton";
-import { parseJsonResponse } from "@/app/lib/fetchJson";
+import { useAuth } from "../hooks/useAuth";
 import { isValidPhone, sanitizePhoneInput } from "@/app/lib/phone";
 
 function getDisplayAddress(addr) {
@@ -29,6 +28,7 @@ function getDisplayAddress(addr) {
 
 export default function UserDashboard({ userCoins, orderHistory, onFetchProfile, activePhone }) {
   const router = useRouter();
+  const { refreshAuth, clearNeedsPhone } = useAuth();
   const [authUser, setAuthUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [phoneInput, setPhoneInput] = useState("");
@@ -748,12 +748,13 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
                     <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
                       <MapPin size={14} style={{ marginTop: "2px", flexShrink: 0, color: "var(--primary-brand)" }} />
                       <a
-                        href={deskSettings ? getRestaurantMapLink(deskSettings) : "#"}
+                        href={getPublicContactMapLink()}
                         target="_blank"
                         rel="noopener noreferrer"
                         style={{ color: "#111", textDecoration: "none" }}
+                        title={`View ${getPublicContactLocationLabel(deskSettings)} on Google Maps`}
                       >
-                        {deskSettings?.restaurant_address || CONTACT_LOCATION}
+                        {getPublicContactLocationLabel(deskSettings)}
                       </a>
                     </div>
                   </div>
@@ -900,9 +901,24 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
 
       <PhoneRequiredModal
         isOpen={phoneModalOpen}
-        onComplete={async (phone) => {
+        onComplete={async (phone, saveData) => {
           setPhoneInput(phone);
           setPhoneModalOpen(false);
+
+          if (saveData?.wallet && onFetchProfileRef.current) {
+            onFetchProfileRef.current(
+              saveData.wallet.balance,
+              saveData.orders || orderHistory,
+              saveData.wallet.phone || phone,
+              saveData.wallet.favorites
+            );
+            if (typeof window !== "undefined") {
+              localStorage.setItem("theoh_coins", String(saveData.wallet.balance || 0));
+            }
+          }
+
+          await refreshAuth();
+          clearNeedsPhone();
           await loadAuthenticatedProfile();
         }}
       />

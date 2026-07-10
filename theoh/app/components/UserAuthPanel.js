@@ -6,6 +6,7 @@ import { Lock, Mail, User, Eye, EyeOff } from "lucide-react";
 import { createClient } from "@/app/lib/supabase/browser";
 import { BRAND_LOGO } from "@/app/lib/productImages";
 import LoadingButton from "./LoadingButton";
+import SignupOtpModal from "./SignupOtpModal";
 import { parseJsonResponse } from "@/app/lib/fetchJson";
 
 function getGoogleAuthErrorMessage(auth, reason) {
@@ -45,6 +46,12 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
   const [errorMsg, setErrorMsg] = useState("");
   const [oauthErrorMsg, setOauthErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
+  const [signupOtpOpen, setSignupOtpOpen] = useState(false);
+  const [signupOtpError, setSignupOtpError] = useState("");
+  const [signupOtpSuccess, setSignupOtpSuccess] = useState("");
+  const [signupOtpLoading, setSignupOtpLoading] = useState(false);
+  const [signupResendLoading, setSignupResendLoading] = useState(false);
+  const [pendingSignup, setPendingSignup] = useState(null);
 
   const isModal = variant === "modal";
   const isForgotFlow = mode.startsWith("forgot-");
@@ -75,6 +82,83 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
     setErrorMsg("");
     setOauthErrorMsg("");
     setSuccessMsg("");
+    setSignupOtpError("");
+    setSignupOtpSuccess("");
+  };
+
+  const closeSignupOtpModal = () => {
+    setSignupOtpOpen(false);
+    setSignupOtpError("");
+    setSignupOtpSuccess("");
+    setSignupOtpLoading(false);
+    setSignupResendLoading(false);
+  };
+
+  const sendSignupVerificationOtp = async ({ fullName, email, password }, { isResend = false } = {}) => {
+    const res = await fetch("/api/auth/signup/send-otp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: email.trim(),
+        password,
+        fullName: fullName.trim(),
+      }),
+    });
+    const data = await parseJsonResponse(res);
+    if (!data.success) {
+      throw new Error(data.error || "Could not send verification code.");
+    }
+
+    setPendingSignup({
+      fullName: fullName.trim(),
+      email: email.trim(),
+      password,
+    });
+    setSignupOtpOpen(true);
+    setSignupOtpSuccess(
+      isResend
+        ? "A new verification code has been sent. Use the latest email."
+        : "Verification code sent. Check your email."
+    );
+    setSignupOtpError("");
+  };
+
+  const completeSignupAfterOtp = async (otpValue) => {
+    if (!pendingSignup) {
+      throw new Error("Sign up details expired. Please try again.");
+    }
+
+    const res = await fetch("/api/auth/signup/verify-otp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: pendingSignup.email,
+        otp: otpValue,
+      }),
+    });
+    const verifyData = await parseJsonResponse(res);
+    if (!verifyData.success) {
+      throw new Error(verifyData.error || "Invalid verification code.");
+    }
+
+    const supabase = createClient();
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: pendingSignup.email,
+      password: pendingSignup.password,
+    });
+
+    if (error) throw error;
+
+    const sessionData = await validateRegisteredSession();
+    if (!sessionData.success || !sessionData.registered) {
+      await signOutIfUnregistered();
+      throw new Error("Account created but profile setup failed. Please try signing in.");
+    }
+
+    closeSignupOtpModal();
+    setPendingSignup(null);
+    setSuccessMsg("Account created successfully!");
+    onAuthenticated?.(data.user, { needsPhone: Boolean(sessionData.needsPhone) });
   };
 
   const validateRegisteredSession = async () => {
@@ -109,37 +193,16 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
           setErrorMsg("Password must be at least 6 characters.");
           return;
         }
-
-        const res = await fetch("/api/auth/register", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            email: email.trim(),
-            password,
-            fullName: fullName.trim(),
-          }),
-        });
-        const registerData = await parseJsonResponse(res);
-        if (!registerData.success) {
-          throw new Error(registerData.error || "Registration failed.");
-        }
-
-        const { data, error } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
-          password,
-        });
-
-        if (error) throw error;
-
-        const sessionData = await validateRegisteredSession();
-        if (!sessionData.success || !sessionData.registered) {
-          await signOutIfUnregistered();
-          setErrorMsg("Account created but profile setup failed. Please try signing in.");
+        if (!email.trim() || !email.includes("@")) {
+          setErrorMsg("Enter a valid email address.");
           return;
         }
 
-        setSuccessMsg("Account created successfully!");
-        onAuthenticated?.(data.user, { needsPhone: Boolean(sessionData.needsPhone) });
+        await sendSignupVerificationOtp({
+          fullName,
+          email,
+          password,
+        });
         return;
       }
 
@@ -288,6 +351,38 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
     }
   };
 
+  const handleVerifySignupOtp = async (otpValue) => {
+    if (signupOtpLoading || !pendingSignup) return;
+
+    setSignupOtpError("");
+    setSignupOtpSuccess("");
+    setSignupOtpLoading(true);
+
+    try {
+      await completeSignupAfterOtp(otpValue);
+    } catch (err) {
+      setSignupOtpError(err.message || "Verification failed.");
+    } finally {
+      setSignupOtpLoading(false);
+    }
+  };
+
+  const handleResendSignupOtp = async () => {
+    if (signupResendLoading || signupOtpLoading || !pendingSignup) return;
+
+    setSignupOtpError("");
+    setSignupOtpSuccess("");
+    setSignupResendLoading(true);
+
+    try {
+      await sendSignupVerificationOtp(pendingSignup, { isResend: true });
+    } catch (err) {
+      setSignupOtpError(err.message || "Could not resend verification code.");
+    } finally {
+      setSignupResendLoading(false);
+    }
+  };
+
   const handleGoogleSignIn = () => {
     if (googleLoading) return;
     setErrorMsg("");
@@ -313,7 +408,7 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
 
   const subtitle =
     mode === "signup"
-      ? "Sign up with your name, email, and password to access your dashboard."
+      ? "Sign up with your name, email, and password. We will verify your email with a one-time code."
       : mode === "forgot-email"
       ? "Enter your account email. We will send a one-time code if the account exists."
       : mode === "forgot-otp"
@@ -440,7 +535,7 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
                     type="submit"
                     className="btn-primary user-auth-submit-btn"
                     loading={loading}
-                    loadingText={mode === "signup" ? "Creating…" : "Signing in…"}
+                    loadingText={mode === "signup" ? "Sending code…" : "Signing in…"}
                   >
                     {mode === "signup" ? "Sign Up" : "Sign In"}
                   </LoadingButton>
@@ -601,6 +696,8 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
                   <button
                     type="button"
                     onClick={() => {
+                      closeSignupOtpModal();
+                      setPendingSignup(null);
                       setMode(mode === "signup" ? "signin" : "signup");
                       resetMessages();
                     }}
@@ -613,6 +710,18 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
           </div>
         </div>
       </div>
+
+      <SignupOtpModal
+        open={signupOtpOpen}
+        email={pendingSignup?.email || email}
+        loading={signupOtpLoading}
+        resendLoading={signupResendLoading}
+        errorMsg={signupOtpError}
+        successMsg={signupOtpSuccess}
+        onClose={closeSignupOtpModal}
+        onSubmit={handleVerifySignupOtp}
+        onResend={handleResendSignupOtp}
+      />
 
       <style jsx>{`
         .user-auth-overlay {

@@ -15,8 +15,8 @@ export default function LoginRequiredModal({ isOpen, onClose, onAuthenticated, m
         {message && <p className="login-required-message">{message}</p>}
         <UserAuthPanel
           variant="modal"
-          onAuthenticated={(user) => {
-            onAuthenticated?.(user);
+          onAuthenticated={(user, options) => {
+            onAuthenticated?.(user, options);
             onClose?.();
           }}
         />

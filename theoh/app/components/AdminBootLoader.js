@@ -1,5 +1,6 @@
 "use client";
 
+import SplashBrandTitle from "./SplashBrandTitle";
 import SafeImage from "./SafeImage";
 import { BRAND_LOGO } from "../lib/productImages";
 
@@ -25,7 +26,7 @@ export default function AdminBootLoader({ message = "Loading console…", compac
             hideOnError
           />
         </div>
-        <h1 className="admin-boot-title">THE OH !</h1>
+        <SplashBrandTitle className="splash-brand-title admin-boot-title" />
         <p className="admin-boot-subtitle">!!ఓట్స్ హాబిట్!!</p>
         <p className="admin-boot-message">{message}</p>
       </div>

@@ -503,9 +503,40 @@ export async function POST(request) {
       if (insertError) throw insertError;
     }
 
+    const walletDetails = await getWalletDetails(normalizedPhone);
+    let profileDetails = null;
+
+    if (user) {
+      const { data: profileRow } = await supabase
+        .from("user_details")
+        .select("customer_name, full_name, email, auth_provider, delivery_address, favorites")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      profileDetails = profileRow;
+    }
+
     return NextResponse.json({
       success: true,
-      message: "Profile updated successfully."
+      message: "Profile updated successfully.",
+      wallet: {
+        phone: normalizedPhone,
+        balance: walletDetails.balance || 0,
+        orderCount: walletDetails.order_count || 0,
+        customerName:
+          profileDetails?.customer_name ||
+          profileDetails?.full_name ||
+          customerName ||
+          "User",
+        fullName:
+          profileDetails?.full_name ||
+          profileDetails?.customer_name ||
+          customerName ||
+          "User",
+        email: profileDetails?.email || user?.email?.toLowerCase() || null,
+        authProvider: profileDetails?.auth_provider || "email",
+        deliveryAddress: normalizeProfileAddress(profileDetails?.delivery_address),
+        favorites: profileDetails?.favorites || favorites || [],
+      },
     });
 
   } catch (error) {

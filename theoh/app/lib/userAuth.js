@@ -29,6 +29,48 @@ export function generateOtp() {
   return String(Math.floor(100000 + Math.random() * 900000));
 }
 
+function getSignupOtpStore() {
+  if (!globalThis.__theohSignupOtpStore) {
+    globalThis.__theohSignupOtpStore = new Map();
+  }
+  return globalThis.__theohSignupOtpStore;
+}
+
+export function storeSignupOtp(email, otp, { fullName, password }) {
+  const normalized = normalizeUserEmail(email);
+  getSignupOtpStore().set(normalized, {
+    otp: String(otp).trim(),
+    expiresAt: Date.now() + OTP_TTL_MS,
+    fullName: String(fullName || "").trim(),
+    password: String(password || ""),
+  });
+}
+
+export function verifySignupOtp(email, otp) {
+  const normalized = normalizeUserEmail(email);
+  const record = getSignupOtpStore().get(normalized);
+
+  if (!record) return null;
+  if (Date.now() > record.expiresAt) {
+    getSignupOtpStore().delete(normalized);
+    return null;
+  }
+
+  if (record.otp !== String(otp).trim()) {
+    return null;
+  }
+
+  getSignupOtpStore().delete(normalized);
+  return {
+    fullName: record.fullName,
+    password: record.password,
+  };
+}
+
+export function clearSignupOtp(email) {
+  getSignupOtpStore().delete(normalizeUserEmail(email));
+}
+
 export function storePasswordResetOtp(email, otp) {
   const normalized = normalizeUserEmail(email);
   getOtpStore().set(normalized, {

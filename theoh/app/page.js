@@ -20,7 +20,7 @@ import { DEFAULT_SIZE_LABEL } from "./lib/productSizes";
 import { getCaloriesForSize } from "./lib/productCalories";
 import { getGramsForSize } from "./lib/productPortions";
 import { reconcileCartWithMenu } from "./lib/checkoutPricingShared";
-import { getRestaurantMapLink } from "./lib/restaurantLocation";
+import { CONTACT_EMAIL, getPublicContactLocationLabel, getPublicContactMapLink } from "./lib/contactInfo";
 import { getHeroVideoUrl } from "./lib/heroMedia";
 import HeroVideo from "./components/HeroVideo";
 import HeroBrandLogo from "./components/HeroBrandLogo";
@@ -29,9 +29,9 @@ import SafeImage from "./components/SafeImage";
 import HeroInteractiveText from "./components/HeroInteractiveText";
 import BrandName from "./components/BrandName";
 import { ContactPhoneIconLink, ContactInstagramIconLink, ContactEmailIconLink } from "./components/ContactIconLinks";
-import { CONTACT_EMAIL, CONTACT_LOCATION } from "./lib/contactInfo";
+import SplashBrandTitle from "./components/SplashBrandTitle";
 import { parseJsonResponse } from "./lib/fetchJson";
-import { hasCompletedAppBoot, markAppBootComplete } from "./lib/appBoot";
+import { markAppBootComplete } from "./lib/appBoot";
 import { notifyCartUpdate } from "./components/CartFloatingBar";
 import { readUserCart, writeUserCart } from "./lib/userSessionStorage";
 import {
@@ -125,9 +125,8 @@ export default function Home() {
   const [contactError, setContactError] = useState("");
   const [bootVisible, setBootVisible] = useState(true);
   const [splashFade, setSplashFade] = useState(false);
-  const [typedText, setTypedText] = useState("");
   const [showTelugu, setShowTelugu] = useState(false);
-  const [typingComplete, setTypingComplete] = useState(false);
+  const [splashAnimationComplete, setSplashAnimationComplete] = useState(false);
   const [enableMouseEffects, setEnableMouseEffects] = useState(false);
   const [appBootComplete, setAppBootComplete] = useState(false);
   const [sectionLoadersReady, setSectionLoadersReady] = useState(false);
@@ -153,6 +152,9 @@ export default function Home() {
   const isAutoScrollingRef = useRef(false);
 
   const MIN_SECTION_LOADER_MS = 400;
+  const SPLASH_TELUGU_DELAY_MS = 350;
+  const SPLASH_HOLD_AFTER_ANIMATION_MS = 650;
+  const SPLASH_FADE_OUT_MS = 1000;
   const SECTIONS_WITH_LOADER = new Set(["home", "menu"]);
 
   const shouldRetrySectionScroll = useCallback(
@@ -276,10 +278,43 @@ export default function Home() {
 
   const applyProfilePayload = (data) => {
     if (!data?.success) return;
-    setUserCoins(Number(data.wallet?.balance) || 0);
+    const balance = Number(data.wallet?.balance) || 0;
+    setUserCoins(balance);
     setOrderHistory(Array.isArray(data.orders) ? data.orders : []);
-    if (data.wallet?.phone) setSyncedPhone(data.wallet.phone);
+    if (data.wallet?.phone) {
+      setSyncedPhone(data.wallet.phone);
+      if (typeof window !== "undefined") {
+        localStorage.setItem("theoh_phone", data.wallet.phone);
+      }
+    }
     if (Array.isArray(data.wallet?.favorites)) setFavorites(data.wallet.favorites);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("theoh_coins", String(balance));
+    }
+  };
+
+  const handlePhoneComplete = async (phone, saveData) => {
+    if (saveData?.wallet) {
+      applyProfilePayload({
+        success: true,
+        wallet: saveData.wallet,
+        orders: saveData.orders || [],
+      });
+    } else if (phone && typeof window !== "undefined") {
+      localStorage.setItem("theoh_phone", phone);
+    }
+
+    const result = await refreshAuth();
+    if (result?.ok && !result.needsPhone) {
+      clearNeedsPhone();
+    }
+
+    try {
+      const res = await fetch("/api/user", { cache: "no-store" });
+      applyProfilePayload(await parseJsonResponse(res));
+    } catch (err) {
+      console.error("Failed to refresh profile after phone save:", err);
+    }
   };
 
   // Fetch menu and hydrate app before revealing the page
@@ -362,13 +397,15 @@ export default function Home() {
   useEffect(() => {
     if (authLoading) return;
 
-    if (!isProfileComplete || !user?.id) {
+    if (!user?.id) {
       setUserCoins(0);
       setOrderHistory([]);
       setSyncedPhone("");
       setCart([]);
       return;
     }
+
+    if (!isProfileComplete) return;
 
     const storedCart = readUserCart(user.id);
     setCart(menuItems.length ? reconcileCartWithMenu(storedCart, menuItems) : storedCart);
@@ -478,7 +515,7 @@ export default function Home() {
 
   const isLandingVisible = !activeDashboard && !checkoutSummary;
 
-  // First visit: full splash until boot completes. Return visits: skip splash, use section loaders.
+  // Full splash on every load; dismiss only after data is ready and the brand animation finishes.
   useLayoutEffect(() => {
     setMenuSkeletonCount(getCachedMenuSkeletonCount());
     setReserveUpcomingMarquee(getCachedUpcomingMarqueeVisible());
@@ -493,11 +530,6 @@ export default function Home() {
       }
     }
     replaceLandingSectionHistory(section);
-
-    if (hasCompletedAppBoot()) {
-      setAppBootComplete(true);
-      setBootVisible(false);
-    }
     setSectionLoadersReady(true);
   }, []);
 
@@ -538,54 +570,25 @@ export default function Home() {
     };
   }, [menuBootReady, menuSkeletonCount, menuItems.length, clientLayoutReady]);
 
-  useLayoutEffect(() => {
-    if (!hasCompletedAppBoot()) return;
-    setTypedText("THE OH !");
-    setTypingComplete(true);
+  const handleSplashTypingComplete = useCallback(() => {
     setShowTelugu(true);
-  }, []);
-
-  useLayoutEffect(() => {
-    if (hasCompletedAppBoot()) return;
-
-    setTypedText("");
-    setShowTelugu(false);
-    setTypingComplete(false);
-
-    const fullText = "THE OH !";
-    let index = 0;
-    let typeInterval = null;
-
-    const typingTimer = setTimeout(() => {
-      typeInterval = setInterval(() => {
-        index += 1;
-        setTypedText(fullText.slice(0, index));
-        if (index >= fullText.length) {
-          clearInterval(typeInterval);
-          setTypingComplete(true);
-          setTimeout(() => setShowTelugu(true), 350);
-        }
-      }, 130);
-    }, 400);
-
-    return () => {
-      clearTimeout(typingTimer);
-      if (typeInterval) clearInterval(typeInterval);
-    };
+    window.setTimeout(() => {
+      setSplashAnimationComplete(true);
+    }, SPLASH_TELUGU_DELAY_MS + SPLASH_HOLD_AFTER_ANIMATION_MS);
   }, []);
 
   useEffect(() => {
-    if (!pageBootReady || !bootVisible) return;
+    if (!pageBootReady || !bootVisible || !splashAnimationComplete) return;
 
     setSplashFade(true);
     const fadeTimer = setTimeout(() => {
       markAppBootComplete();
       setBootVisible(false);
       setAppBootComplete(true);
-    }, 1000);
+    }, SPLASH_FADE_OUT_MS);
 
     return () => clearTimeout(fadeTimer);
-  }, [pageBootReady, bootVisible]);
+  }, [pageBootReady, bootVisible, splashAnimationComplete]);
 
   useEffect(() => {
     activeSectionRef.current = activeSection;
@@ -1060,11 +1063,11 @@ export default function Home() {
     setCheckoutSummary(summary);
   };
 
-  const handleLoginSuccess = async () => {
+  const handleLoginSuccess = async (_user, options = {}) => {
     setShowLoginModal(false);
 
     const result = await refreshAuth();
-    if (!result?.ok || result.needsPhone) {
+    if (!result?.ok || result.needsPhone || options.needsPhone) {
       setPendingCartAction(null);
       setPendingCheckout(null);
       return;
@@ -1188,14 +1191,7 @@ export default function Home() {
               <div className="splash-loader-ring" />
               <SafeImage src={BRAND_LOGO} alt="THE OH !" className="splash-center-logo" hideOnError />
             </div>
-            <h1 className="splash-brand-title">
-              {typedText.split("").map((char, idx) => (
-                <span key={idx} className="splash-letter">
-                  {char === " " ? "\u00A0" : char}
-                </span>
-              ))}
-              {!typingComplete && <span className="typewriter-cursor splash-typewriter-cursor" />}
-            </h1>
+            <SplashBrandTitle animate onTypingComplete={handleSplashTypingComplete} />
             <p className={`splash-brand-telugu ${showTelugu ? "active" : ""}`}>!!ఓట్స్ హాబిట్!!</p>
           </div>
         </div>
@@ -1222,7 +1218,7 @@ export default function Home() {
         activeDashboard={activeDashboard}
         userCoins={userCoins}
         coinsLoading={bootVisible}
-        isLoggedIn={isProfileComplete}
+        isLoggedIn={isLoggedIn}
         activeSection={activeSection}
         setActiveSection={setActiveSection}
         onSectionNavigate={navigateToLandingSection}
@@ -1458,7 +1454,7 @@ export default function Home() {
                 <h2 className="about-title">Crafted for nourishment. Served with pride.</h2>
                 <div className="about-divider"></div>
                 <p className="about-desc">
-                  Every bowl is built fresh to order with premium oats, fruit, nuts, and clean add-ons layered with care. At <BrandName />, we believe food should taste as good as it makes you feel: honest ingredients, satisfying flavour, and steady energy that carries you through the day.
+                  Every bowl is built fresh to order with premium oats, fruit, nuts, and clean add-ons layered with care. At THE OH !, we believe food should taste as good as it makes you feel: honest ingredients, satisfying flavour, and steady energy that carries you through the day.
                 </p>
                 <p className="about-desc">
                   We thoughtfully combine premium quality selections, including fresh fruits, natural sweeteners, and seasonal items. Building an oats habit supports steady energy, better digestion, and wholesome nourishment in every bite.
@@ -1500,12 +1496,14 @@ export default function Home() {
                   <div className="info-row">
                     <MapPin size={18} className="icon-gold" />
                     <a
-                      href={settings ? getRestaurantMapLink(settings) : "#"}
+                      href={getPublicContactMapLink()}
                       target="_blank"
                       rel="noopener noreferrer"
-                      style={{ color: "inherit", textDecoration: "none" }}
+                      className="contact-location-link"
+                      title={`View ${getPublicContactLocationLabel(settings)} on Google Maps`}
+                      aria-label={`Open ${getPublicContactLocationLabel(settings)} in Google Maps`}
                     >
-                      {settings?.restaurant_address || CONTACT_LOCATION}
+                      {getPublicContactLocationLabel(settings)}
                     </a>
                   </div>
                 </div>
@@ -1645,17 +1643,7 @@ export default function Home() {
 
       <PhoneRequiredModal
         isOpen={isLoggedIn && needsPhone}
-        onComplete={async () => {
-          clearNeedsPhone();
-          await refreshAuth();
-          try {
-            const res = await fetch("/api/user", { cache: "no-store" });
-            const data = await parseJsonResponse(res);
-            applyProfilePayload(data);
-          } catch (err) {
-            console.error("Failed to refresh profile after phone save:", err);
-          }
-        }}
+        onComplete={handlePhoneComplete}
       />
 
       {appAlert && (

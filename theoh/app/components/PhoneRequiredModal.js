@@ -40,7 +40,7 @@ export default function PhoneRequiredModal({ isOpen, onComplete }) {
       if (typeof window !== "undefined") {
         localStorage.setItem("theoh_phone", phoneToSave);
       }
-      onComplete?.(phoneToSave);
+      onComplete?.(phoneToSave, data);
     } catch (err) {
       setErrorMsg(err.message || "Failed to save phone number.");
     } finally {

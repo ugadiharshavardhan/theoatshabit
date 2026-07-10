@@ -1158,7 +1158,7 @@ export default function AdminDashboard({
                 priority
               />
             </div>
-            <p className="login-brand-tagline">Premium Oats &amp; Habits</p>
+            <p className="login-brand-tagline">Oats &amp; Habits</p>
           </div>
 
           <div className="login-form-panel">
@@ -4709,16 +4709,20 @@ export default function AdminDashboard({
           cursor: pointer !important;
         }
         .form-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 15px; }
-        .stock-toggle-pill {
-          border: none;
-          padding: 4px 10px;
-          border-radius: 20px;
-          font-size: 11px;
-          font-weight: 600;
-          cursor: pointer;
+        :global(.admin-console-layout button.stock-toggle-pill.active) {
+          background: rgba(46, 125, 50, 0.28);
+          color: #A5D6A7;
+          border-color: rgba(67, 160, 71, 0.55);
         }
-        .stock-toggle-pill.active { background: rgba(46, 125, 50, 0.2); color: #4CAF50; }
-        .stock-toggle-pill.sold-out { background: rgba(255, 77, 79, 0.1); color: #ff4d4f; }
+        :global(.admin-console-layout button.stock-toggle-pill.sold-out) {
+          background: rgba(198, 40, 40, 0.22);
+          color: #EF9A9A;
+          border-color: rgba(229, 57, 53, 0.5);
+        }
+        :global(.admin-console-layout button.stock-toggle-pill.active .loading-btn-label),
+        :global(.admin-console-layout button.stock-toggle-pill.sold-out .loading-btn-label) {
+          -webkit-text-fill-color: currentColor;
+        }
 
         /* Product image upload — custom file picker for dark admin UI */
         :global(.product-image-upload) {
