@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { DEFAULT_SIZE_LABEL } from "../lib/productSizes";
-import { getCaloriesForSize } from "../lib/productCalories";
+import { getCaloriesForSize, getAddonServingCalories, ADDON_PORTION_GRAMS } from "../lib/productCalories";
 import { resolveProductImage } from "../lib/productImages";
 import SafeImage from "./SafeImage";
 import { lookupAddonCalories } from "../lib/addonCalories";
@@ -205,10 +205,13 @@ export default function ProductDetailsModal({
                   {addonsList.map((addon) => {
                     const isChecked = selectedAddons.some(a => a.name === addon.name);
                     const caloriesPer100g = addon.calories ?? lookupAddonCalories(addon.name);
+                    const portionGrams = addon.grams != null ? parseInt(addon.grams, 10) : ADDON_PORTION_GRAMS;
                     const resolvedAddon = {
                       ...addon,
+                      grams: Number.isFinite(portionGrams) && portionGrams > 0 ? portionGrams : ADDON_PORTION_GRAMS,
                       calories: caloriesPer100g ?? addon.calories ?? null
                     };
+                    const servingKcal = getAddonServingCalories(resolvedAddon);
                     return (
                       <div 
                         key={addon.id || addon.name} 
@@ -221,9 +224,10 @@ export default function ProductDetailsModal({
                         <div className="addon-info">
                           <span className="addon-name">{addon.name}</span>
                           <span className="addon-price">+₹{addon.price.toFixed(2)}</span>
-                          {caloriesPer100g != null && (
-                            <span className="addon-calories">{Math.round(caloriesPer100g)} kcal / 100g</span>
-                          )}
+                          <span className="addon-calories">
+                            {resolvedAddon.grams}g
+                            {caloriesPer100g != null ? ` · ${servingKcal} kcal` : ""}
+                          </span>
                         </div>
                       </div>
                     );

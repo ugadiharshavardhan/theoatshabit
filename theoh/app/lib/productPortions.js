@@ -1,8 +1,8 @@
 import { SIZE_LABELS, DEFAULT_SIZE_LABEL } from "./productSizes";
 import { getCaloriesForSize, getCartLineCalories } from "./productCalories";
 
-/** Default serving grams when admin has not configured per-size portions */
-export const DEFAULT_SIZE_GRAMS = [200, 300, 400];
+/** Default serving grams when admin has not configured per-size portions (oats S/M/L) */
+export const DEFAULT_SIZE_GRAMS = [120, 180, 210];
 
 export function parseSizeGrams(sizeGramsRaw) {
   if (!sizeGramsRaw || !String(sizeGramsRaw).trim()) {

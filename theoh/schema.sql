@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS product_addons (
     name VARCHAR(255) NOT NULL,
     price DECIMAL(10, 2) NOT NULL,
     calories DECIMAL(10, 2),
+    grams INTEGER NOT NULL DEFAULT 30,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 

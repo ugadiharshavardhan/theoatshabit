@@ -162,13 +162,6 @@ export async function GET(request) {
     // Map products list to display nested categories name and parse subCategory
     const products = (productsRes.data || []).map(p => {
       const { cleanDescription, subCategory, sizePricesRaw, sizeGramsRaw } = parseDescriptionParts(p.description || "");
-      let resolvedSubCategory = subCategory;
-      if (
-        resolvedSubCategory === "regular" &&
-        (p.name === "High Protein Oats Chocolate" || p.name === "All Mix Oats (Fruits & Nuts)")
-      ) {
-        resolvedSubCategory = "oats signature";
-      }
       const sizes = enrichSizesWithPortions(
         enrichSizesWithCalories(parseSizePrices(sizePricesRaw, p.price), p.calories),
         p.calories,
@@ -177,7 +170,7 @@ export async function GET(request) {
       return {
         ...p,
         description: cleanDescription,
-        subCategory: resolvedSubCategory,
+        subCategory,
         sizePricesRaw: sizePricesRaw || extractSizePricesRaw(p.description || ""),
         sizeGramsRaw: sizeGramsRaw || extractSizeGramsRaw(p.description || ""),
         sizes,
@@ -525,11 +518,15 @@ export async function POST(request) {
           const { data: allCats, error: catError } = await supabase.from("categories").select("id");
           if (catError) throw catError;
           const resolvedCalories = body.addon.calories ?? lookupAddonCalories(body.addon.name) ?? null;
+          const resolvedGrams = body.addon.grams != null && body.addon.grams !== ""
+            ? parseInt(body.addon.grams, 10)
+            : 30;
           const inserts = allCats.map(c => ({
             category_id: c.id,
             name: body.addon.name,
             price: body.addon.price,
-            calories: resolvedCalories
+            calories: resolvedCalories,
+            grams: Number.isFinite(resolvedGrams) && resolvedGrams > 0 ? resolvedGrams : 30
           }));
           const { error } = await supabase.from("product_addons").insert(inserts);
           if (error) throw error;
@@ -541,12 +538,16 @@ export async function POST(request) {
       }
       case "addon-update": {
         if (body.ids && Array.isArray(body.ids)) {
+          const resolvedGrams = body.addon.grams != null && body.addon.grams !== ""
+            ? parseInt(body.addon.grams, 10)
+            : 30;
           const { error } = await supabase
             .from("product_addons")
             .update({
               name: body.addon.name,
               price: body.addon.price,
-              calories: body.addon.calories ?? lookupAddonCalories(body.addon.name) ?? null
+              calories: body.addon.calories ?? lookupAddonCalories(body.addon.name) ?? null,
+              grams: Number.isFinite(resolvedGrams) && resolvedGrams > 0 ? resolvedGrams : 30
             })
             .in("id", body.ids);
           if (error) throw error;

@@ -31,7 +31,8 @@ export async function getMenu() {
           id,
           name,
           price,
-          calories
+          calories,
+          grams
         )
       )
     `)
@@ -45,13 +46,6 @@ export async function getMenu() {
   // Format database records to match the frontend expectations
   return data.map((item) => {
     const { cleanDescription, subCategory, sizePricesRaw, sizeGramsRaw } = parseDescriptionParts(item.description || "");
-    let resolvedSubCategory = subCategory;
-    if (
-      resolvedSubCategory === "regular" &&
-      (item.name === "High Protein Oats Chocolate" || item.name === "All Mix Oats (Fruits & Nuts)")
-    ) {
-      resolvedSubCategory = "oats signature";
-    }
 
     const sizes = enrichSizesWithPortions(
       enrichSizesWithCalories(parseSizePrices(sizePricesRaw, item.price), item.calories),
@@ -70,7 +64,7 @@ export async function getMenu() {
       rating: parseFloat(item.rating || 4.8),
       category: item.categories?.name || "Oats",
       description: cleanDescription,
-      subCategory: resolvedSubCategory,
+      subCategory,
       image: resolveProductImage(item.image, item.categories?.name, item.name),
       inStock: item.in_stock !== false && (item.quantity == null || item.quantity > 0),
       quantity: item.quantity != null ? parseInt(item.quantity, 10) : null,
@@ -83,6 +77,7 @@ export async function getMenu() {
         id: addon.id,
         name: addon.name,
         price: parseFloat(addon.price),
+        grams: addon.grams != null ? parseInt(addon.grams, 10) : 30,
         calories:
           addon.calories != null
             ? parseFloat(addon.calories)
@@ -913,11 +908,18 @@ export async function deleteCategory(id) {
  * Create a product addon.
  */
 export async function createAddon(addon) {
-  const { category_id, name, price, calories } = addon;
+  const { category_id, name, price, calories, grams } = addon;
   const resolvedCalories = calories ?? lookupAddonCalories(name) ?? null;
+  const resolvedGrams = grams != null && grams !== "" ? parseInt(grams, 10) : 30;
   const { data, error } = await supabase
     .from("product_addons")
-    .insert({ category_id, name, price, calories: resolvedCalories })
+    .insert({
+      category_id,
+      name,
+      price,
+      calories: resolvedCalories,
+      grams: Number.isFinite(resolvedGrams) && resolvedGrams > 0 ? resolvedGrams : 30
+    })
     .select()
     .single();
 
@@ -929,11 +931,18 @@ export async function createAddon(addon) {
  * Update a product addon.
  */
 export async function updateAddon(id, addon) {
-  const { category_id, name, price, calories } = addon;
+  const { category_id, name, price, calories, grams } = addon;
   const resolvedCalories = calories ?? lookupAddonCalories(name) ?? null;
+  const payload = { category_id, name, price, calories: resolvedCalories };
+  if (grams != null && grams !== "") {
+    const resolvedGrams = parseInt(grams, 10);
+    payload.grams = Number.isFinite(resolvedGrams) && resolvedGrams > 0 ? resolvedGrams : 30;
+  } else {
+    payload.grams = 30;
+  }
   const { data, error } = await supabase
     .from("product_addons")
-    .update({ category_id, name, price, calories: resolvedCalories })
+    .update(payload)
     .eq("id", id)
     .select()
     .single();

@@ -799,7 +799,7 @@ export default function AdminDashboard({
         description: productForm.description,
         image: productForm.image,
         in_stock: productForm.in_stock,
-        quantity: parseInt(productForm.quantity ?? 100, 10),
+        quantity: productForm.in_stock ? 100 : 0,
         subCategory: productForm.subCategory || "regular",
         protein: parseFloat(productForm.protein || 0),
         carbohydrates: parseFloat(productForm.carbohydrates || 0),
@@ -919,6 +919,9 @@ export default function AdminDashboard({
       addon: {
         name: addonForm.name,
         price: parseFloat(addonForm.price),
+        grams: addonForm.grams === "" || addonForm.grams == null
+          ? 30
+          : parseInt(addonForm.grams, 10),
         calories: addonForm.calories === "" || addonForm.calories == null
           ? lookupAddonCalories(addonForm.name)
           : parseFloat(addonForm.calories)
@@ -2051,7 +2054,6 @@ export default function AdminDashboard({
                       <th>Category</th>
                       <th>Size Prices (₹)</th>
                       <th>Calories</th>
-                      <th>Qty</th>
                       <th>Stock status</th>
                       <th>Actions</th>
                     </tr>
@@ -2070,11 +2072,6 @@ export default function AdminDashboard({
                               M: {getCaloriesForSize(prod.calories, "Medium")} · L: {getCaloriesForSize(prod.calories, "Large")}
                             </span>
                           )}
-                        </td>
-                        <td>
-                          <span style={{ fontWeight: 600, color: (prod.quantity ?? 0) <= 0 ? "#EF9A9A" : "#A5D6A7" }}>
-                            {prod.quantity ?? "—"}
-                          </span>
                         </td>
                         <td>
                           <LoadingButton
@@ -2225,17 +2222,6 @@ export default function AdminDashboard({
                       </div>
                     )}
                     <div className="checkbox-group" style={{ margin: "15px 0" }}>
-                      <div className="input-group" style={{ marginBottom: "12px" }}>
-                        <label>Available Quantity (units in kitchen)</label>
-                        <input
-                          type="number"
-                          min="0"
-                          step="1"
-                          value={productForm.quantity ?? 100}
-                          onChange={(e) => setProductForm({ ...productForm, quantity: e.target.value })}
-                          required
-                        />
-                      </div>
                       <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", cursor: "pointer" }}>
                         <input type="checkbox" checked={productForm.in_stock} onChange={(e)=>setProductForm({...productForm, in_stock: e.target.checked})} />
                         Is Available in Kitchen
@@ -2349,7 +2335,7 @@ export default function AdminDashboard({
                   />
                 </div>
               </div>
-              <button className="btn-primary" onClick={() => setAddonForm({ mode: "create", category_id: "all", name: "", price: "", calories: "" })}>
+              <button className="btn-primary" onClick={() => setAddonForm({ mode: "create", category_id: "all", name: "", price: "", calories: "", grams: 30 })}>
                 <Plus size={16} /> Add Addon option
               </button>
             </div>
@@ -2364,6 +2350,7 @@ export default function AdminDashboard({
                       <th>Category Attachment</th>
                       <th>Addon Name</th>
                       <th>Price Upgrade</th>
+                      <th>Portion</th>
                       <th>Calories / 100g</th>
                       <th>Actions</th>
                     </tr>
@@ -2376,6 +2363,7 @@ export default function AdminDashboard({
                           <td>{add.category_id === "all" || !add.category_id ? "All Categories" : (linkedCategory ? linkedCategory.name : `Category ID ${add.category_id}`)}</td>
                           <td><strong>{add.name}</strong></td>
                           <td>+₹{formatPrice(add?.price)}</td>
+                          <td>{add.grams != null ? `${add.grams}g` : "30g"}</td>
                           <td>{add.calories != null ? `${parseFloat(add.calories)} kcal` : "—"}</td>
                           <td>
                             <div style={{ display: "flex", gap: "8px" }}>
@@ -2432,16 +2420,29 @@ export default function AdminDashboard({
                         <input type="number" step="0.01" value={addonForm.price} onChange={(e)=>setAddonForm({...addonForm, price: e.target.value})} required />
                       </div>
                     </div>
-                    <div className="input-group" style={{ marginTop: "15px" }}>
-                      <label>Avg Calories per 100g</label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        min="0"
-                        value={addonForm.calories ?? ""}
-                        onChange={(e)=>setAddonForm({...addonForm, calories: e.target.value})}
-                        placeholder="e.g. 52 for Apple"
-                      />
+                    <div className="form-row" style={{ marginTop: "15px" }}>
+                      <div className="input-group">
+                        <label>Portion (g)</label>
+                        <input
+                          type="number"
+                          min="1"
+                          step="1"
+                          value={addonForm.grams ?? 30}
+                          onChange={(e)=>setAddonForm({...addonForm, grams: e.target.value})}
+                          required
+                        />
+                      </div>
+                      <div className="input-group">
+                        <label>Avg Calories per 100g</label>
+                        <input
+                          type="number"
+                          step="0.1"
+                          min="0"
+                          value={addonForm.calories ?? ""}
+                          onChange={(e)=>setAddonForm({...addonForm, calories: e.target.value})}
+                          placeholder="e.g. 52 for Apple"
+                        />
+                      </div>
                     </div>
                     <div className="form-actions" style={{ marginTop: "20px" }}>
                       <button type="button" className="btn-secondary" onClick={()=>setAddonForm(null)}>Cancel</button>

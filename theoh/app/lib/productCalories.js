@@ -48,12 +48,14 @@ export function formatCaloriesRange(baseCalories, sizes = []) {
 }
 
 /** Estimated grams per add-on topping when showing cart calories */
-export const ADDON_PORTION_GRAMS = 40;
+export const ADDON_PORTION_GRAMS = 30;
 
 export function getAddonServingCalories(addon) {
   const per100 = parseFloat(addon?.calories);
   if (!Number.isFinite(per100)) return 0;
-  return Math.round((per100 / 100) * ADDON_PORTION_GRAMS);
+  const grams = parseInt(addon?.grams, 10);
+  const portion = Number.isFinite(grams) && grams > 0 ? grams : ADDON_PORTION_GRAMS;
+  return Math.round((per100 / 100) * portion);
 }
 
 export function getCartLineCalories(item) {
