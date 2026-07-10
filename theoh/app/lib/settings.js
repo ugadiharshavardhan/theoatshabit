@@ -44,3 +44,19 @@ export function formatDeliveryPricingLabel(settings = {}) {
   const { baseKm, baseFee, extraKmPrice } = getDeliveryPricingSettings(settings);
   return `up to ${baseKm} km ₹${baseFee}, +₹${extraKmPrice}/km beyond`;
 }
+
+function isSettingEnabled(settings, key, defaultValue = true) {
+  const raw = getSettingValue(settings, key);
+  if (raw === null) return defaultValue;
+  return !["false", "0", "no", "off"].includes(raw.toLowerCase());
+}
+
+/** Whether item/addon calorie labels are shown on the storefront and admin lists. */
+export function isCaloriesDisplayEnabled(settings = {}) {
+  return isSettingEnabled(settings, "show_calories", true);
+}
+
+/** Whether item/addon gram/portion labels are shown on the storefront and admin lists. */
+export function isGramsDisplayEnabled(settings = {}) {
+  return isSettingEnabled(settings, "show_grams", true);
+}

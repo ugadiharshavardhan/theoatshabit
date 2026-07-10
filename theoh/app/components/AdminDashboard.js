@@ -343,9 +343,48 @@ export default function AdminDashboard({
     hero_audio_url: "",
     delivery_base_km: "3",
     delivery_base_fee: "100",
-    delivery_extra_km_price: "15"
+    delivery_extra_km_price: "15",
+    show_calories: "true",
+    show_grams: "true"
   });
   const settingsDirtyRef = useRef(false);
+
+  const showCalories = settingsState.show_calories !== "false";
+  const showGrams = settingsState.show_grams !== "false";
+
+  const handleCatalogDisplayToggle = async (key) => {
+    const next = settingsState[key] === "false" ? "true" : "false";
+    setSettingsState((prev) => ({ ...prev, [key]: next }));
+    await executeAction(
+      { action: "settings-update", settings: { [key]: next } },
+      `settings-toggle-${key}`
+    );
+  };
+
+  const renderCatalogDisplayToggles = () => (
+    <div className="catalog-display-toggles" style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+      <button
+        type="button"
+        className={`catalog-display-toggle ${showCalories ? "is-on" : "is-off"}`}
+        onClick={() => handleCatalogDisplayToggle("show_calories")}
+        disabled={isActionLoading("settings-toggle-show_calories")}
+        aria-pressed={showCalories}
+      >
+        <span className="catalog-display-toggle-label">Calories</span>
+        <span className="catalog-display-toggle-state">{showCalories ? "ON" : "OFF"}</span>
+      </button>
+      <button
+        type="button"
+        className={`catalog-display-toggle ${showGrams ? "is-on" : "is-off"}`}
+        onClick={() => handleCatalogDisplayToggle("show_grams")}
+        disabled={isActionLoading("settings-toggle-show_grams")}
+        aria-pressed={showGrams}
+      >
+        <span className="catalog-display-toggle-label">Grams</span>
+        <span className="catalog-display-toggle-state">{showGrams ? "ON" : "OFF"}</span>
+      </button>
+    </div>
+  );
 
   const configuredTimeSlots = useMemo(
     () =>
@@ -475,7 +514,9 @@ export default function AdminDashboard({
         hero_audio_url: settings.hero_audio_url ?? prev.hero_audio_url,
         delivery_base_km: settings.delivery_base_km ?? prev.delivery_base_km,
         delivery_base_fee: settings.delivery_base_fee ?? prev.delivery_base_fee,
-        delivery_extra_km_price: settings.delivery_extra_km_price ?? prev.delivery_extra_km_price
+        delivery_extra_km_price: settings.delivery_extra_km_price ?? prev.delivery_extra_km_price,
+        show_calories: settings.show_calories ?? prev.show_calories,
+        show_grams: settings.show_grams ?? prev.show_grams
       }));
     }
   }, [settings]);
@@ -2045,16 +2086,19 @@ export default function AdminDashboard({
             ======================================================== */}
         {activeTab === "products" && (
           <div className="console-tab-pane">
-            <div className="tab-actions-bar" style={{ display: "flex", justifySpace: "between", marginBottom: "20px", alignItems: "center" }}>
-              <div className="search-box-wrapper" style={{ display: "flex", alignItems: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "6px", padding: "5px 12px", width: "300px" }}>
-                <Search size={14} className="text-muted" style={{ marginRight: "10px" }} />
-                <input 
-                  type="text" 
-                  placeholder="Search Items..." 
-                  value={productSearch}
-                  onChange={(e) => setProductSearch(e.target.value)}
-                  style={{ border: "none", background: "transparent", color: "#fff", outline: "none", width: "100%", fontSize: "13px" }}
-                />
+            <div className="tab-actions-bar" style={{ display: "flex", justifyContent: "space-between", marginBottom: "20px", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+                <div className="search-box-wrapper" style={{ display: "flex", alignItems: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "6px", padding: "5px 12px", width: "300px" }}>
+                  <Search size={14} className="text-muted" style={{ marginRight: "10px" }} />
+                  <input 
+                    type="text" 
+                    placeholder="Search Items..." 
+                    value={productSearch}
+                    onChange={(e) => setProductSearch(e.target.value)}
+                    style={{ border: "none", background: "transparent", color: "#fff", outline: "none", width: "100%", fontSize: "13px" }}
+                  />
+                </div>
+                {renderCatalogDisplayToggles()}
               </div>
               <button className="btn-primary" onClick={() => { setProductImageUploading(false); setProductForm({ mode: "create", name: "", price: "", sizePricesRaw: "", sizeGramsRaw: "120,180,210", category_id: productCategories[0]?.id || categories.find((c) => !isAddonGroupCategory(c.name))?.id || 1, calories: "", rating: "4.8", description: "", image: "", in_stock: true, quantity: 100, subCategory: "regular", protein: "", carbohydrates: "", fats: "", ingredients: "" }); }}>
                 <Plus size={16} /> Add Item
@@ -2072,7 +2116,8 @@ export default function AdminDashboard({
                       <th>Name</th>
                       <th>Category</th>
                       <th>Size Prices (₹)</th>
-                      <th>Calories</th>
+                      {showCalories && <th>Calories</th>}
+                      {showGrams && <th>Grams</th>}
                       <th>Stock status</th>
                       <th>Actions</th>
                     </tr>
@@ -2084,14 +2129,23 @@ export default function AdminDashboard({
                         <td><strong>{prod.name}</strong></td>
                         <td>{prod.categoryName}</td>
                         <td>{prod.sizePricesRaw || prod.sizes?.map((s) => s.price).join(", ") || formatPrice(prod?.price)}</td>
-                        <td>
-                          {prod.calories} kcal (S)
-                          {prod.calories != null && (
-                            <span className="text-muted" style={{ display: "block", fontSize: "11px" }}>
-                              M: {getCaloriesForSize(prod.calories, "Medium")} · L: {getCaloriesForSize(prod.calories, "Large")}
-                            </span>
-                          )}
-                        </td>
+                        {showCalories && (
+                          <td>
+                            {prod.calories} kcal (S)
+                            {prod.calories != null && (
+                              <span className="text-muted" style={{ display: "block", fontSize: "11px" }}>
+                                M: {getCaloriesForSize(prod.calories, "Medium")} · L: {getCaloriesForSize(prod.calories, "Large")}
+                              </span>
+                            )}
+                          </td>
+                        )}
+                        {showGrams && (
+                          <td>
+                            {prod.sizeGramsRaw ||
+                              prod.sizes?.map((s) => s.grams).filter((g) => g != null).join(", ") ||
+                              "—"}
+                          </td>
+                        )}
                         <td>
                           <LoadingButton
                             onClick={() => handleStockToggle(prod)}
@@ -2353,6 +2407,7 @@ export default function AdminDashboard({
                     style={{ border: "none", background: "transparent", color: "#fff", outline: "none", width: "100%", fontSize: "13px" }}
                   />
                 </div>
+                {renderCatalogDisplayToggles()}
                 <select
                   value={addonCategoryFilter}
                   onChange={(e) => setAddonCategoryFilter(e.target.value)}
@@ -2437,8 +2492,8 @@ export default function AdminDashboard({
                       <th>Category</th>
                       <th>Addon Name</th>
                       <th>Price Upgrade</th>
-                      <th>Portion</th>
-                      <th>Calories / 100g</th>
+                      {showGrams && <th>Portion</th>}
+                      {showCalories && <th>Calories / 100g</th>}
                       <th>Actions</th>
                     </tr>
                   </thead>
@@ -2466,8 +2521,8 @@ export default function AdminDashboard({
                           </td>
                           <td><strong>{add.name}</strong></td>
                           <td>+₹{formatPrice(add?.price)}</td>
-                          <td>{add.grams != null ? `${add.grams}g` : "30g"}</td>
-                          <td>{add.calories != null ? `${parseFloat(add.calories)} kcal` : "—"}</td>
+                          {showGrams && <td>{add.grams != null ? `${add.grams}g` : "30g"}</td>}
+                          {showCalories && <td>{add.calories != null ? `${parseFloat(add.calories)} kcal` : "—"}</td>}
                           <td>
                             <div style={{ display: "flex", gap: "8px" }}>
                               <button className="icon-action-btn edit" onClick={() => setAddonForm({ mode: "edit", id: add.id, ...add, grams: add.grams ?? 30 })}>Edit</button>
@@ -4196,6 +4251,12 @@ export default function AdminDashboard({
           justify-content: space-between;
           align-items: center;
           margin-bottom: 30px;
+          gap: 16px;
+        }
+        .header-actions {
+          display: flex;
+          align-items: center;
+          flex-shrink: 0;
         }
         .header-subtitle-tag {
           font-size: 10px;
@@ -4208,31 +4269,6 @@ export default function AdminDashboard({
           font-size: 28px;
           margin-top: 2px;
           color: #fff;
-        }
-        .refresh-sync-btn {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          padding: 6px 12px;
-          border-radius: 4px;
-          background: rgba(255,255,255,0.05);
-          border: 1px solid rgba(255,255,255,0.1);
-          color: #fff;
-          font-size: 11px;
-          font-weight: 600;
-          cursor: pointer;
-          transition: opacity 0.2s ease;
-        }
-        .refresh-sync-btn:disabled {
-          opacity: 0.75;
-          cursor: wait;
-        }
-        .refresh-sync-btn.syncing .refresh-sync-icon {
-          animation: refresh-spin 0.85s linear infinite;
-        }
-        @keyframes refresh-spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
         }
         .analytics-overview-row {
           display: grid;

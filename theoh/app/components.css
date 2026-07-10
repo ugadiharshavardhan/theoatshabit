@@ -7941,6 +7941,120 @@ textarea {
   cursor: wait;
 }
 
+/* Sync Live Data — LoadingButton is a child component, so styles must be global */
+.admin-console-layout button.refresh-sync-btn,
+.admin-console-layout button.loading-btn.refresh-sync-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  padding: 8px 14px !important;
+  border-radius: 8px !important;
+  background: rgba(255, 255, 255, 0.1) !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+  color: #ffffff !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.03em !important;
+  cursor: pointer !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+
+.admin-console-layout button.refresh-sync-btn .loading-btn-label,
+.admin-console-layout button.refresh-sync-btn .loading-btn-label span,
+.admin-console-layout button.refresh-sync-btn svg,
+.admin-console-layout button.refresh-sync-btn .refresh-sync-icon {
+  color: #ffffff !important;
+  stroke: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  opacity: 1 !important;
+}
+
+.admin-console-layout button.refresh-sync-btn:hover:not(:disabled) {
+  background: rgba(46, 125, 50, 0.35) !important;
+  border-color: rgba(165, 214, 167, 0.7) !important;
+}
+
+.admin-console-layout button.refresh-sync-btn:disabled,
+.admin-console-layout button.refresh-sync-btn.syncing {
+  opacity: 0.85 !important;
+  cursor: wait !important;
+}
+
+.admin-console-layout button.refresh-sync-btn.syncing .refresh-sync-icon,
+.admin-console-layout button.refresh-sync-btn.syncing .loading-btn-spinner {
+  animation: admin-refresh-spin 0.85s linear infinite;
+}
+
+@keyframes admin-refresh-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Calories / Grams display toggles */
+.admin-console-layout .catalog-display-toggles {
+  display: flex !important;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.admin-console-layout button.catalog-display-toggle {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  padding: 7px 12px !important;
+  border-radius: 999px !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.35) !important;
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: #ffffff !important;
+  cursor: pointer !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.03em !important;
+  line-height: 1 !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+
+.admin-console-layout button.catalog-display-toggle .catalog-display-toggle-label,
+.admin-console-layout button.catalog-display-toggle .catalog-display-toggle-state {
+  color: inherit !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+
+.admin-console-layout button.catalog-display-toggle .catalog-display-toggle-state {
+  min-width: 36px;
+  text-align: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.35);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.admin-console-layout button.catalog-display-toggle.is-on {
+  border-color: rgba(67, 160, 71, 0.85) !important;
+  background: rgba(46, 125, 50, 0.4) !important;
+  color: #c8e6c9 !important;
+}
+
+.admin-console-layout button.catalog-display-toggle.is-off {
+  border-color: rgba(229, 57, 53, 0.7) !important;
+  background: rgba(198, 40, 40, 0.28) !important;
+  color: #ffcdd2 !important;
+}
+
+.admin-console-layout button.catalog-display-toggle:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.admin-console-layout button.catalog-display-toggle:disabled {
+  opacity: 0.65 !important;
+  cursor: wait !important;
+}
+
 /* Profile page mobile — narrower inputs and buttons only */
 @media (max-width: 768px) {
   .profile-page-main .dashboard-phone-row,

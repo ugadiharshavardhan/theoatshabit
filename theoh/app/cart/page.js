@@ -9,7 +9,7 @@ import LoginRequiredModal from "../components/LoginRequiredModal";
 import PhoneRequiredModal from "../components/PhoneRequiredModal";
 import { useAuth } from "../hooks/useAuth";
 import { ShoppingBag, ArrowRight, ExternalLink } from "lucide-react";
-import { getSettingNumber, hasSettingsLoaded, canRedeemCoins } from "../lib/settings";
+import { getSettingNumber, hasSettingsLoaded, canRedeemCoins, isCaloriesDisplayEnabled, isGramsDisplayEnabled } from "../lib/settings";
 import { isValidPhone, getStoredPhone, getPhoneLast10 } from "../lib/phone";
 import { useRouter } from "next/navigation";
 import { DEFAULT_SIZE_LABEL } from "../lib/productSizes";
@@ -590,6 +590,8 @@ export default function CartPage() {
         <ProductDetailsModal
           item={selectedItem}
           cartLine={cartEditIndex != null ? cart[cartEditIndex] : null}
+          showCalories={isCaloriesDisplayEnabled(settings)}
+          showGrams={isGramsDisplayEnabled(settings)}
           onClose={() => {
             setSelectedItem(null);
             setCartEditIndex(null);

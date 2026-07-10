@@ -14,12 +14,12 @@ import {
 import { X, Plus, Minus } from "lucide-react";
 import { useOverlayBack, dismissOverlayHistory } from "../lib/overlayHistory";
 
-function formatSizeCustomerGets(sizeOption, baseCalories) {
+function formatSizeCustomerGets(sizeOption, baseCalories, { showCalories = true, showGrams = true } = {}) {
   const calories =
     sizeOption.calories ?? getCaloriesForSize(baseCalories, sizeOption.label);
   const parts = [];
-  if (calories != null) parts.push(`${calories} kcal`);
-  if (sizeOption.grams != null) parts.push(`${sizeOption.grams}g`);
+  if (showCalories && calories != null) parts.push(`${calories} kcal`);
+  if (showGrams && sizeOption.grams != null) parts.push(`${sizeOption.grams}g`);
   return parts.length ? parts.join(" · ") : null;
 }
 
@@ -41,6 +41,8 @@ export default function ProductDetailsModal({
   onUpdateCartLine = null,
   initialSizeLabel = null,
   manageHistory = true,
+  showCalories = true,
+  showGrams = true,
 }) {
   const [activeTab, setActiveTab] = useState("nutrition");
   const [quantity, setQuantity] = useState(1);
@@ -208,7 +210,10 @@ export default function ProductDetailsModal({
                 <h4 className="details-size-heading">Choose Size</h4>
                 <div className="details-size-options">
                   {sizes.map((sizeOption) => {
-                    const customerGets = formatSizeCustomerGets(sizeOption, item.calories);
+                    const customerGets = formatSizeCustomerGets(sizeOption, item.calories, {
+                      showCalories,
+                      showGrams
+                    });
                     return (
                       <button
                         key={sizeOption.label}
@@ -255,10 +260,16 @@ export default function ProductDetailsModal({
                             <div className="addon-info">
                               <span className="addon-name">{addon.name}</span>
                               <span className="addon-price">+₹{Number(addon.price).toFixed(0)}</span>
-                              <span className="addon-calories">
-                                {resolved.grams}g
-                                {resolved.calories != null ? ` · ${servingKcal} kcal` : ""}
-                              </span>
+                              {(showGrams || (showCalories && resolved.calories != null)) && (
+                                <span className="addon-calories">
+                                  {[
+                                    showGrams ? `${resolved.grams}g` : null,
+                                    showCalories && resolved.calories != null ? `${servingKcal} kcal` : null
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </span>
+                              )}
                             </div>
                             <div className="addon-qty-selector" onClick={(e) => e.stopPropagation()}>
                               <button

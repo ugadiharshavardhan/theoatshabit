@@ -51,6 +51,7 @@ import {
 } from "./lib/checkoutResume";
 import { cacheMenuAllCount, cacheMenuPayload, readCachedMenuPayload, getMostOrderedMenuItems, getCachedMenuSkeletonCount, getCachedUpcomingMarqueeVisible, cacheUpcomingMarqueeVisible, DEFAULT_MENU_SKELETON_COUNT } from "./lib/menuCatalogSkeleton";
 import { normalizeMenuCategory } from "./lib/addonHelpers";
+import { isCaloriesDisplayEnabled, isGramsDisplayEnabled } from "./lib/settings";
 
 function readStoredNumber(key, fallback = 0) {
   if (typeof window === "undefined") return fallback;
@@ -1712,6 +1713,8 @@ export default function Home() {
           item={selectedItem}
           initialSizeLabel={selectedSizeLabel}
           cartLine={cartEditIndex != null ? cart[cartEditIndex] : null}
+          showCalories={isCaloriesDisplayEnabled(settings || {})}
+          showGrams={isGramsDisplayEnabled(settings || {})}
           onClose={() => {
             suppressSplashPermanently();
             selectedItemRef.current = null;
