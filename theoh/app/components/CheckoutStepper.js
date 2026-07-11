@@ -9,7 +9,7 @@ import TermsOfServiceBlock from "./TermsOfServiceBlock";
 import { hasMapLinkInAddress, getDeliveryRouteMapEmbedUrl, getDeliveryRouteMapLink } from "../lib/delivery";
 import { calculateCoinsEarned } from "../lib/coins";
 import { getSettingNumber, hasSettingsLoaded, canRedeemCoins, getCoinsRedemptionSettings, getDeliveryPricingSettings, formatDeliveryPricingLabel } from "../lib/settings";
-import { getDeliveryTimeSlots, filterAvailableTimeSlots } from "../lib/deliveryTimeSlots";
+import { getDeliveryTimeSlots, filterAvailableTimeSlots, getOrderDateBounds, isOrderDateInRange } from "../lib/deliveryTimeSlots";
 import { parseJsonResponse } from "../lib/fetchJson";
 import { isValidPhone, sanitizePhoneInput } from "../lib/phone";
 import { useOverlayBack, backOverlayHistory } from "../lib/overlayHistory";
@@ -213,6 +213,8 @@ export default function CheckoutStepper({
 
     if (!addressData.deliveryDate.trim()) {
       errors.deliveryDate = "Select a delivery or pickup date.";
+    } else if (!isOrderDateInRange(addressData.deliveryDate.trim())) {
+      errors.deliveryDate = "Choose a date within the next 7 days.";
     }
 
     if (!addressData.deliveryTimeSlot.trim()) {
@@ -406,10 +408,20 @@ export default function CheckoutStepper({
 
   const RESERVE10_MIN = 350;
   const deliveryTimeSlots = useMemo(() => getDeliveryTimeSlots(settings), [settings]);
+  const orderDateBounds = getOrderDateBounds();
   const availableTimeSlots = useMemo(
     () => filterAvailableTimeSlots(deliveryTimeSlots, addressData.deliveryDate),
     [deliveryTimeSlots, addressData.deliveryDate]
   );
+
+  useEffect(() => {
+    if (
+      addressData.deliveryDate &&
+      !isOrderDateInRange(addressData.deliveryDate)
+    ) {
+      setAddressData((prev) => ({ ...prev, deliveryDate: "", deliveryTimeSlot: "" }));
+    }
+  }, [addressData.deliveryDate]);
 
   const couponMeetsMinimum = (coupon, subtotal) => {
     const minAmount = parseFloat(coupon.min_order_amount || 0);
@@ -1733,11 +1745,20 @@ export default function CheckoutStepper({
                       className={`checkout-datetime-input${inputInvalidClass("deliveryDate")}`}
                       value={addressData.deliveryDate}
                       onChange={(e) => {
-                        setAddressData({ ...addressData, deliveryDate: e.target.value, deliveryTimeSlot: "" });
+                        const nextDate = e.target.value;
+                        if (nextDate && !isOrderDateInRange(nextDate)) {
+                          setFieldErrors((prev) => ({
+                            ...prev,
+                            deliveryDate: "Choose a date within the next 7 days.",
+                          }));
+                          return;
+                        }
+                        setAddressData({ ...addressData, deliveryDate: nextDate, deliveryTimeSlot: "" });
                         clearFieldError("deliveryDate");
                         clearFieldError("deliveryTimeSlot");
                       }}
-                      min={new Date().toISOString().slice(0, 10)}
+                      min={orderDateBounds.min}
+                      max={orderDateBounds.max}
                       required
                       aria-label="Delivery date"
                     />

@@ -20,6 +20,7 @@ function shapeAddon(addon, categoryName) {
     price: parseFloat(addon.price),
     grams: addon.grams != null ? parseInt(addon.grams, 10) : 30,
     categoryName: categoryName || null,
+    isActive: addon.is_active !== false,
     calories:
       addon.calories != null
         ? parseFloat(addon.calories)
@@ -57,6 +58,7 @@ export async function getMenu() {
         calories,
         grams,
         category_id,
+        is_active,
         categories (
           name,
           show_in_menu
@@ -94,7 +96,7 @@ export async function getMenu() {
   }
 
   const allAddons = (addonsRes.data || [])
-    .filter((addon) => addon.categories?.show_in_menu !== false)
+    .filter((addon) => addon.is_active !== false)
     .map((addon) => shapeAddon(addon, addon.categories?.name));
 
   const bowlToppings = allAddons.filter((addon) =>
@@ -105,7 +107,7 @@ export async function getMenu() {
 
   const addonsByCategoryId = new Map();
   for (const addon of addonsRes.data || []) {
-    if (addon.categories?.show_in_menu === false) continue;
+    if (addon.is_active === false) continue;
     const key = addon.category_id;
     if (!addonsByCategoryId.has(key)) addonsByCategoryId.set(key, []);
     addonsByCategoryId.get(key).push(shapeAddon(addon, addon.categories?.name));
@@ -123,13 +125,21 @@ export async function getMenu() {
     };
     const showInMenu = flags.showInMenu !== false;
     const showSection = Boolean(flags.showSection);
-    // Show Menu OFF → hide this category's products from the entire storefront.
+    // Category Show Menu OFF → hide all products in that category.
     if (!showInMenu) return null;
+    // Product Show Menu OFF → hide this item only.
+    if (item.show_in_menu === false) return null;
 
-    const isOats = String(categoryName).trim().toLowerCase() === "oats" || String(categoryName).trim().toLowerCase() === "customize";
+    const categoryLower = String(categoryName).trim().toLowerCase();
+    const rawCategoryLower = String(rawCategoryName).trim().toLowerCase();
+    const isCustomize =
+      categoryLower === "customize" ||
+      categoryLower === "customize your bowl" ||
+      rawCategoryLower === "customize" ||
+      rawCategoryLower === "customize your bowl";
     const isBreads =
-      String(categoryName).trim().toLowerCase() === "breads" ||
-      String(rawCategoryName).trim().toLowerCase() === "bread & butter";
+      categoryLower === "breads" ||
+      rawCategoryLower === "bread & butter";
 
     const sizes = enrichSizesWithPortions(
       enrichSizesWithCalories(parseSizePrices(sizePricesRaw, item.price), item.calories),
@@ -137,7 +147,8 @@ export async function getMenu() {
       sizeGramsRaw
     );
 
-    const addons = isOats
+    // Craft Your Bowl (Oat Bases / Fruits / Nuts / Seeds) only on Customize category items.
+    const addons = isCustomize
       ? bowlToppings
       : isBreads
       ? addonsByCategoryId.get(item.category_id) ||
@@ -169,6 +180,7 @@ export async function getMenu() {
       addons,
       showInMenu,
       showSection,
+      productShowInMenu: item.show_in_menu !== false,
     };
   })
   .filter(Boolean);
@@ -817,7 +829,8 @@ export async function createProduct(product) {
     protein,
     carbohydrates,
     fats,
-    ingredients
+    ingredients,
+    show_in_menu,
   } = product;
 
   const sizes = parseSizePrices(sizePricesRaw, price);
@@ -843,7 +856,8 @@ export async function createProduct(product) {
       protein,
       carbohydrates,
       fats,
-      ingredients
+      ingredients,
+      show_in_menu: show_in_menu !== false,
     })
     .select()
     .single();
@@ -872,7 +886,8 @@ export async function updateProduct(id, product) {
     protein,
     carbohydrates,
     fats,
-    ingredients
+    ingredients,
+    show_in_menu,
   } = product;
 
   let resolvedSizeRaw = sizePricesRaw;
@@ -922,10 +937,31 @@ export async function updateProduct(id, product) {
   if (quantity != null && quantity !== "") {
     updatePayload.quantity = parseInt(quantity, 10);
   }
+  if (typeof show_in_menu === "boolean") {
+    updatePayload.show_in_menu = show_in_menu;
+  }
 
   const { data, error } = await supabase
     .from("products")
     .update(updatePayload)
+    .eq("id", id)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Toggle whether a product appears on the storefront menu.
+ */
+export async function updateProductVisibility(id, show_in_menu) {
+  if (typeof show_in_menu !== "boolean") {
+    throw new Error("show_in_menu must be a boolean.");
+  }
+  const { data, error } = await supabase
+    .from("products")
+    .update({ show_in_menu })
     .eq("id", id)
     .select()
     .single();
@@ -1066,7 +1102,7 @@ export async function deleteCategory(id) {
  * Create a product addon.
  */
 export async function createAddon(addon) {
-  const { category_id, name, price, calories, grams } = addon;
+  const { category_id, name, price, calories, grams, is_active } = addon;
   const resolvedCalories = calories ?? lookupAddonCalories(name) ?? null;
   const resolvedGrams = grams != null && grams !== "" ? parseInt(grams, 10) : 30;
   const { data, error } = await supabase
@@ -1076,7 +1112,8 @@ export async function createAddon(addon) {
       name,
       price,
       calories: resolvedCalories,
-      grams: Number.isFinite(resolvedGrams) && resolvedGrams > 0 ? resolvedGrams : 30
+      grams: Number.isFinite(resolvedGrams) && resolvedGrams > 0 ? resolvedGrams : 30,
+      is_active: is_active !== false,
     })
     .select()
     .single();
@@ -1089,7 +1126,7 @@ export async function createAddon(addon) {
  * Update a product addon.
  */
 export async function updateAddon(id, addon) {
-  const { category_id, name, price, calories, grams } = addon;
+  const { category_id, name, price, calories, grams, is_active } = addon;
   const resolvedCalories = calories ?? lookupAddonCalories(name) ?? null;
   const payload = { category_id, name, price, calories: resolvedCalories };
   if (grams != null && grams !== "") {
@@ -1098,9 +1135,30 @@ export async function updateAddon(id, addon) {
   } else {
     payload.grams = 30;
   }
+  if (typeof is_active === "boolean") {
+    payload.is_active = is_active;
+  }
   const { data, error } = await supabase
     .from("product_addons")
     .update(payload)
+    .eq("id", id)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Toggle whether an addon appears on the storefront.
+ */
+export async function updateAddonVisibility(id, is_active) {
+  if (typeof is_active !== "boolean") {
+    throw new Error("is_active must be a boolean.");
+  }
+  const { data, error } = await supabase
+    .from("product_addons")
+    .update({ is_active })
     .eq("id", id)
     .select()
     .single();

@@ -283,9 +283,16 @@ export default function AdminDashboard({
 
   useOverlayBack(Boolean(activeAdminOverlay), activeAdminOverlay, closeAllAdminOverlays);
 
-  // Local copy of products for optimistic stock toggle (instant UI update)
+  // Local copy of products for optimistic stock / menu toggles
   const [localProducts, setLocalProducts] = useState(products);
-  useEffect(() => { setLocalProducts(products); }, [products]);
+  useEffect(() => {
+    setLocalProducts(
+      (products || []).map((product) => ({
+        ...product,
+        show_in_menu: product.show_in_menu !== false,
+      }))
+    );
+  }, [products]);
 
   const [localCategories, setLocalCategories] = useState(categories);
   useEffect(() => {
@@ -301,6 +308,16 @@ export default function AdminDashboard({
       })
     );
   }, [categories]);
+
+  const [localAddons, setLocalAddons] = useState(addons);
+  useEffect(() => {
+    setLocalAddons(
+      (addons || []).map((addon) => ({
+        ...addon,
+        is_active: addon.is_active !== false,
+      }))
+    );
+  }, [addons]);
 
   const statsPeriodLabel = getDateRangeLabel(sectionDateRanges.dashboard, stats);
 
@@ -863,7 +880,8 @@ export default function AdminDashboard({
         protein: parseFloat(productForm.protein || 0),
         carbohydrates: parseFloat(productForm.carbohydrates || 0),
         fats: parseFloat(productForm.fats || 0),
-        ingredients: productForm.ingredients || ""
+        ingredients: productForm.ingredients || "",
+        show_in_menu: productForm.show_in_menu !== false,
       }
     };
     if (productForm.mode === "edit") {
@@ -920,7 +938,8 @@ export default function AdminDashboard({
             protein: prod.protein,
             carbohydrates: prod.carbohydrates,
             fats: prod.fats,
-            ingredients: prod.ingredients
+            ingredients: prod.ingredients,
+            show_in_menu: prod.show_in_menu !== false,
           }
         })
       });
@@ -938,6 +957,53 @@ export default function AdminDashboard({
         prev.map(p => p.id === prod.id ? { ...p, in_stock: prod.in_stock } : p)
       );
       console.error("Stock toggle error:", err);
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleProductVisibilityToggle = async (prod) => {
+    const actionKey = `product-visibility-${prod.id}`;
+    if (isActionLoading(actionKey)) return;
+    const current = prod.show_in_menu !== false;
+    const nextValue = !current;
+    setLocalProducts((prev) =>
+      prev.map((p) => (p.id === prod.id ? { ...p, show_in_menu: nextValue } : p))
+    );
+    setActionLoading(actionKey);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "product-visibility",
+          id: prod.id,
+          show_in_menu: nextValue,
+        }),
+      });
+      const data = await parseJsonResponse(res);
+      if (!data?.success) {
+        setLocalProducts((prev) =>
+          prev.map((p) => (p.id === prod.id ? { ...p, show_in_menu: current } : p))
+        );
+        alert(data?.error || "Failed to update item menu visibility.");
+      } else {
+        const updated = data.data || data.product;
+        if (updated) {
+          setLocalProducts((prev) =>
+            prev.map((p) =>
+              p.id === prod.id
+                ? { ...p, show_in_menu: updated.show_in_menu !== false }
+                : p
+            )
+          );
+        }
+      }
+    } catch (error) {
+      setLocalProducts((prev) =>
+        prev.map((p) => (p.id === prod.id ? { ...p, show_in_menu: current } : p))
+      );
+      alert(error.message || "Failed to update item menu visibility.");
     } finally {
       setActionLoading(null);
     }
@@ -1052,6 +1118,59 @@ export default function AdminDashboard({
   };
 
   // Addon CRUD
+  const handleAddonVisibilityToggle = async (addon) => {
+    const actionKey = `addon-visibility-${addon.id}`;
+    if (isActionLoading(actionKey)) return;
+    const current = addon.is_active !== false;
+    const nextValue = !current;
+    setLocalAddons((prev) =>
+      prev.map((entry) =>
+        entry.id === addon.id ? { ...entry, is_active: nextValue } : entry
+      )
+    );
+    setActionLoading(actionKey);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "addon-visibility",
+          id: addon.id,
+          is_active: nextValue,
+        }),
+      });
+      const data = await parseJsonResponse(res);
+      if (!data?.success) {
+        setLocalAddons((prev) =>
+          prev.map((entry) =>
+            entry.id === addon.id ? { ...entry, is_active: current } : entry
+          )
+        );
+        alert(data?.error || "Failed to update addon visibility.");
+      } else {
+        const updated = data.data || data.addon;
+        if (updated) {
+          setLocalAddons((prev) =>
+            prev.map((entry) =>
+              entry.id === addon.id
+                ? { ...entry, is_active: updated.is_active !== false }
+                : entry
+            )
+          );
+        }
+      }
+    } catch (error) {
+      setLocalAddons((prev) =>
+        prev.map((entry) =>
+          entry.id === addon.id ? { ...entry, is_active: current } : entry
+        )
+      );
+      alert(error.message || "Failed to update addon visibility.");
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
   const handleAddonSubmit = async (e) => {
     e.preventDefault();
     const action = addonForm.mode === "create" ? "addon-create" : "addon-update";
@@ -1774,7 +1893,7 @@ export default function AdminDashboard({
 
   // Filters for Addons
   const getFilteredAddons = () => {
-    let list = addons;
+    let list = localAddons;
     if (addonCategoryFilter !== "all") {
       const filterId = parseInt(addonCategoryFilter, 10);
       list = list.filter((a) => Number(a.category_id) === filterId);
@@ -2215,12 +2334,15 @@ export default function AdminDashboard({
                       <th>Size Prices (₹)</th>
                       {showCalories && <th>Calories</th>}
                       {showGrams && <th>Grams</th>}
+                      <th>Show Menu</th>
                       <th>Stock status</th>
                       <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredProductsList.map(prod => (
+                    {filteredProductsList.map(prod => {
+                      const showInMenu = prod.show_in_menu !== false;
+                      return (
                       <tr key={prod.id}>
                         <td><img src={resolveProductImage(prod.image, prod.categoryName, prod.name)} alt={prod.name} style={{ width: "32px", height: "32px", borderRadius: "4px", objectFit: "cover" }} /></td>
                         <td><strong>{prod.name}</strong></td>
@@ -2243,6 +2365,19 @@ export default function AdminDashboard({
                               "—"}
                           </td>
                         )}
+                        <td>
+                          <button
+                            type="button"
+                            className={`catalog-display-toggle ${showInMenu ? "is-on" : "is-off"}`}
+                            onClick={() => handleProductVisibilityToggle(prod)}
+                            disabled={isActionLoading(`product-visibility-${prod.id}`)}
+                            aria-pressed={showInMenu}
+                            title="ON = show this item in the customer menu. OFF = hide it completely."
+                          >
+                            <span className="catalog-display-toggle-label">Menu</span>
+                            <span className="catalog-display-toggle-state">{showInMenu ? "ON" : "OFF"}</span>
+                          </button>
+                        </td>
                         <td>
                           <LoadingButton
                             onClick={() => handleStockToggle(prod)}
@@ -2271,7 +2406,8 @@ export default function AdminDashboard({
                           </div>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -2635,12 +2771,14 @@ export default function AdminDashboard({
                       <th>Price Upgrade</th>
                       {showGrams && <th>Portion</th>}
                       {showCalories && <th>Calories / 100g</th>}
+                      <th>Show</th>
                       <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredAddonsList.map(add => {
                       const categoryLabel = resolveAddonCategoryName(add) || "Uncategorized";
+                      const isActive = add.is_active !== false;
                       return (
                         <tr key={add.id}>
                           <td>
@@ -2664,6 +2802,19 @@ export default function AdminDashboard({
                           <td>+₹{formatPrice(add?.price)}</td>
                           {showGrams && <td>{add.grams != null ? `${add.grams}g` : "30g"}</td>}
                           {showCalories && <td>{add.calories != null ? `${parseFloat(add.calories)} kcal` : "—"}</td>}
+                          <td>
+                            <button
+                              type="button"
+                              className={`catalog-display-toggle ${isActive ? "is-on" : "is-off"}`}
+                              onClick={() => handleAddonVisibilityToggle(add)}
+                              disabled={isActionLoading(`addon-visibility-${add.id}`)}
+                              aria-pressed={isActive}
+                              title="ON = show this addon when customers customize items. OFF = hide it completely."
+                            >
+                              <span className="catalog-display-toggle-label">Addon</span>
+                              <span className="catalog-display-toggle-state">{isActive ? "ON" : "OFF"}</span>
+                            </button>
+                          </td>
                           <td>
                             <div style={{ display: "flex", gap: "8px" }}>
                               <button className="icon-action-btn edit" onClick={() => setAddonForm({ mode: "edit", id: add.id, ...add, grams: add.grams ?? 30 })}>Edit</button>

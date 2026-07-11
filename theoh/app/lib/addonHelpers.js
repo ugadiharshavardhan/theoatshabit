@@ -1,7 +1,7 @@
 /** Addon taxonomy categories (not product menu sections). */
 export const ADDON_GROUP_CATEGORIES = ["Oat Bases", "Fruits", "Nuts", "Seeds", "Spreads"];
 
-/** Bowl toppings shown on Oats products. */
+/** Bowl toppings shown only on Customize category products. */
 export const BOWL_TOPPING_CATEGORIES = ["Oat Bases", "Fruits", "Nuts", "Seeds"];
 
 /** Spreads shown on Breads products. */

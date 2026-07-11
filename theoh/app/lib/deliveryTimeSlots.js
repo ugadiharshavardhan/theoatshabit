@@ -142,3 +142,31 @@ export function filterAvailableTimeSlots(slots, deliveryDate) {
 
   return slots.filter((slot) => slot.startHour >= today.getHours() + 2);
 }
+
+/** Local calendar YYYY-MM-DD (avoids UTC day-shift from toISOString). */
+export function formatLocalDateYmd(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Rolling order window: today through today+6 (7 selectable days).
+ * Advances automatically each calendar day.
+ */
+export function getOrderDateBounds(now = new Date()) {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const end = new Date(start);
+  end.setDate(end.getDate() + 6);
+  return {
+    min: formatLocalDateYmd(start),
+    max: formatLocalDateYmd(end),
+  };
+}
+
+export function isOrderDateInRange(dateStr, now = new Date()) {
+  if (!dateStr || typeof dateStr !== "string") return false;
+  const { min, max } = getOrderDateBounds(now);
+  return dateStr >= min && dateStr <= max;
+}

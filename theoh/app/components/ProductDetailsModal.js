@@ -237,9 +237,13 @@ export default function ProductDetailsModal({
               {item.category !== "Butter" && addonsList.length > 0 && (
                 <div className="details-section customization-section">
                   <h4 className="section-title">
-                    {String(item.category).toLowerCase() === "breads"
+                    {String(item.category).toLowerCase() === "breads" ||
+                    String(item.categoryRaw || "").toLowerCase() === "bread & butter"
                       ? "Add Spreads"
-                      : "Craft Your Bowl"}
+                      : String(item.category).toLowerCase().includes("customize") ||
+                          String(item.categoryRaw || "").toLowerCase().includes("customize")
+                        ? "Craft Your Bowl"
+                        : "Add-ons"}
                   </h4>
                   {addonGroups.map((group) => (
                     <div key={group.category} className="addon-group-block">

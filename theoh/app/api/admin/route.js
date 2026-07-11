@@ -21,6 +21,7 @@ import {
   getAdminLogs,
   createProduct,
   updateProduct,
+  updateProductVisibility,
   deleteProduct,
   createCategory,
   updateCategory,
@@ -28,6 +29,7 @@ import {
   deleteCategory,
   createAddon,
   updateAddon,
+  updateAddonVisibility,
   deleteAddon,
   createCoupon,
   updateCoupon,
@@ -178,7 +180,8 @@ export async function GET(request) {
         sizePricesRaw: sizePricesRaw || extractSizePricesRaw(p.description || ""),
         sizeGramsRaw: sizeGramsRaw || extractSizeGramsRaw(p.description || ""),
         sizes,
-        categoryName: p.categories?.name || "Sushi"
+        categoryName: p.categories?.name || "Sushi",
+        show_in_menu: p.show_in_menu !== false,
       };
     });
     
@@ -186,7 +189,8 @@ export async function GET(request) {
       .map((addon) => ({
         ...addon,
         categoryName: addon.categories?.name || null,
-        category_id: addon.category_id
+        category_id: addon.category_id,
+        is_active: addon.is_active !== false,
       }))
       .sort((a, b) => {
         const catA = String(a.categoryName || "").toLowerCase();
@@ -516,6 +520,10 @@ export async function POST(request) {
         result = await deleteProduct(body.id);
         break;
       }
+      case "product-visibility": {
+        result = await updateProductVisibility(body.id, Boolean(body.show_in_menu));
+        break;
+      }
       case "category-create": {
         result = await createCategory(body.category);
         break;
@@ -590,6 +598,10 @@ export async function POST(request) {
         } else {
           result = await deleteAddon(body.id);
         }
+        break;
+      }
+      case "addon-visibility": {
+        result = await updateAddonVisibility(body.id, Boolean(body.is_active));
         break;
       }
       case "coupon-create": {
