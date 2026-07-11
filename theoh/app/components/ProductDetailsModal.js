@@ -244,9 +244,7 @@ export default function ProductDetailsModal({
                           String(item.categoryRaw || "").toLowerCase().includes("customize") ||
                           String(item.name || "").toLowerCase().includes("customize your bowl")
                         ? "Craft Your Bowl"
-                        : String(item.category).toLowerCase() === "oats"
-                          ? "Add Toppings"
-                          : "Add-ons"}
+                        : "Add-ons"}
                   </h4>
                   {addonGroups.map((group) => (
                     <div key={group.category} className="addon-group-block">
