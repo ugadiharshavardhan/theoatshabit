@@ -239,7 +239,7 @@ export default function ProductDetailsModal({
                   <h4 className="section-title">
                     {String(item.category).toLowerCase() === "breads" ||
                     String(item.categoryRaw || "").toLowerCase() === "bread & butter"
-                      ? "Add Butter"
+                      ? "Extra Butter Addon"
                       : String(item.category).toLowerCase().includes("customize") ||
                           String(item.categoryRaw || "").toLowerCase().includes("customize") ||
                           String(item.name || "").toLowerCase().includes("customize your bowl")

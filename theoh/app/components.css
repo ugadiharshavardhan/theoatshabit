@@ -1428,14 +1428,20 @@
   }
 
   .addons-grid {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px;
   }
 
   .addon-card {
     padding: 6px 5px;
-    gap: 5px;
+    column-gap: 6px;
     border-radius: 7px;
+    grid-template-columns: minmax(0, 1fr) 60px;
+    min-height: 42px;
+  }
+
+  .addon-qty-selector {
+    width: 60px;
   }
 
   .addon-checkbox {
@@ -1682,28 +1688,36 @@
 
 .addons-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 
 @media (max-width: 480px) {
   .addons-grid {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 5px;
   }
 
   .addon-card {
     padding: 5px 4px;
-    gap: 4px;
+    column-gap: 5px;
     border-radius: 6px;
-    align-items: flex-start;
+    align-items: center;
     min-width: 0;
+    grid-template-columns: minmax(0, 1fr) 54px;
+    min-height: 40px;
   }
 
   .addon-info {
     min-width: 0;
-    flex: 1 1 auto;
+    width: 100%;
     overflow: hidden;
+  }
+
+  .addon-qty-selector {
+    width: 54px;
+    gap: 2px;
+    padding: 1px;
   }
 
   .addon-checkbox {
@@ -1749,12 +1763,15 @@
   }
 
   .product-details-overlay .addons-grid {
-    gap: 3px;
+    gap: 5px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .product-details-overlay .addon-card {
-    padding: 3px 4px;
-    gap: 3px;
+    padding: 4px 5px;
+    column-gap: 5px;
+    grid-template-columns: minmax(0, 1fr) 50px;
+    min-height: 40px;
   }
 
   .product-details-overlay .addon-name {
@@ -1767,6 +1784,10 @@
 
   .product-details-overlay .addon-calories {
     display: none;
+  }
+
+  .product-details-overlay .addon-qty-selector {
+    width: 50px;
   }
 
   .product-details-overlay .addon-qty-btn {
@@ -1971,13 +1992,16 @@
   border: 1px solid var(--border-color);
   padding: 12px;
   border-radius: 12px;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  column-gap: 10px;
   cursor: default;
   background-color: rgba(255, 255, 255, 0.5);
   transition: var(--transition-fast);
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .addon-card:hover {
@@ -2006,8 +2030,12 @@
 .addon-qty-selector {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   flex-shrink: 0;
+  margin-left: 0;
+  width: 78px;
+  box-sizing: border-box;
   background: rgba(1, 30, 2, 0.06);
   border-radius: 999px;
   padding: 3px;
@@ -2058,6 +2086,8 @@
 .addon-info {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  width: 100%;
 }
 
 .addon-name {
@@ -2207,10 +2237,11 @@
   .product-details-overlay {
     align-items: flex-end;
     justify-content: center;
-    padding: 0;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
     width: 100%;
     max-width: 100%;
     overflow-x: hidden;
+    box-sizing: border-box;
   }
 
   .product-details-overlay .modal-container,
@@ -2219,12 +2250,10 @@
     max-height: min(88dvh, 88vh);
     width: 100%;
     max-width: 100%;
-    border-radius: 18px 18px 0 0;
-    border-left: none;
-    border-right: none;
-    border-bottom: none;
+    border-radius: 18px;
     margin: 0;
     overflow-x: hidden;
+    box-sizing: border-box;
   }
 
   .product-details-scroll {
@@ -2343,27 +2372,32 @@
   }
 
   .product-details-overlay .addons-grid {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 4px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
     width: 100%;
     max-width: 100%;
   }
 
   .product-details-overlay .addon-card {
-    padding: 4px 5px;
-    gap: 4px;
-    border-radius: 6px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 54px;
     align-items: center;
+    column-gap: 6px;
+    padding: 5px 6px;
+    border-radius: 7px;
     min-width: 0;
-    max-width: 100%;
     width: 100%;
+    max-width: 100%;
+    min-height: 44px;
     box-sizing: border-box;
     overflow: hidden;
   }
 
   .product-details-overlay .addon-info {
     min-width: 0;
-    flex: 1 1 auto;
+    width: 100%;
+    max-width: none;
     overflow: hidden;
   }
 
@@ -2389,9 +2423,11 @@
   }
 
   .product-details-overlay .addon-qty-selector {
-    gap: 2px;
+    width: 54px;
+    gap: 1px;
     padding: 1px;
-    flex-shrink: 0;
+    margin-left: 0;
+    justify-self: end;
   }
 
   .product-details-overlay .addon-qty-btn {
@@ -2489,13 +2525,13 @@
 
 @media (max-width: 480px) {
   .product-details-overlay {
-    padding: 0;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
   }
 
   .product-details-overlay .modal-container,
   .product-details-overlay .product-details-panel {
     max-height: min(90dvh, 90vh);
-    border-radius: 16px 16px 0 0;
+    border-radius: 16px;
   }
 
   .product-details-scroll {
@@ -2507,6 +2543,21 @@
     max-height: 170px;
     min-height: 130px;
     height: auto;
+  }
+
+  .product-details-overlay .addon-card {
+    grid-template-columns: minmax(0, 1fr) 50px;
+    column-gap: 5px;
+    min-height: 40px;
+  }
+
+  .product-details-overlay .addon-info {
+    max-width: none;
+  }
+
+  .product-details-overlay .addon-qty-selector {
+    width: 50px;
+    margin-left: 0;
   }
 
   .product-details-overlay .details-title {
