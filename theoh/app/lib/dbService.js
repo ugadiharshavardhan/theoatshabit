@@ -92,7 +92,7 @@ export async function getMenu() {
   return (productsRes.data || []).map((item) => {
     const { cleanDescription, subCategory, sizePricesRaw, sizeGramsRaw } = parseDescriptionParts(item.description || "");
     const categoryName = normalizeMenuCategory(item.categories?.name || "Oats");
-    const isOats = String(categoryName).trim().toLowerCase() === "oats";
+    const isOats = String(categoryName).trim().toLowerCase() === "oats" || String(categoryName).trim().toLowerCase() === "customize";
     const isBreads = String(categoryName).trim().toLowerCase() === "breads";
 
     const sizes = enrichSizesWithPortions(

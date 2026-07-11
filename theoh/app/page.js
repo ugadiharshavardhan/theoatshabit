@@ -1485,7 +1485,10 @@ export default function Home() {
 
             <div className="hero-grid">
               <HeroInteractiveText
-                onExploreMenu={() => navigateToLandingSection("menu")}
+                onCustomizeBowl={() => {
+                  setSelectedCategory("Customize");
+                  navigateToLandingSection("menu");
+                }}
                 onDiscoverCraft={() => navigateToLandingSection("about")}
               />
 
@@ -1551,7 +1554,7 @@ export default function Home() {
 
             {/* Category selection tabs */}
             <div className="category-tabs-container">
-              {["All", "Oats", "Breads", "Cookies", "Most Ordered", "Favorites"].map((category) => (
+              {["All", "Oats", "Customize", "Breads", "Cookies", "Most Ordered", "Favorites"].map((category) => (
                 <button
                   key={category}
                   className={`category-tab-btn ${selectedCategory === category ? "active" : ""}`}

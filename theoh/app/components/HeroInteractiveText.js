@@ -5,7 +5,7 @@ import { ArrowRight } from "lucide-react";
 
 const ROTATING_WORDS = ["crunch", "flavor", "bite", "blend"];
 
-export default function HeroInteractiveText({ onExploreMenu, onDiscoverCraft }) {
+export default function HeroInteractiveText({ onCustomizeBowl, onDiscoverCraft }) {
   const [wordIndex, setWordIndex] = useState(0);
 
   useEffect(() => {
@@ -33,8 +33,8 @@ export default function HeroInteractiveText({ onExploreMenu, onDiscoverCraft }) 
       </p>
 
       <div className="hero-ctas">
-        <button type="button" className="btn-primary" onClick={onExploreMenu}>
-          Build Your Bowl <ArrowRight size={14} />
+        <button type="button" className="btn-primary" onClick={onCustomizeBowl}>
+          Customize Your Bowl <ArrowRight size={14} />
         </button>
         <button
           type="button"
