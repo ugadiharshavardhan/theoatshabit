@@ -1,11 +1,11 @@
 /** Addon taxonomy categories (not product menu sections). */
-export const ADDON_GROUP_CATEGORIES = ["Oat Bases", "Fruits", "Nuts", "Seeds", "Spreads"];
+export const ADDON_GROUP_CATEGORIES = ["Oat Bases", "Fruits", "Nuts", "Seeds", "Butter", "Spreads"];
 
 /** Bowl toppings shown only on Customize category products. */
 export const BOWL_TOPPING_CATEGORIES = ["Oat Bases", "Fruits", "Nuts", "Seeds"];
 
-/** Spreads shown on Breads products. */
-export const BREAD_SPREAD_CATEGORIES = ["Breads", "Spreads", "Butter"];
+/** Butter / spreads shown on Bread & Butter products. */
+export const BREAD_SPREAD_CATEGORIES = ["Breads", "Spreads", "Butter", "Bread & Butter"];
 
 export function isAddonGroupCategory(name) {
   if (!name) return false;
@@ -70,7 +70,7 @@ export function groupAddonsByCategory(addons = []) {
     const categoryName = String(addon.categoryName || addon.category || "").trim();
     let key = "Other";
     if (isBreadSpreadCategory(categoryName)) {
-      key = "Spreads";
+      key = "Butter";
     } else {
       const matched = ADDON_GROUP_CATEGORIES.find(
         (entry) => entry.toLowerCase() === categoryName.toLowerCase()

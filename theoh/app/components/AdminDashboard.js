@@ -2736,7 +2736,7 @@ export default function AdminDashboard({
               >
                 All
               </button>
-              {[...ADDON_GROUP_CATEGORIES.filter((n) => n !== "Spreads"), "Breads"].map((name) => {
+              {[...ADDON_GROUP_CATEGORIES.filter((n) => n !== "Spreads")].map((name) => {
                 const cat = categories.find((c) => c.name === name);
                 if (!cat) return null;
                 const active = String(addonCategoryFilter) === String(cat.id);

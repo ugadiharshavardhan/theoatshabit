@@ -159,15 +159,14 @@ export async function getMenu() {
 
     // Customize → full Craft Your Bowl (Oat Bases + Fruits + Nuts + Seeds)
     // Oats → Fruits / Nuts / Seeds addons (no Oat Bases)
-    // Breads → spreads
+    // Breads → Butter / spreads addons
     // Other → category-linked addons
     const addons = isCustomize
       ? bowlToppings
       : isOats
       ? oatsExtraToppings
       : isBreads
-      ? addonsByCategoryId.get(item.category_id) ||
-        allAddons.filter((addon) => isBreadSpreadCategory(addon.categoryName))
+      ? allAddons.filter((addon) => isBreadSpreadCategory(addon.categoryName))
       : addonsByCategoryId.get(item.category_id) || [];
 
     return {
