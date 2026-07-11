@@ -1477,7 +1477,7 @@ export default function Home() {
                   onClick={() => setSelectedOatsSub("regular")}
                 >
                   <Leaf size={14} className="sub-icon" />
-                  Artisan Oat Bowls
+                  Oat Bowls
                 </button>
                 <button
                   className={`oats-sub-tab-btn signature ${selectedOatsSub === "oats signature" ? "active" : ""}`}
@@ -1558,7 +1558,7 @@ export default function Home() {
                   Every bowl is built fresh to order with premium oats, fruit, nuts, and clean add-ons layered with care. At THE OH !, we believe food should taste as good as it makes you feel.
                 </p>
                 <p className="about-desc">
-                  We thoughtfully combine premium quality selections, including fresh fruits, natural sweeteners, and seasonal items. Building an oats habit supports steady energy, better digestion, and wholesome nourishment in every bite.
+                  We thoughtfully combine premium quality selections, including fresh fruits and seasonal items. Building an oats habit supports steady energy, better digestion, and wholesome nourishment in every bite.
                 </p>
 
                 <div className="manifesto-badges-row">

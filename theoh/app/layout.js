@@ -58,7 +58,7 @@ const cinzel = Cinzel({
 });
 
 export const metadata = {
-  title: "THE OH ! | Artisan Premium Oat Bowls",
+  title: "THE OH ! | Premium Oat Bowls",
   description: "THE OH ! crafts signature Premium Oat Bowls from the finest ingredients, thoughtfully prepared, nutritious, and delivered fresh to your door."
 };
 

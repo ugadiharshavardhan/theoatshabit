@@ -57,3 +57,4 @@ resolve_*.js
 install.log
 
 .vercel
+.env*
