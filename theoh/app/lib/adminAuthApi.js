@@ -73,8 +73,9 @@ export async function handleAdminAuthPost(request) {
 
     if (action === "verify-otp") {
       const normalized = normalizeEmail(email);
+      const cleanOtp = String(otp || "").replace(/\D/g, "").trim();
 
-      if (!normalized || !otp) {
+      if (!normalized || !cleanOtp) {
         return NextResponse.json(
           { success: false, error: "Email and OTP are required." },
           { status: 400 }
@@ -88,7 +89,7 @@ export async function handleAdminAuthPost(request) {
         );
       }
 
-      if (!(await verifyOtp(normalized, otp))) {
+      if (!(await verifyOtp(normalized, cleanOtp))) {
         return NextResponse.json(
           { success: false, error: "Invalid or expired OTP. Please try again." },
           { status: 401 }

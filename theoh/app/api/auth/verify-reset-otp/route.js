@@ -9,11 +9,18 @@ export async function POST(request) {
   try {
     const body = await request.json();
     const email = normalizeUserEmail(body.email);
-    const otp = String(body.otp || "").trim();
+    const otp = String(body.otp || "").replace(/\D/g, "").trim();
 
     if (!email || !otp) {
       return NextResponse.json(
         { success: false, error: "Email and OTP are required." },
+        { status: 400 }
+      );
+    }
+
+    if (otp.length !== 6) {
+      return NextResponse.json(
+        { success: false, error: "Enter the 6-digit code from your email." },
         { status: 400 }
       );
     }

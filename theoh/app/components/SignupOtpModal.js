@@ -3,12 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import LoadingButton from "./LoadingButton";
-
-const OTP_LENGTH = 6;
-
-function normalizeDigits(value) {
-  return String(value || "").replace(/\D/g, "").slice(0, OTP_LENGTH);
-}
+import { OTP_DIGIT_LENGTH, sanitizeOtpInput } from "../lib/otpInput";
 
 export default function SignupOtpModal({
   open,
@@ -21,13 +16,13 @@ export default function SignupOtpModal({
   onSubmit,
   onResend,
 }) {
-  const [digits, setDigits] = useState(Array(OTP_LENGTH).fill(""));
+  const [digits, setDigits] = useState(Array(OTP_DIGIT_LENGTH).fill(""));
   const [focusedIndex, setFocusedIndex] = useState(null);
   const inputRefs = useRef([]);
 
   useEffect(() => {
     if (!open) {
-      setDigits(Array(OTP_LENGTH).fill(""));
+      setDigits(Array(OTP_DIGIT_LENGTH).fill(""));
       setFocusedIndex(null);
       return;
     }
@@ -43,16 +38,55 @@ export default function SignupOtpModal({
 
   const otpValue = digits.join("");
 
-  const updateDigit = (index, value) => {
-    const nextDigit = normalizeDigits(value).slice(-1);
+  const applyCode = (raw, startIndex = 0) => {
+    const code = sanitizeOtpInput(raw);
+    if (!code) return;
+
     setDigits((prev) => {
       const next = [...prev];
-      next[index] = nextDigit;
+      if (code.length === 1) {
+        next[startIndex] = code;
+      } else {
+        // Full OTP paste / Safari autofill into one field
+        const fillFrom = code.length >= OTP_DIGIT_LENGTH ? 0 : startIndex;
+        for (let i = 0; i < OTP_DIGIT_LENGTH; i += 1) {
+          next[i] = i < fillFrom ? next[i] : "";
+        }
+        for (let i = 0; i < code.length && fillFrom + i < OTP_DIGIT_LENGTH; i += 1) {
+          next[fillFrom + i] = code[i];
+        }
+      }
       return next;
     });
 
-    if (nextDigit && index < OTP_LENGTH - 1) {
-      inputRefs.current[index + 1]?.focus();
+    const focusIndex =
+      code.length === 1
+        ? Math.min(startIndex + 1, OTP_DIGIT_LENGTH - 1)
+        : Math.min(
+            (code.length >= OTP_DIGIT_LENGTH ? 0 : startIndex) + code.length,
+            OTP_DIGIT_LENGTH - 1
+          );
+    window.setTimeout(() => {
+      inputRefs.current[Math.min(focusIndex, OTP_DIGIT_LENGTH - 1)]?.focus();
+    }, 0);
+  };
+
+  const updateDigit = (index, value) => {
+    const cleaned = sanitizeOtpInput(value);
+    // Safari OTP autofill often dumps the whole code into the first box
+    if (cleaned.length > 1) {
+      applyCode(cleaned, 0);
+      return;
+    }
+    setDigits((prev) => {
+      const next = [...prev];
+      next[index] = cleaned;
+      return next;
+    });
+    if (cleaned && index < OTP_DIGIT_LENGTH - 1) {
+      window.setTimeout(() => {
+        inputRefs.current[index + 1]?.focus();
+      }, 0);
     }
   };
 
@@ -63,35 +97,30 @@ export default function SignupOtpModal({
     if (event.key === "ArrowLeft" && index > 0) {
       inputRefs.current[index - 1]?.focus();
     }
-    if (event.key === "ArrowRight" && index < OTP_LENGTH - 1) {
+    if (event.key === "ArrowRight" && index < OTP_DIGIT_LENGTH - 1) {
       inputRefs.current[index + 1]?.focus();
     }
   };
 
   const handlePaste = (event) => {
     event.preventDefault();
-    const pasted = normalizeDigits(event.clipboardData.getData("text"));
-    if (!pasted) return;
-
-    const next = Array(OTP_LENGTH).fill("");
-    for (let i = 0; i < Math.min(pasted.length, OTP_LENGTH); i += 1) {
-      next[i] = pasted[i];
-    }
-    setDigits(next);
-
-    const focusIndex = Math.min(pasted.length, OTP_LENGTH - 1);
-    inputRefs.current[focusIndex]?.focus();
+    const pasted =
+      event.clipboardData?.getData("text") ||
+      event.clipboardData?.getData("text/plain") ||
+      "";
+    applyCode(pasted, 0);
   };
 
   const handleSubmit = (event) => {
     event.preventDefault();
-    if (otpValue.length !== OTP_LENGTH || loading) return;
-    onSubmit?.(otpValue);
+    const code = sanitizeOtpInput(otpValue);
+    if (code.length !== OTP_DIGIT_LENGTH || loading) return;
+    onSubmit?.(code);
   };
 
   const handleResendClick = () => {
     if (loading || resendLoading) return;
-    setDigits(Array(OTP_LENGTH).fill(""));
+    setDigits(Array(OTP_DIGIT_LENGTH).fill(""));
     setFocusedIndex(0);
     window.setTimeout(() => {
       inputRefs.current[0]?.focus();
@@ -102,7 +131,7 @@ export default function SignupOtpModal({
   return (
     <div className="signup-otp-overlay" role="dialog" aria-modal="true" aria-labelledby="signup-otp-title">
       <button type="button" className="signup-otp-backdrop" onClick={onClose} aria-label="Close verification popup" />
-      <div className="signup-otp-panel">
+      <div className="signup-otp-panel" onClick={(e) => e.stopPropagation()}>
         <button type="button" className="signup-otp-close" onClick={onClose} aria-label="Close">
           <X size={18} />
         </button>
@@ -119,7 +148,9 @@ export default function SignupOtpModal({
                 key={index}
                 className={`signup-otp-cell${focusedIndex === index ? " is-focused" : ""}${digit ? " has-value" : ""}`}
               >
-                <span className="signup-otp-digit">{digit}</span>
+                <span className="signup-otp-digit" aria-hidden="true">
+                  {digit}
+                </span>
                 <input
                   ref={(el) => {
                     inputRefs.current[index] = el;
@@ -127,7 +158,7 @@ export default function SignupOtpModal({
                   type="text"
                   inputMode="numeric"
                   autoComplete={index === 0 ? "one-time-code" : "off"}
-                  maxLength={1}
+                  // Avoid maxLength={1}: Safari/Firefox paste/autofill truncate before JS runs.
                   className="signup-otp-input"
                   value={digit}
                   onChange={(event) => updateDigit(index, event.target.value)}
@@ -135,7 +166,7 @@ export default function SignupOtpModal({
                   onFocus={() => setFocusedIndex(index)}
                   onBlur={() => setFocusedIndex((current) => (current === index ? null : current))}
                   disabled={loading}
-                  aria-label={`Digit ${index + 1}`}
+                  aria-label={`Digit ${index + 1} of ${OTP_DIGIT_LENGTH}`}
                 />
               </div>
             ))}
@@ -149,7 +180,7 @@ export default function SignupOtpModal({
             className="btn-primary signup-otp-submit"
             loading={loading}
             loadingText="Verifying…"
-            disabled={otpValue.length !== OTP_LENGTH}
+            disabled={otpValue.length !== OTP_DIGIT_LENGTH}
           >
             Verify &amp; Create Account
           </LoadingButton>
@@ -291,11 +322,12 @@ export default function SignupOtpModal({
           outline: none;
           background: transparent;
           color: transparent;
-          caret-color: transparent;
+          caret-color: #111;
           text-align: center;
           font-size: 20px;
           font-weight: 700;
           box-shadow: none;
+          -webkit-text-fill-color: transparent;
         }
 
         .signup-otp-input:disabled {

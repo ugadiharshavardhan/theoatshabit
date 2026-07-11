@@ -4879,6 +4879,9 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 8px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 .loading-btn.is-loading {
@@ -4887,7 +4890,8 @@ textarea {
 }
 
 .loading-btn:disabled {
-  pointer-events: none;
+  cursor: not-allowed;
+  opacity: 0.65;
 }
 
 .loading-btn-spinner {

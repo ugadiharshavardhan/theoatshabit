@@ -20,6 +20,7 @@ import {
   serializeDeliveryTimeSlots
 } from "../lib/deliveryTimeSlots";
 import { formatAdminDateTime } from "../lib/dates";
+import { sanitizeOtpInput, otpFromClipboardEvent } from "../lib/otpInput";
 import { DEFAULT_HERO_VIDEO_URL } from "../lib/heroMedia";
 import {
   createDefaultSectionDateRanges,
@@ -631,6 +632,12 @@ export default function AdminDashboard({
     e.preventDefault();
     setAuthError("");
     setAuthMessage("");
+    const cleanOtp = sanitizeOtpInput(otp);
+    if (cleanOtp.length !== 6) {
+      setAuthError("Enter the full 6-digit OTP from your email.");
+      setOtp(cleanOtp);
+      return;
+    }
     setAuthLoading(true);
 
     try {
@@ -641,7 +648,7 @@ export default function AdminDashboard({
         body: JSON.stringify({
           action: "verify-otp",
           email: adminEmail.trim(),
-          otp: otp.trim()
+          otp: cleanOtp
         })
       });
       const data = await parseJsonResponse(res);
@@ -1464,15 +1471,23 @@ export default function AdminDashboard({
                         id="theoh-vault-otp"
                         type="text"
                         inputMode="numeric"
-                        pattern="[0-9]{6}"
-                        maxLength={6}
+                        autoComplete="one-time-code"
+                        enterKeyHint="done"
                         placeholder="Enter code from email..."
                         value={otp}
-                        onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+                        onChange={(e) => setOtp(sanitizeOtpInput(e.target.value))}
+                        onPaste={(e) => {
+                          e.preventDefault();
+                          setOtp(otpFromClipboardEvent(e));
+                        }}
+                        onInput={(e) => {
+                          // Safari/Firefox autofill may skip paste; normalize here too.
+                          const next = sanitizeOtpInput(e.currentTarget.value);
+                          if (next !== otp) setOtp(next);
+                        }}
                         required
                         disabled={authLoading || resendLoading}
                         autoFocus
-                        autoComplete="one-time-code"
                         data-lpignore="true"
                         data-1p-ignore="true"
                       />
@@ -1512,7 +1527,7 @@ export default function AdminDashboard({
                       className="btn-primary auth-submit-btn"
                       loading={authLoading}
                       loadingText="Verifying…"
-                      disabled={otp.length !== 6 || resendLoading}
+                      disabled={sanitizeOtpInput(otp).length !== 6 || resendLoading}
                     >
                       Verify OTP
                     </LoadingButton>

@@ -11,7 +11,7 @@ import { calculateCoinsEarned } from "../lib/coins";
 import { getSettingNumber, hasSettingsLoaded, canRedeemCoins, getCoinsRedemptionSettings, getDeliveryPricingSettings, formatDeliveryPricingLabel } from "../lib/settings";
 import { getDeliveryTimeSlots, filterAvailableTimeSlots, getOrderDateBounds, isOrderDateInRange } from "../lib/deliveryTimeSlots";
 import { parseJsonResponse } from "../lib/fetchJson";
-import { isValidPhone, sanitizePhoneInput } from "../lib/phone";
+import { isValidPhone, sanitizePhoneInput, applyPhoneInputChange, getPhoneValidationError, PHONE_EXACT_LENGTH_ERROR } from "../lib/phone";
 import { useOverlayBack, backOverlayHistory } from "../lib/overlayHistory";
 import { saveCheckoutResumeDraft } from "../lib/checkoutResume";
 import SafeImage from "./SafeImage";
@@ -135,7 +135,10 @@ export default function CheckoutStepper({
     const name = addressData.name.trim() || "User";
 
     if (!isValidPhone(phone)) {
-      setAddressSaveMessage("Enter a valid 10-digit phone number before saving your address.");
+      setAddressSaveMessage(
+        getPhoneValidationError(phone) ||
+          "Enter a valid 10-digit phone number before saving your address."
+      );
       return;
     }
 
@@ -200,7 +203,7 @@ export default function CheckoutStepper({
     if (!phone) {
       errors.phone = "Please enter your phone number.";
     } else if (!isValidPhone(phone)) {
-      errors.phone = "Enter a valid 10-digit phone number.";
+      errors.phone = getPhoneValidationError(phone) || "Enter a valid 10-digit phone number.";
     }
 
     if (addressData.diningMode === "delivery") {
@@ -1605,14 +1608,44 @@ export default function CheckoutStepper({
                   placeholder="9876543210"
                   value={addressData.phone} 
                   onChange={(e) => {
-                    setAddressData({...addressData, phone: sanitizePhoneInput(e.target.value)});
-                    clearFieldError("phone");
+                    const { value, error, overflow } = applyPhoneInputChange(e.target.value);
+                    setAddressData({ ...addressData, phone: value });
+                    if (overflow) {
+                      setFieldErrors((prev) => ({ ...prev, phone: error }));
+                    } else {
+                      clearFieldError("phone");
+                    }
+                  }}
+                  onPaste={(e) => {
+                    e.preventDefault();
+                    const { value, error, overflow } = applyPhoneInputChange(
+                      e.clipboardData.getData("text")
+                    );
+                    setAddressData({ ...addressData, phone: value });
+                    if (overflow) {
+                      setFieldErrors((prev) => ({ ...prev, phone: error }));
+                    } else {
+                      clearFieldError("phone");
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (
+                      /^\d$/.test(e.key) &&
+                      sanitizePhoneInput(addressData.phone).length >= 10 &&
+                      !e.metaKey &&
+                      !e.ctrlKey
+                    ) {
+                      e.preventDefault();
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        phone: "Phone number must be exactly 10 digits. Extra digits are not allowed.",
+                      }));
+                    }
                   }}
                   className={inputInvalidClass("phone").trim()}
                   required
                   inputMode="numeric"
                   maxLength={10}
-                  pattern="\d{10}"
                 />
                 {fieldErrors.phone && <p className="field-error-msg">{fieldErrors.phone}</p>}
               </div>

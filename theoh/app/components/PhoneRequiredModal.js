@@ -4,7 +4,13 @@ import { useState } from "react";
 import { Phone } from "lucide-react";
 import LoadingButton from "./LoadingButton";
 import { parseJsonResponse } from "@/app/lib/fetchJson";
-import { isValidPhone, sanitizePhoneInput } from "@/app/lib/phone";
+import {
+  applyPhoneInputChange,
+  getPhoneValidationError,
+  isValidPhone,
+  sanitizePhoneInput,
+  PHONE_EXACT_LENGTH_ERROR,
+} from "@/app/lib/phone";
 
 export default function PhoneRequiredModal({ isOpen, onComplete }) {
   const [phone, setPhone] = useState("");
@@ -13,14 +19,25 @@ export default function PhoneRequiredModal({ isOpen, onComplete }) {
 
   if (!isOpen) return null;
 
+  const updatePhone = (raw) => {
+    const { value, error, overflow } = applyPhoneInputChange(raw);
+    setPhone(value);
+    if (overflow) {
+      setErrorMsg(error);
+    } else if (errorMsg === PHONE_EXACT_LENGTH_ERROR) {
+      setErrorMsg("");
+    }
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (loading) return;
 
     setErrorMsg("");
     const digits = sanitizePhoneInput(phone);
-    if (!isValidPhone(digits)) {
-      setErrorMsg("Enter a valid 10-digit phone number.");
+    const validationError = getPhoneValidationError(digits);
+    if (validationError || !isValidPhone(digits)) {
+      setErrorMsg(validationError || "Enter a valid 10-digit phone number.");
       return;
     }
 
@@ -69,13 +86,23 @@ export default function PhoneRequiredModal({ isOpen, onComplete }) {
             className="phone-required-input"
             placeholder="9876543210"
             value={phone}
-            onChange={(event) => setPhone(sanitizePhoneInput(event.target.value))}
+            onChange={(event) => updatePhone(event.target.value)}
+            onPaste={(event) => {
+              event.preventDefault();
+              updatePhone(event.clipboardData.getData("text"));
+            }}
+            onKeyDown={(event) => {
+              if (/^\d$/.test(event.key) && phone.length >= 10 && !event.metaKey && !event.ctrlKey) {
+                event.preventDefault();
+                setErrorMsg(PHONE_EXACT_LENGTH_ERROR);
+              }
+            }}
             disabled={loading}
             autoFocus
             required
             inputMode="numeric"
+            autoComplete="tel"
             maxLength={10}
-            pattern="\d{10}"
           />
           {errorMsg && <p className="phone-required-error">{errorMsg}</p>}
           <LoadingButton

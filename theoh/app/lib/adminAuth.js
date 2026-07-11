@@ -86,6 +86,7 @@ export async function clearOtpPending() {
 
 export async function verifyOtp(email, otp) {
   const normalized = normalizeEmail(email);
+  const cleanOtp = String(otp || "").replace(/\D/g, "").trim();
   const cookieStore = await cookies();
   const token = cookieStore.get(OTP_PENDING_COOKIE)?.value;
   const record = parseOtpPendingToken(token);
@@ -98,7 +99,9 @@ export async function verifyOtp(email, otp) {
     return false;
   }
 
-  const submittedHash = hashOtp(otp);
+  if (!cleanOtp || cleanOtp.length !== 6) return false;
+
+  const submittedHash = hashOtp(cleanOtp);
   const storedHash = Buffer.from(record.otpHash, "hex");
   const candidateHash = Buffer.from(submittedHash, "hex");
 

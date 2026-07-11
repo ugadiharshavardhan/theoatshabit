@@ -6,7 +6,7 @@ import Footer from "../components/Footer";
 import FormModalCloseButton from "../components/FormModalCloseButton";
 import { Sparkles, Calendar, ArrowLeft, MapPin, CheckCircle, FileText, Send, Store } from "lucide-react";
 import { parseJsonResponse } from "../lib/fetchJson";
-import { isValidPhone, sanitizePhoneInput } from "../lib/phone";
+import { isValidPhone, sanitizePhoneInput, applyPhoneInputChange, getPhoneValidationError, PHONE_EXACT_LENGTH_ERROR } from "../lib/phone";
 
 export default function UpdatesPage() {
   const [updates, setUpdates] = useState([]);
@@ -64,7 +64,7 @@ export default function UpdatesPage() {
     if (!registerEvent) return;
 
     if (!isValidPhone(regForm.phone)) {
-      alert("Enter a valid 10-digit phone number.");
+      alert(getPhoneValidationError(regForm.phone) || "Enter a valid 10-digit phone number.");
       return;
     }
 
@@ -352,11 +352,23 @@ export default function UpdatesPage() {
                       type="tel" 
                       required 
                       value={regForm.phone} 
-                      onChange={(e) => setRegForm({...regForm, phone: sanitizePhoneInput(e.target.value)})} 
+                      onChange={(e) => {
+                        const { value, error, overflow } = applyPhoneInputChange(e.target.value);
+                        setRegForm({ ...regForm, phone: value });
+                        if (overflow) alert(error);
+                      }}
+                      onPaste={(e) => {
+                        e.preventDefault();
+                        const { value, error, overflow } = applyPhoneInputChange(
+                          e.clipboardData.getData("text")
+                        );
+                        setRegForm({ ...regForm, phone: value });
+                        if (overflow) alert(error);
+                      }}
                       placeholder="9876543210"
                       inputMode="numeric"
+                      autoComplete="tel"
                       maxLength={10}
-                      pattern="\d{10}"
                       style={{ padding: "10px 14px", border: "1px solid var(--border-color)", borderRadius: "8px", outline: "none", fontSize: "14px" }}
                     />
                   </div>

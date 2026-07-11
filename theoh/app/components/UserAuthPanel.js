@@ -8,6 +8,7 @@ import { BRAND_LOGO } from "@/app/lib/productImages";
 import LoadingButton from "./LoadingButton";
 import SignupOtpModal from "./SignupOtpModal";
 import { parseJsonResponse } from "@/app/lib/fetchJson";
+import { sanitizeOtpInput, otpFromClipboardEvent } from "@/app/lib/otpInput";
 
 function getGoogleAuthErrorMessage(auth, reason) {
   if (auth === "signup_required") {
@@ -64,6 +65,9 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
     const reason = params.get("reason") || "";
     const message = getGoogleAuthErrorMessage(auth, reason);
 
+    // Always clear Google redirect spinner when this screen loads / returns.
+    setGoogleLoading(false);
+
     if (message) {
       setOauthErrorMsg(message);
       setMode("signin");
@@ -76,6 +80,32 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
       const nextUrl = `${window.location.pathname}${query ? `?${query}` : ""}`;
       window.history.replaceState({}, document.title, nextUrl);
     }
+  }, []);
+
+  // Safari/Firefox restore this page from bfcache after Google back-button —
+  // React state (googleLoading) would otherwise stay stuck on "Redirecting…".
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const clearGoogleLoading = () => setGoogleLoading(false);
+
+    const onPageShow = (event) => {
+      if (event.persisted) clearGoogleLoading();
+    };
+
+    const onVisible = () => {
+      if (document.visibilityState === "visible") clearGoogleLoading();
+    };
+
+    window.addEventListener("pageshow", onPageShow);
+    window.addEventListener("popstate", clearGoogleLoading);
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      window.removeEventListener("pageshow", onPageShow);
+      window.removeEventListener("popstate", clearGoogleLoading);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, []);
 
   const resetMessages = () => {
@@ -281,7 +311,9 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
     if (loading) return;
 
     resetMessages();
-    if (otp.trim().length !== 6) {
+    const cleanOtp = sanitizeOtpInput(otp);
+    setOtp(cleanOtp);
+    if (cleanOtp.length !== 6) {
       setErrorMsg("Enter the 6-digit code from your email.");
       return;
     }
@@ -291,7 +323,7 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
       const res = await fetch("/api/auth/verify-reset-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), otp: otp.trim() }),
+        body: JSON.stringify({ email: email.trim(), otp: cleanOtp }),
       });
       const data = await parseJsonResponse(res);
       if (!data.success) {
@@ -392,7 +424,18 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
     const next = encodeURIComponent(
       `${window.location.pathname}${window.location.search || ""}`
     );
-    window.location.href = `/api/auth/google/start?next=${next}`;
+
+    // If navigation is cancelled (back from Google / blocked redirect), clear spinner.
+    const safetyTimer = window.setTimeout(() => {
+      setGoogleLoading(false);
+    }, 12000);
+
+    try {
+      window.location.assign(`/api/auth/google/start?next=${next}`);
+    } catch {
+      window.clearTimeout(safetyTimer);
+      setGoogleLoading(false);
+    }
   };
 
   const title =
@@ -583,10 +626,19 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
                       type="text"
                       className="user-auth-input"
                       inputMode="numeric"
-                      maxLength={6}
+                      autoComplete="one-time-code"
+                      enterKeyHint="done"
                       placeholder="Enter code from email"
                       value={otp}
-                      onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+                      onChange={(e) => setOtp(sanitizeOtpInput(e.target.value))}
+                      onPaste={(e) => {
+                        e.preventDefault();
+                        setOtp(otpFromClipboardEvent(e));
+                      }}
+                      onInput={(e) => {
+                        const next = sanitizeOtpInput(e.currentTarget.value);
+                        if (next !== otp) setOtp(next);
+                      }}
                       disabled={loading}
                       required
                     />

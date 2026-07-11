@@ -20,7 +20,7 @@ import { repeatOrderItemsToCart } from "../lib/repeatOrder";
 import { notifyCartUpdate } from "./CartFloatingBar";
 import LoadingButton from "./LoadingButton";
 import { useAuth } from "../hooks/useAuth";
-import { isValidPhone, sanitizePhoneInput } from "@/app/lib/phone";
+import { isValidPhone, sanitizePhoneInput, applyPhoneInputChange, getPhoneValidationError, PHONE_EXACT_LENGTH_ERROR } from "@/app/lib/phone";
 import { parseJsonResponse } from "../lib/fetchJson";
 
 function getDisplayAddress(addr) {
@@ -295,8 +295,9 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
     setSuccessMsg("");
 
     const digits = sanitizePhoneInput(phoneInput);
-    if (!isValidPhone(digits)) {
-      setErrorMsg("Enter a valid 10-digit phone number.");
+    const validationError = getPhoneValidationError(digits);
+    if (validationError || !isValidPhone(digits)) {
+      setErrorMsg(validationError || "Enter a valid 10-digit phone number.");
       return;
     }
 
@@ -643,12 +644,37 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
                   className={`dashboard-input dashboard-input-full${!isEditingProfile ? " dashboard-input-locked" : ""}`}
                   placeholder="9876543210"
                   value={phoneInput}
-                  onChange={(e) => setPhoneInput(sanitizePhoneInput(e.target.value))}
+                  onChange={(e) => {
+                    const { value, error, overflow } = applyPhoneInputChange(e.target.value);
+                    setPhoneInput(value);
+                    if (overflow) setErrorMsg(error);
+                    else if (errorMsg === PHONE_EXACT_LENGTH_ERROR) setErrorMsg("");
+                  }}
+                  onPaste={(e) => {
+                    e.preventDefault();
+                    const { value, error, overflow } = applyPhoneInputChange(
+                      e.clipboardData.getData("text")
+                    );
+                    setPhoneInput(value);
+                    if (overflow) setErrorMsg(error);
+                    else if (errorMsg === PHONE_EXACT_LENGTH_ERROR) setErrorMsg("");
+                  }}
+                  onKeyDown={(e) => {
+                    if (
+                      /^\d$/.test(e.key) &&
+                      phoneInput.length >= 10 &&
+                      !e.metaKey &&
+                      !e.ctrlKey
+                    ) {
+                      e.preventDefault();
+                      setErrorMsg(PHONE_EXACT_LENGTH_ERROR);
+                    }
+                  }}
                   disabled={!isEditingProfile || syncLoading}
                   readOnly={!isEditingProfile}
                   inputMode="numeric"
+                  autoComplete="tel"
                   maxLength={10}
-                  pattern="\d{10}"
                 />
               </div>
               <div className="dashboard-field-group">

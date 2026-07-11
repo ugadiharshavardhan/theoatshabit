@@ -48,6 +48,7 @@ export function storeSignupOtp(email, otp, { fullName, password }) {
 
 export function verifySignupOtp(email, otp) {
   const normalized = normalizeUserEmail(email);
+  const cleanOtp = String(otp || "").replace(/\D/g, "").trim();
   const record = getSignupOtpStore().get(normalized);
 
   if (!record) return null;
@@ -56,7 +57,7 @@ export function verifySignupOtp(email, otp) {
     return null;
   }
 
-  if (record.otp !== String(otp).trim()) {
+  if (record.otp !== cleanOtp) {
     return null;
   }
 
@@ -81,6 +82,7 @@ export function storePasswordResetOtp(email, otp) {
 
 export function verifyPasswordResetOtp(email, otp) {
   const normalized = normalizeUserEmail(email);
+  const cleanOtp = String(otp || "").replace(/\D/g, "").trim();
   const record = getOtpStore().get(normalized);
 
   if (!record) return false;
@@ -89,7 +91,7 @@ export function verifyPasswordResetOtp(email, otp) {
     return false;
   }
 
-  const isValid = record.otp === String(otp).trim();
+  const isValid = String(record.otp).replace(/\D/g, "").trim() === cleanOtp;
   if (isValid) {
     getOtpStore().delete(normalized);
   }

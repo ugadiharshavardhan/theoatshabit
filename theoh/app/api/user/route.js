@@ -402,7 +402,7 @@ export async function POST(request) {
 
     if (!normalizedPhone || !isValidPhone(normalizedPhone)) {
       return NextResponse.json(
-        { success: false, error: "A valid 10-digit phone number is required." },
+        { success: false, error: "Phone number must be exactly 10 digits. Extra digits are not allowed." },
         { status: 400 }
       );
     }

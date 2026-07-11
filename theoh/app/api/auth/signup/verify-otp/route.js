@@ -6,7 +6,7 @@ export async function POST(request) {
   try {
     const body = await request.json();
     const email = normalizeUserEmail(body.email);
-    const otp = String(body.otp || "").trim();
+    const otp = String(body.otp || "").replace(/\D/g, "").trim();
 
     if (!email || !otp) {
       return NextResponse.json(
