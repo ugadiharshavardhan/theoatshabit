@@ -16,8 +16,9 @@ export default function LoginRequiredModal({ isOpen, onClose, onAuthenticated, m
         <UserAuthPanel
           variant="modal"
           onAuthenticated={(user, options) => {
+            // Do not call onClose here — parent closes the modal and must keep
+            // any pending cart action until profile setup finishes.
             onAuthenticated?.(user, options);
-            onClose?.();
           }}
         />
       </div>

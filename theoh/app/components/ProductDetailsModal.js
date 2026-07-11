@@ -163,227 +163,227 @@ export default function ProductDetailsModal({
       </button>
 
       <div className="modal-container product-details-panel" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-grid">
-          <div className="modal-gallery">
-            <div className="main-image-wrapper">
-              <SafeImage
-                src={mainImage}
-                category={item.category}
-                name={item.name}
-                alt={item.name}
-                className={`modal-main-image ${!inStock ? "card-image-dimmed" : ""}`}
-              />
-              {!inStock && (
-                <div className="out-of-stock-overlay modal-out-of-stock">
-                  <span className="out-of-stock-badge">Out of Stock</span>
+        <div className="product-details-scroll">
+          <div className="modal-grid">
+            <div className="modal-gallery">
+              <div className="main-image-wrapper">
+                <SafeImage
+                  src={mainImage}
+                  category={item.category}
+                  name={item.name}
+                  alt={item.name}
+                  className={`modal-main-image ${!inStock ? "card-image-dimmed" : ""}`}
+                />
+                {!inStock && (
+                  <div className="out-of-stock-overlay modal-out-of-stock">
+                    <span className="out-of-stock-badge">Out of Stock</span>
+                  </div>
+                )}
+              </div>
+              <div className="gallery-thumbnails">
+                {galleryImages.length > 1 &&
+                  galleryImages.map((img, idx) => (
+                    <button
+                      key={idx}
+                      className={`thumbnail-btn ${mainImage === img ? "active" : ""}`}
+                      onClick={() => setMainImage(img)}
+                    >
+                      <SafeImage
+                        src={img}
+                        category={item.category}
+                        name={item.name}
+                        alt="thumbnail"
+                        className="thumbnail-img"
+                      />
+                    </button>
+                  ))}
+              </div>
+            </div>
+
+            <div className="modal-details">
+              <div className="details-header">
+                <span className="details-tag">Signature Selection</span>
+                <h2 className="details-title">{item.name}</h2>
+
+                <p className="details-intro-desc">{item.description}</p>
+
+                <div className="details-size-section">
+                  <h4 className="details-size-heading">Choose Size</h4>
+                  <div className="details-size-options">
+                    {sizes.map((sizeOption) => {
+                      const customerGets = formatSizeCustomerGets(sizeOption, item.calories, {
+                        showCalories,
+                        showGrams
+                      });
+                      return (
+                        <button
+                          key={sizeOption.label}
+                          type="button"
+                          className={`details-size-btn ${selectedSize.label === sizeOption.label ? "active" : ""}`}
+                          onClick={() => setSelectedSize(sizeOption)}
+                        >
+                          <span>{sizeOption.label}</span>
+                          <strong>₹{Number(sizeOption.price).toFixed(0)}</strong>
+                          {customerGets && (
+                            <span className="details-size-calories">{customerGets}</span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {item.category !== "Butter" && addonsList.length > 0 && (
+                <div className="details-section customization-section">
+                  <h4 className="section-title">
+                    {String(item.category).toLowerCase() === "breads"
+                      ? "Add Spreads"
+                      : "Craft Your Bowl"}
+                  </h4>
+                  {addonGroups.map((group) => (
+                    <div key={group.category} className="addon-group-block">
+                      <h5 className="addon-group-title">{group.category}</h5>
+                      <div className="addons-grid">
+                        {group.addons.map((addon) => {
+                          const resolved = resolveAddon(addon);
+                          const selectedQty = getSelectedQty(addon.name);
+                          const isSelected = selectedQty > 0;
+                          const servingKcal = getAddonServingCalories({
+                            ...resolved,
+                            quantity: 1
+                          });
+                          return (
+                            <div
+                              key={addon.id || addon.name}
+                              className={`addon-card ${isSelected ? "selected" : ""}`}
+                            >
+                              <div className="addon-info">
+                                <span className="addon-name">{addon.name}</span>
+                                <span className="addon-price">+₹{Number(addon.price).toFixed(0)}</span>
+                                {(showGrams || (showCalories && resolved.calories != null)) && (
+                                  <span className="addon-calories">
+                                    {[
+                                      showGrams ? `${resolved.grams}g` : null,
+                                      showCalories && resolved.calories != null ? `${servingKcal} kcal` : null
+                                    ]
+                                      .filter(Boolean)
+                                      .join(" · ")}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="addon-qty-selector" onClick={(e) => e.stopPropagation()}>
+                                <button
+                                  type="button"
+                                  className="addon-qty-btn"
+                                  aria-label={`Decrease ${addon.name}`}
+                                  disabled={selectedQty <= 0}
+                                  onClick={() => setAddonQuantity(resolved, selectedQty - 1)}
+                                >
+                                  <Minus size={12} />
+                                </button>
+                                <span className="addon-qty-value">{selectedQty}</span>
+                                <button
+                                  type="button"
+                                  className="addon-qty-btn"
+                                  aria-label={`Increase ${addon.name}`}
+                                  disabled={selectedQty >= 99}
+                                  onClick={() => setAddonQuantity(resolved, selectedQty + 1)}
+                                >
+                                  <Plus size={12} />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
-            </div>
-            <div className="gallery-thumbnails">
-              {galleryImages.length > 1 &&
-                galleryImages.map((img, idx) => (
-                  <button
-                    key={idx}
-                    className={`thumbnail-btn ${mainImage === img ? "active" : ""}`}
-                    onClick={() => setMainImage(img)}
-                  >
-                    <SafeImage
-                      src={img}
-                      category={item.category}
-                      name={item.name}
-                      alt="thumbnail"
-                      className="thumbnail-img"
-                    />
-                  </button>
-                ))}
-            </div>
-          </div>
 
-          <div className="modal-details">
-            <div className="details-header">
-              <span className="details-tag">Signature Selection</span>
-              <h2 className="details-title">{item.name}</h2>
+              <div className="details-section tabs-section">
+                <div className="tabs-header">
+                  {["nutrition", "ingredients"].map((tab) => (
+                    <button
+                      key={tab}
+                      onClick={() => setActiveTab(tab)}
+                      className={`tab-toggle-btn ${activeTab === tab ? "active" : ""}`}
+                    >
+                      {tab.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
 
-              <p className="details-intro-desc">{item.description}</p>
-
-              <div className="details-size-section">
-                <h4 className="details-size-heading">Choose Size</h4>
-                <div className="details-size-options">
-                  {sizes.map((sizeOption) => {
-                    const customerGets = formatSizeCustomerGets(sizeOption, item.calories, {
-                      showCalories,
-                      showGrams
-                    });
-                    return (
-                      <button
-                        key={sizeOption.label}
-                        type="button"
-                        className={`details-size-btn ${selectedSize.label === sizeOption.label ? "active" : ""}`}
-                        onClick={() => setSelectedSize(sizeOption)}
-                      >
-                        <span>{sizeOption.label}</span>
-                        <strong>₹{Number(sizeOption.price).toFixed(0)}</strong>
-                        {customerGets && (
-                          <span className="details-size-calories">{customerGets}</span>
-                        )}
-                      </button>
-                    );
-                  })}
+                <div className="tab-content">
+                  {activeTab === "nutrition" && (
+                    <table className="nutrition-table">
+                      <tbody>
+                        <tr>
+                          <td>Protein</td>
+                          <td>{item.protein ?? Math.round(item.price * 1.5)}g/100g</td>
+                        </tr>
+                        <tr>
+                          <td>Carbohydrates</td>
+                          <td>{item.carbohydrates ?? Math.round(item.price * 2.2)}g/100g</td>
+                        </tr>
+                        <tr>
+                          <td>Healthy Fats</td>
+                          <td>{item.fats ?? Math.round(item.price * 0.8)}g/100g</td>
+                        </tr>
+                        <tr>
+                          <td>Dietary Fiber</td>
+                          <td>4.5g/100g</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  )}
+                  {activeTab === "ingredients" && (
+                    <ul className="ingredients-list">
+                      {(item.ingredients || "")
+                        .split(/[,;\n]+/)
+                        .map((ing) => ing.trim())
+                        .filter(Boolean)
+                        .map((ing, idx) => (
+                            <li key={idx}>{ing}</li>
+                          ))}
+                      {!item.ingredients?.trim() && <li>No ingredients specified.</li>}
+                    </ul>
+                  )}
                 </div>
               </div>
             </div>
-
-            {item.category !== "Butter" && addonsList.length > 0 && (
-              <div className="details-section customization-section">
-                <h4 className="section-title">
-                  {String(item.category).toLowerCase() === "breads"
-                    ? "Add Spreads"
-                    : "Craft Your Bowl"}
-                </h4>
-                {addonGroups.map((group) => (
-                  <div key={group.category} className="addon-group-block">
-                    <h5 className="addon-group-title">{group.category}</h5>
-                    <div className="addons-grid">
-                      {group.addons.map((addon) => {
-                        const resolved = resolveAddon(addon);
-                        const selectedQty = getSelectedQty(addon.name);
-                        const isSelected = selectedQty > 0;
-                        const servingKcal = getAddonServingCalories({
-                          ...resolved,
-                          quantity: 1
-                        });
-                        return (
-                          <div
-                            key={addon.id || addon.name}
-                            className={`addon-card ${isSelected ? "selected" : ""}`}
-                          >
-                            <div className="addon-info">
-                              <span className="addon-name">{addon.name}</span>
-                              <span className="addon-price">+₹{Number(addon.price).toFixed(0)}</span>
-                              {(showGrams || (showCalories && resolved.calories != null)) && (
-                                <span className="addon-calories">
-                                  {[
-                                    showGrams ? `${resolved.grams}g` : null,
-                                    showCalories && resolved.calories != null ? `${servingKcal} kcal` : null
-                                  ]
-                                    .filter(Boolean)
-                                    .join(" · ")}
-                                </span>
-                              )}
-                            </div>
-                            <div className="addon-qty-selector" onClick={(e) => e.stopPropagation()}>
-                              <button
-                                type="button"
-                                className="addon-qty-btn"
-                                aria-label={`Decrease ${addon.name}`}
-                                disabled={selectedQty <= 0}
-                                onClick={() => setAddonQuantity(resolved, selectedQty - 1)}
-                              >
-                                <Minus size={12} />
-                              </button>
-                              <span className="addon-qty-value">{selectedQty}</span>
-                              <button
-                                type="button"
-                                className="addon-qty-btn"
-                                aria-label={`Increase ${addon.name}`}
-                                disabled={selectedQty >= 99}
-                                onClick={() => setAddonQuantity(resolved, selectedQty + 1)}
-                              >
-                                <Plus size={12} />
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <div className="details-section tabs-section">
-              <div className="tabs-header">
-                {["nutrition", "ingredients"].map((tab) => (
-                  <button
-                    key={tab}
-                    onClick={() => setActiveTab(tab)}
-                    className={`tab-toggle-btn ${activeTab === tab ? "active" : ""}`}
-                  >
-                    {tab.toUpperCase()}
-                  </button>
-                ))}
-              </div>
-
-              <div className="tab-content">
-                {activeTab === "nutrition" && (
-                  <table className="nutrition-table">
-                    <tbody>
-                      <tr>
-                        <td>Protein</td>
-                        <td>{item.protein ?? Math.round(item.price * 1.5)}g/100g</td>
-                      </tr>
-                      <tr>
-                        <td>Carbohydrates</td>
-                        <td>{item.carbohydrates ?? Math.round(item.price * 2.2)}g/100g</td>
-                      </tr>
-                      <tr>
-                        <td>Healthy Fats</td>
-                        <td>{item.fats ?? Math.round(item.price * 0.8)}g/100g</td>
-                      </tr>
-                      <tr>
-                        <td>Dietary Fiber</td>
-                        <td>4.5g/100g</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                )}
-                {activeTab === "ingredients" && (
-                  <ul className="ingredients-list">
-                    {(item.ingredients || "")
-                      .split(/[,;\n]+/)
-                      .map((ing) => ing.trim())
-                      .filter(Boolean)
-                      .map((ing, idx) => (
-                          <li key={idx}>{ing}</li>
-                        ))}
-                    {!item.ingredients?.trim() && <li>No ingredients specified.</li>}
-                  </ul>
-                )}
-              </div>
-            </div>
-
-            <div className="modal-actions-footer">
-              <div className="quantity-selector">
-                <button
-                  onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                  className="qty-btn"
-                  disabled={quantity <= 1}
-                >
-                  <Minus size={14} />
-                </button>
-                <span className="qty-value">{quantity}</span>
-                <button
-                  onClick={() => setQuantity(Math.min(maxSelectableQty, quantity + 1))}
-                  className="qty-btn"
-                  disabled={quantity >= maxSelectableQty}
-                >
-                  <Plus size={14} />
-                </button>
-              </div>
-
-              <button
-                className="modal-add-to-cart-btn btn-primary"
-                onClick={handleAddToCartClick}
-                disabled={!inStock}
-                style={!inStock ? { opacity: 0.5, cursor: "not-allowed" } : undefined}
-              >
-                {!inStock ? "Currently Unavailable" : isEditing ? "Update My Bowl" : "Add to Cart"} • ₹{finalPrice.toFixed(2)}
-              </button>
-            </div>
-
           </div>
         </div>
 
+        <div className="modal-actions-footer product-details-footer">
+          <div className="quantity-selector">
+            <button
+              onClick={() => setQuantity(Math.max(1, quantity - 1))}
+              className="qty-btn"
+              disabled={quantity <= 1}
+            >
+              <Minus size={14} />
+            </button>
+            <span className="qty-value">{quantity}</span>
+            <button
+              onClick={() => setQuantity(Math.min(maxSelectableQty, quantity + 1))}
+              className="qty-btn"
+              disabled={quantity >= maxSelectableQty}
+            >
+              <Plus size={14} />
+            </button>
+          </div>
+
+          <button
+            className="modal-add-to-cart-btn btn-primary"
+            onClick={handleAddToCartClick}
+            disabled={!inStock}
+            style={!inStock ? { opacity: 0.5, cursor: "not-allowed" } : undefined}
+          >
+            {!inStock ? "Currently Unavailable" : isEditing ? "Update My Bowl" : "Add to Cart"} • ₹{finalPrice.toFixed(2)}
+          </button>
+        </div>
       </div>
     </div>
   );

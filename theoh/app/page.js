@@ -49,6 +49,11 @@ import {
   clearCheckoutResumeDraft,
   buildCheckoutOrderSummary,
 } from "./lib/checkoutResume";
+import {
+  consumeGuestCart,
+  upsertGuestCartLine,
+  consumePendingCartAction,
+} from "./lib/pendingCartAction";
 import { cacheMenuAllCount, cacheMenuPayload, readCachedMenuPayload, getMostOrderedMenuItems, getCachedMenuSkeletonCount, getCachedUpcomingMarqueeVisible, cacheUpcomingMarqueeVisible, DEFAULT_MENU_SKELETON_COUNT } from "./lib/menuCatalogSkeleton";
 import { normalizeMenuCategory } from "./lib/addonHelpers";
 import { isCaloriesDisplayEnabled, isGramsDisplayEnabled } from "./lib/settings";
@@ -116,7 +121,6 @@ export default function Home() {
   const [activeCoupons, setActiveCoupons] = useState([]);
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [pendingCheckout, setPendingCheckout] = useState(null);
-  const [pendingCartAction, setPendingCartAction] = useState(null);
   const [heroVideoReady, setHeroVideoReady] = useState(false);
   const [heroVideoFailed, setHeroVideoFailed] = useState(false);
   const [selectedItem, setSelectedItem] = useState(null);
@@ -147,6 +151,7 @@ export default function Home() {
   const pendingScrollCleanupRef = useRef(null);
   const scrollRafRef = useRef(null);
   const activeSectionRef = useRef(activeSection);
+  const cartHydratedForUserRef = useRef(null);
   const loadingSectionStartedRef = useRef(0);
   const menuSectionRef = useRef(null);
   const menuHeightLockRef = useRef(null);
@@ -328,6 +333,8 @@ export default function Home() {
     } catch (err) {
       console.error("Failed to refresh profile after phone save:", err);
     }
+
+    // Profile is complete after phone save — cart hydrate effect merges guest cart.
   };
 
   // Fetch menu and hydrate app before revealing the page
@@ -411,6 +418,7 @@ export default function Home() {
     if (authLoading) return;
 
     if (!user?.id) {
+      cartHydratedForUserRef.current = null;
       setUserCoins(0);
       setOrderHistory([]);
       setSyncedPhone("");
@@ -418,10 +426,80 @@ export default function Home() {
       return;
     }
 
-    if (!isProfileComplete) return;
+    if (!isProfileComplete) {
+      cartHydratedForUserRef.current = null;
+      return;
+    }
+
+    // Already hydrated for this user — only reconcile against latest menu.
+    if (cartHydratedForUserRef.current === user.id) {
+      if (!menuItems.length) return;
+      setCart((prevCart) => {
+        const source = prevCart.length ? prevCart : readUserCart(user.id);
+        const reconciled = reconcileCartWithMenu(source, menuItems);
+        return JSON.stringify(reconciled) === JSON.stringify(source) ? prevCart.length ? prevCart : source : reconciled;
+      });
+      return;
+    }
 
     const storedCart = readUserCart(user.id);
-    setCart(menuItems.length ? reconcileCartWithMenu(storedCart, menuItems) : storedCart);
+    const guestCart = consumeGuestCart();
+    const legacyPending = consumePendingCartAction();
+    let merged = Array.isArray(storedCart) ? [...storedCart] : [];
+
+    const mergeLine = (line) => {
+      if (!line?.id) return;
+      const key = `${Number(line.id)}|${line.sizeLabel || DEFAULT_SIZE_LABEL}|${JSON.stringify(line.selectedAddons || [])}`;
+      const idx = merged.findIndex(
+        (entry) =>
+          `${Number(entry.id)}|${entry.sizeLabel || DEFAULT_SIZE_LABEL}|${JSON.stringify(entry.selectedAddons || [])}` ===
+          key
+      );
+      if (idx > -1) {
+        merged[idx] = {
+          ...merged[idx],
+          ...line,
+          quantity: (merged[idx].quantity || 0) + (line.quantity || 1),
+        };
+      } else {
+        merged.push(line);
+      }
+    };
+
+    guestCart.forEach(mergeLine);
+
+    if (legacyPending?.type === "add") {
+      const item = legacyPending.item;
+      const details = legacyPending.details;
+      const source = details || item;
+      if (item?.id && source?.inStock !== false && source?.in_stock !== false) {
+        mergeLine({
+          ...item,
+          ...(details || {}),
+          id: Number(item.id),
+          price: parseFloat(source.price ?? item.price),
+          sizeLabel: source.sizeLabel || item.sizeLabel || DEFAULT_SIZE_LABEL,
+          selectedAddons: source.selectedAddons || [],
+          addonsTotal: source.addonsTotal || 0,
+          quantity: details ? source.quantity || 1 : 1,
+        });
+      }
+    } else if (legacyPending?.type === "increment" && legacyPending.item?.id) {
+      mergeLine({
+        ...legacyPending.item,
+        id: Number(legacyPending.item.id),
+        price: parseFloat(legacyPending.price ?? legacyPending.item.price),
+        sizeLabel: legacyPending.sizeLabel || DEFAULT_SIZE_LABEL,
+        selectedAddons: legacyPending.selectedAddons || [],
+        quantity: 1,
+      });
+    }
+
+    const nextCart = menuItems.length ? reconcileCartWithMenu(merged, menuItems) : merged;
+    writeUserCart(user.id, nextCart);
+    cartHydratedForUserRef.current = user.id;
+    setCart(nextCart);
+    notifyCartUpdate();
 
     fetch("/api/user", { cache: "no-store" })
       .then((res) => parseJsonResponse(res))
@@ -435,6 +513,8 @@ export default function Home() {
       setUserCoins(0);
       setOrderHistory([]);
       setSyncedPhone("");
+      // Do not clear guest cart here — it must survive login/auth transitions.
+      cartHydratedForUserRef.current = null;
     };
     window.addEventListener("theoh-session-cleared", clearSessionState);
     return () => window.removeEventListener("theoh-session-cleared", clearSessionState);
@@ -464,9 +544,10 @@ export default function Home() {
     });
   }, [menuItems]);
 
-  // Persist cart for the signed-in user only after phone is saved.
+  // Persist cart for the signed-in user only after phone is saved AND cart hydrated.
   useEffect(() => {
     if (!isProfileComplete || !user?.id) return;
+    if (cartHydratedForUserRef.current !== user.id) return;
     writeUserCart(user.id, cart);
     notifyCartUpdate();
   }, [cart, isProfileComplete, user?.id]);
@@ -477,6 +558,7 @@ export default function Home() {
         setCart([]);
         return;
       }
+      if (cartHydratedForUserRef.current !== user.id) return;
       const nextCart = readUserCart(user.id);
       setCart((prev) =>
         JSON.stringify(prev) === JSON.stringify(nextCart) ? prev : nextCart
@@ -932,16 +1014,30 @@ export default function Home() {
     });
   };
 
-  const requireLoginForAction = (action) => {
+  const requireLoginForAction = () => {
     if (isProfileComplete) return true;
-    if (isLoggedIn && needsPhone) return false;
-    setPendingCartAction(action);
-    setShowLoginModal(true);
+    if (!(isLoggedIn && needsPhone)) {
+      setShowLoginModal(true);
+    }
     return false;
   };
 
   const handleAddToCart = (item, details = null) => {
-    if (!requireLoginForAction({ type: "add", item, details })) return;
+    if (!isProfileComplete) {
+      const source = details || item;
+      if (source.inStock === false || source.in_stock === false) return;
+      const line = buildCartLine(item, {
+        selectedAddons: source.selectedAddons,
+        quantity: details ? (source.quantity || 1) : 1,
+        price: source.price ?? item.price,
+        sizeLabel: source.sizeLabel || item.sizeLabel || DEFAULT_SIZE_LABEL,
+        portionGrams: source.portionGrams,
+        calories: source.calories
+      });
+      upsertGuestCartLine(line, cartLineKey);
+      requireLoginForAction();
+      return;
+    }
     addItemToCart(item, details);
   };
 
@@ -1007,7 +1103,18 @@ export default function Home() {
   };
 
   const handleIncrementQty = (item, sizeLabel = DEFAULT_SIZE_LABEL, price = null, selectedAddons = []) => {
-    if (!requireLoginForAction({ type: "increment", item, sizeLabel, price, selectedAddons })) return;
+    if (!isProfileComplete) {
+      if (item.inStock === false || item.in_stock === false) return;
+      const line = buildCartLine(item, {
+        sizeLabel,
+        price: price ?? item.price,
+        selectedAddons: selectedAddons ?? [],
+        quantity: 1
+      });
+      upsertGuestCartLine(line, cartLineKey);
+      requireLoginForAction();
+      return;
+    }
     incrementItemInCart(item, sizeLabel, price, selectedAddons);
   };
 
@@ -1158,7 +1265,6 @@ export default function Home() {
 
     const result = await refreshAuth();
     if (!result?.ok || result.needsPhone || options.needsPhone) {
-      setPendingCartAction(null);
       setPendingCheckout(null);
       return;
     }
@@ -1171,23 +1277,11 @@ export default function Home() {
       console.error("Failed to refresh profile after login:", err);
     }
 
-    if (pendingCartAction?.type === "add") {
-      addItemToCart(pendingCartAction.item, pendingCartAction.details);
-    } else if (pendingCartAction?.type === "increment") {
-      incrementItemInCart(
-        pendingCartAction.item,
-        pendingCartAction.sizeLabel,
-        pendingCartAction.price,
-        pendingCartAction.selectedAddons
-      );
-    }
-
+    // Guest cart is merged by the profile-complete hydrate effect.
     if (pendingCheckout) {
       setCheckoutSummary(pendingCheckout);
       setPendingCheckout(null);
     }
-
-    setPendingCartAction(null);
   };
 
 
@@ -1741,7 +1835,7 @@ export default function Home() {
         onClose={() => {
           setShowLoginModal(false);
           setPendingCheckout(null);
-          setPendingCartAction(null);
+          // Keep guest cart so closing the login sheet does not lose the item.
         }}
         onAuthenticated={handleLoginSuccess}
         message="Sign in to add items to your cart and place orders."
