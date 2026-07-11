@@ -9,7 +9,9 @@ export const ADMIN_EMAILS = [
 
 /** Primary admin inbox (legacy export) */
 export const ADMIN_EMAIL = ADMIN_EMAILS[0];
-const OTP_TTL_MS = 10 * 60 * 1000;
+/** Admin email OTP validity window (must match the login countdown). */
+export const OTP_TTL_MS = 30 * 1000;
+export const OTP_TTL_SECONDS = Math.floor(OTP_TTL_MS / 1000);
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const SESSION_COOKIE = "theoh_admin_session";
 const OTP_PENDING_COOKIE = "theoh_admin_otp_pending";

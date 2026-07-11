@@ -179,6 +179,35 @@ body:has(.cart-floating-bar) .footer-wrapper::after {
   }
 }
 
+/* Safari: flex on <form> can visually reorder the submit control above fields. */
+form.admin-auth-form,
+form.user-auth-form,
+form.phone-required-form,
+form.phone-access-form,
+.signup-otp-panel form {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-flow: row;
+  align-content: start;
+  width: 100%;
+}
+
+form.admin-auth-form > .auth-submit-wrap,
+form.user-auth-form > .auth-submit-wrap {
+  grid-row: auto;
+  width: 100%;
+}
+
+/* Prefer fill-available viewport height on iOS Safari where supported */
+@supports (-webkit-touch-callout: none) {
+  .admin-login-overlay,
+  .user-auth-overlay,
+  .signup-otp-overlay,
+  .phone-required-overlay {
+    min-height: -webkit-fill-available;
+  }
+}
+
 /* Invalid field styling (user + admin forms) */
 input:user-invalid,
 textarea:user-invalid,

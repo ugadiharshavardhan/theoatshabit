@@ -164,7 +164,9 @@ export default function PhoneRequiredModal({ isOpen, onComplete }) {
         }
 
         .phone-required-form {
+          display: block;
           text-align: left;
+          width: 100%;
         }
 
         .phone-required-label {
@@ -185,6 +187,9 @@ export default function PhoneRequiredModal({ isOpen, onComplete }) {
           padding: 0 14px;
           font-size: 15px;
           margin-bottom: 12px;
+          box-sizing: border-box;
+          -webkit-appearance: none;
+          appearance: none;
         }
 
         .phone-required-error {

@@ -229,9 +229,9 @@ export default function SignupOtpModal({
 
         .signup-otp-panel form {
           width: 100%;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
+          /* Avoid flex on <form> — Safari can reorder submit above OTP boxes. */
+          display: block;
+          text-align: center;
         }
 
         .signup-otp-close {
@@ -357,6 +357,10 @@ export default function SignupOtpModal({
           max-width: 340px;
           justify-content: center;
           margin: 0 auto;
+          display: inline-flex;
+          -webkit-appearance: none;
+          appearance: none;
+          float: none;
         }
 
         .signup-otp-resend-row {

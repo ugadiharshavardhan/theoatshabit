@@ -7,7 +7,8 @@ import {
   clearAdminSession,
   getAdminSession,
   isAuthorizedEmail,
-  normalizeEmail
+  normalizeEmail,
+  OTP_TTL_SECONDS
 } from "@/app/lib/adminAuth";
 import { sendAdminOtpEmail } from "@/app/lib/mailSender";
 
@@ -64,6 +65,7 @@ export async function handleAdminAuthPost(request) {
 
       return NextResponse.json({
         success: true,
+        expiresIn: OTP_TTL_SECONDS,
         message:
           action === "resend-otp"
             ? "A new 6-digit code has been sent. Use the latest email."

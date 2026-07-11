@@ -183,6 +183,8 @@ export default function AdminDashboard({
   const [adminEmail, setAdminEmail] = useState("");
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
+  const [otpExpiresAt, setOtpExpiresAt] = useState(null);
+  const [otpSecondsLeft, setOtpSecondsLeft] = useState(0);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [sessionChecking, setSessionChecking] = useState(true);
   const [authError, setAuthError] = useState("");
@@ -493,6 +495,33 @@ export default function AdminDashboard({
     );
   };
 
+  const beginOtpCountdown = useCallback((seconds = 30) => {
+    const ttl = Math.max(1, Number(seconds) || 30);
+    setOtpExpiresAt(Date.now() + ttl * 1000);
+    setOtpSecondsLeft(ttl);
+  }, []);
+
+  const clearOtpCountdown = useCallback(() => {
+    setOtpExpiresAt(null);
+    setOtpSecondsLeft(0);
+  }, []);
+
+  useEffect(() => {
+    if (!otpExpiresAt) {
+      setOtpSecondsLeft(0);
+      return undefined;
+    }
+
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((otpExpiresAt - Date.now()) / 1000));
+      setOtpSecondsLeft(left);
+    };
+
+    tick();
+    const id = window.setInterval(tick, 250);
+    return () => window.clearInterval(id);
+  }, [otpExpiresAt]);
+
   // Load Auth Status — tab session only (clears when tab is closed)
   useEffect(() => {
     const checkSession = async () => {
@@ -580,6 +609,7 @@ export default function AdminDashboard({
         setOtpSent(true);
         setAuthMessage(data.message || "A 6-digit code has been sent. Check your inbox.");
         setOtp("");
+        beginOtpCountdown(data.expiresIn || 30);
       } else {
         setAuthError(data.error || "Failed to send OTP.");
       }
@@ -618,6 +648,7 @@ export default function AdminDashboard({
         setAuthMessage(data.message || "A new 6-digit code has been sent. Use the latest email.");
         setOtp("");
         setAuthError("");
+        beginOtpCountdown(data.expiresIn || 30);
       } else {
         setAuthError(data.error || "Failed to resend OTP.");
       }
@@ -636,6 +667,10 @@ export default function AdminDashboard({
     if (cleanOtp.length !== 6) {
       setAuthError("Enter the full 6-digit OTP from your email.");
       setOtp(cleanOtp);
+      return;
+    }
+    if (otpSecondsLeft <= 0) {
+      setAuthError("OTP expired. Please resend a new code.");
       return;
     }
     setAuthLoading(true);
@@ -657,6 +692,7 @@ export default function AdminDashboard({
         sessionStorage.setItem(ADMIN_TAB_SESSION_KEY, "1");
         setIsAuthenticated(true);
         setAuthError("");
+        clearOtpCountdown();
         if (onAuthChange) onAuthChange(true);
       } else {
         setAuthError(data.error || "Invalid OTP.");
@@ -682,6 +718,7 @@ export default function AdminDashboard({
     setIsAuthenticated(false);
     setOtpSent(false);
     setOtp("");
+    clearOtpCountdown();
     setAdminEmail("");
     setAuthError("");
     setAuthMessage("");
@@ -1440,78 +1477,98 @@ export default function AdminDashboard({
                 onSubmit={otpSent ? handleVerifyOtp : handleSendOtp}
                 autoComplete="off"
                 noValidate
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "minmax(0, 1fr)",
+                  gridTemplateRows: "auto auto",
+                  gridAutoFlow: "row",
+                  width: "100%",
+                }}
               >
-                <div className="input-group auth-input-group">
-                  <label htmlFor="theoh-vault-email">Admin Email</label>
-                  <input
-                    id="theoh-vault-email"
-                    type="text"
-                    inputMode="email"
-                    placeholder="Enter admin email..."
-                    value={adminEmail}
-                    onChange={(e) => setAdminEmail(e.target.value)}
-                    onFocus={(e) => e.target.removeAttribute("readonly")}
-                    readOnly
-                    required
-                    disabled={authLoading}
-                    autoComplete="off"
-                    autoCorrect="off"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    data-lpignore="true"
-                    data-1p-ignore="true"
-                  />
+                <div className="admin-auth-fields" style={{ gridRow: 1 }}>
+                  <div className="input-group auth-input-group admin-auth-email-group">
+                    <label htmlFor="theoh-vault-email">Admin Email</label>
+                    <input
+                      id="theoh-vault-email"
+                      name="email"
+                      type="email"
+                      inputMode="email"
+                      placeholder="Enter admin email..."
+                      value={adminEmail}
+                      onChange={(e) => setAdminEmail(e.target.value)}
+                      required
+                      disabled={authLoading || otpSent}
+                      autoComplete="username"
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      data-lpignore="true"
+                      data-1p-ignore="true"
+                    />
+                  </div>
+
+                  {otpSent && (
+                    <>
+                      <div className="input-group auth-input-group admin-auth-otp-group">
+                        <label htmlFor="theoh-vault-otp">6-Digit OTP</label>
+                        <input
+                          id="theoh-vault-otp"
+                          name="otp"
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          enterKeyHint="done"
+                          placeholder="Enter code from email..."
+                          value={otp}
+                          onChange={(e) => setOtp(sanitizeOtpInput(e.target.value))}
+                          onPaste={(e) => {
+                            e.preventDefault();
+                            setOtp(otpFromClipboardEvent(e));
+                          }}
+                          onInput={(e) => {
+                            const next = sanitizeOtpInput(e.currentTarget.value);
+                            if (next !== otp) setOtp(next);
+                          }}
+                          required
+                          disabled={authLoading || resendLoading}
+                          autoFocus
+                          data-lpignore="true"
+                          data-1p-ignore="true"
+                        />
+                      </div>
+                      <div className="admin-otp-resend-row">
+                        <span className="admin-otp-resend-hint">Didn&apos;t receive the code?</span>
+                        <LoadingButton
+                          type="button"
+                          className="admin-vault-resend-btn"
+                          loading={resendLoading}
+                          loadingText="Sending…"
+                          disabled={authLoading}
+                          onClick={handleResendOtp}
+                        >
+                          Resend OTP
+                        </LoadingButton>
+                      </div>
+                      <p
+                        className={`admin-otp-timer${otpSecondsLeft <= 0 ? " is-expired" : ""}`}
+                        aria-live="polite"
+                      >
+                        {otpSecondsLeft > 0 ? (
+                          <>
+                            OTP expires in <span className="admin-otp-timer-count">{otpSecondsLeft}s</span>
+                          </>
+                        ) : (
+                          <>OTP expired. Resend a new code.</>
+                        )}
+                      </p>
+                    </>
+                  )}
+
+                  {authError && <p className="auth-error-msg">{authError}</p>}
+                  {authMessage && <p className="auth-success-msg">{authMessage}</p>}
                 </div>
 
-                {otpSent && (
-                  <>
-                    <div className="input-group auth-input-group">
-                      <label htmlFor="theoh-vault-otp">6-Digit OTP</label>
-                      <input
-                        id="theoh-vault-otp"
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        enterKeyHint="done"
-                        placeholder="Enter code from email..."
-                        value={otp}
-                        onChange={(e) => setOtp(sanitizeOtpInput(e.target.value))}
-                        onPaste={(e) => {
-                          e.preventDefault();
-                          setOtp(otpFromClipboardEvent(e));
-                        }}
-                        onInput={(e) => {
-                          // Safari/Firefox autofill may skip paste; normalize here too.
-                          const next = sanitizeOtpInput(e.currentTarget.value);
-                          if (next !== otp) setOtp(next);
-                        }}
-                        required
-                        disabled={authLoading || resendLoading}
-                        autoFocus
-                        data-lpignore="true"
-                        data-1p-ignore="true"
-                      />
-                    </div>
-                    <div className="admin-otp-resend-row">
-                      <span className="admin-otp-resend-hint">Didn&apos;t receive the code?</span>
-                      <LoadingButton
-                        type="button"
-                        className="admin-vault-resend-btn"
-                        loading={resendLoading}
-                        loadingText="Sending…"
-                        disabled={authLoading}
-                        onClick={handleResendOtp}
-                      >
-                        Resend OTP
-                      </LoadingButton>
-                    </div>
-                  </>
-                )}
-
-                {authError && <p className="auth-error-msg">{authError}</p>}
-                {authMessage && <p className="auth-success-msg">{authMessage}</p>}
-
-                <div className="auth-submit-wrap">
+                <div className="auth-submit-wrap" style={{ gridRow: 2, marginTop: 28 }}>
                   {!otpSent ? (
                     <LoadingButton
                       type="submit"
@@ -1527,7 +1584,11 @@ export default function AdminDashboard({
                       className="btn-primary auth-submit-btn"
                       loading={authLoading}
                       loadingText="Verifying…"
-                      disabled={sanitizeOtpInput(otp).length !== 6 || resendLoading}
+                      disabled={
+                        sanitizeOtpInput(otp).length !== 6 ||
+                        resendLoading ||
+                        otpSecondsLeft <= 0
+                      }
                     >
                       Verify OTP
                     </LoadingButton>
@@ -1546,18 +1607,28 @@ export default function AdminDashboard({
               radial-gradient(circle at 80% 80%, rgba(1, 46, 2, 0.15), transparent 40%),
               #0A0B09;
             display: flex;
+            flex-direction: column;
             align-items: center;
             justify-content: center;
+            justify-content: safe center;
             padding: 24px;
             z-index: 9999;
+            overflow-x: hidden;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior: contain;
+            box-sizing: border-box;
           }
 
           .login-split-card {
             width: 100%;
             max-width: 920px;
             min-height: 520px;
+            margin: auto;
+            flex-shrink: 0;
             display: grid;
             grid-template-columns: 1fr 1fr;
+            grid-template-areas: "brand form";
             border-radius: 20px;
             overflow: hidden;
             border: 1px solid rgba(1, 46, 2, 0.35);
@@ -1566,6 +1637,7 @@ export default function AdminDashboard({
           }
 
           .login-brand-panel {
+            grid-area: brand;
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -1602,6 +1674,7 @@ export default function AdminDashboard({
           }
 
           .login-form-panel {
+            grid-area: form;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -1638,13 +1711,26 @@ export default function AdminDashboard({
             line-height: 1.6;
           }
 
+          /* Safari reorders submit above inputs when <form> is display:flex — use grid rows. */
           .admin-auth-form {
-            display: flex;
-            flex-direction: column;
+            display: grid !important;
+            grid-template-columns: minmax(0, 1fr);
+            grid-template-rows: auto auto;
+            grid-auto-flow: row;
+            width: 100%;
+            align-content: start;
+          }
+
+          .admin-auth-fields {
+            display: block;
+            width: 100%;
+            grid-row: 1;
           }
 
           .auth-input-group {
-            margin-bottom: 20px;
+            display: block;
+            width: 100%;
+            margin: 0 0 20px 0;
           }
 
           .auth-input-group :global(label) {
@@ -1659,6 +1745,7 @@ export default function AdminDashboard({
 
           .auth-input-group :global(input) {
             width: 100%;
+            max-width: 100%;
             box-sizing: border-box;
             height: 48px;
             padding: 0 16px;
@@ -1670,7 +1757,9 @@ export default function AdminDashboard({
             outline: none;
             transition: border-color 0.2s ease, box-shadow 0.2s ease;
             text-align: left;
-            line-height: calc(48px - 2px);
+            line-height: normal;
+            -webkit-appearance: none;
+            appearance: none;
           }
 
           .auth-input-group :global(input::placeholder) {
@@ -1683,16 +1772,24 @@ export default function AdminDashboard({
             box-shadow: 0 0 0 3px rgba(1, 46, 2, 0.2);
           }
 
-          .auth-submit-wrap {
-            margin-top: 28px;
+          .auth-input-group :global(input:disabled) {
+            opacity: 0.65;
           }
 
-          .auth-submit-wrap :global(.auth-submit-btn) {
+          .auth-submit-wrap {
+            display: block;
+            width: 100%;
+            margin-top: 28px;
+            grid-row: 2;
+          }
+
+          .auth-submit-wrap :global(.auth-submit-btn),
+          .auth-submit-wrap :global(button) {
             width: 100%;
             justify-content: center;
             padding: 14px 20px;
             border-radius: 10px;
-            display: flex;
+            display: inline-flex;
             align-items: center;
             gap: 8px;
             font-size: 14px;
@@ -1701,6 +1798,10 @@ export default function AdminDashboard({
             text-transform: none;
             cursor: pointer;
             border: none;
+            -webkit-appearance: none;
+            appearance: none;
+            float: none;
+            position: relative;
           }
 
           .admin-otp-resend-row {
@@ -1716,6 +1817,25 @@ export default function AdminDashboard({
             font-size: 12px;
             color: rgba(255, 255, 255, 0.55);
             line-height: 1.4;
+          }
+
+          .admin-otp-timer {
+            margin: 0 0 12px 0;
+            font-size: 13px;
+            line-height: 1.4;
+            color: rgba(255, 255, 255, 0.7);
+            text-align: left;
+          }
+
+          .admin-otp-timer-count {
+            color: #ffffff;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: 0.02em;
+          }
+
+          .admin-otp-timer.is-expired {
+            color: #ef9a9a;
           }
 
           .auth-error-msg {
@@ -1735,29 +1855,134 @@ export default function AdminDashboard({
           }
 
           @media (max-width: 768px) {
+            .admin-login-overlay {
+              align-items: center;
+              justify-content: center;
+              justify-content: safe center;
+              padding: 12px;
+              padding-top: max(12px, env(safe-area-inset-top, 0px));
+              padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+            }
+
             .login-split-card {
               grid-template-columns: 1fr;
-              max-width: 420px;
-              min-height: auto;
+              grid-template-areas:
+                "brand"
+                "form";
+              width: 100%;
+              max-width: 400px;
+              min-height: 0;
+              max-height: none;
+              margin: auto;
+              border-radius: 16px;
+              overflow: visible;
             }
 
             .login-brand-panel {
-              padding: 36px 24px 28px;
+              padding: 16px 16px 10px;
               border-right: none;
               border-bottom: 1px solid rgba(1, 46, 2, 0.25);
             }
 
             .login-logo-ring {
-              width: 180px;
-              height: 180px;
+              width: 96px;
+              height: 96px;
+              box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
             }
 
             .login-brand-tagline {
-              margin-top: 16px;
+              margin-top: 8px;
+              font-size: 10px;
+              letter-spacing: 1.4px;
             }
 
             .login-form-panel {
-              padding: 32px 28px 36px;
+              padding: 14px 16px 18px;
+              align-items: stretch;
+            }
+
+            .login-form-inner {
+              max-width: 100%;
+            }
+
+            .login-header-icon {
+              padding: 8px;
+              margin-bottom: 8px;
+            }
+
+            .login-header-icon :global(svg) {
+              width: 20px;
+              height: 20px;
+            }
+
+            .login-form-inner h3 {
+              font-size: 22px;
+              margin: 0 0 6px 0;
+            }
+
+            .login-form-inner p {
+              font-size: 12px;
+              margin: 0 0 14px 0;
+              line-height: 1.45;
+            }
+
+            .auth-input-group {
+              margin: 0 0 12px 0;
+            }
+
+            .auth-input-group :global(label) {
+              margin-bottom: 5px;
+              font-size: 11px;
+            }
+
+            .auth-input-group :global(input) {
+              height: 42px;
+              padding: 0 12px;
+              font-size: 14px;
+            }
+
+            .admin-otp-resend-row {
+              margin: 0 0 10px;
+              gap: 8px;
+            }
+
+            .auth-error-msg,
+            .auth-success-msg {
+              margin: 0 0 10px 0;
+            }
+
+            .auth-submit-wrap {
+              margin-top: 14px;
+            }
+
+            .auth-submit-wrap :global(.auth-submit-btn),
+            .auth-submit-wrap :global(button) {
+              padding: 12px 16px;
+            }
+          }
+
+          @media (max-width: 480px) {
+            .admin-login-overlay {
+              padding: 10px;
+              padding-top: max(10px, env(safe-area-inset-top, 0px));
+              padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+            }
+
+            .login-logo-ring {
+              width: 84px;
+              height: 84px;
+            }
+
+            .login-brand-panel {
+              padding: 12px 14px 8px;
+            }
+
+            .login-form-panel {
+              padding: 12px 14px 16px;
+            }
+
+            .login-form-inner h3 {
+              font-size: 20px;
             }
           }
         `}</style>
@@ -4573,9 +4798,11 @@ export default function AdminDashboard({
         }
         .header-title {
           font-family: "Playfair Display", serif;
-          font-size: 28px;
+          font-size: 24px;
           margin-top: 2px;
           color: #fff;
+          line-height: 1.2;
+          font-weight: 600;
         }
         .analytics-overview-row {
           display: grid;
@@ -5325,6 +5552,25 @@ export default function AdminDashboard({
           .console-main-content {
             width: 100%;
             padding: 15px;
+          }
+          .console-header-bar {
+            margin-bottom: 18px;
+            align-items: flex-start;
+            flex-wrap: wrap;
+            gap: 10px;
+          }
+          .header-subtitle-tag {
+            font-size: 9px;
+            letter-spacing: 1.2px;
+          }
+          .header-title {
+            font-size: 17px;
+            line-height: 1.2;
+            max-width: 100%;
+          }
+          .header-actions :global(.refresh-sync-btn) {
+            font-size: 11px;
+            padding: 8px 10px;
           }
           .form-row {
             grid-template-columns: 1fr;

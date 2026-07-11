@@ -799,6 +799,7 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
           box-sizing: border-box;
           display: grid;
           grid-template-columns: 1fr 1fr;
+          grid-template-areas: "brand form";
           border-radius: 18px;
           overflow: hidden;
           border: 1px solid rgba(1, 46, 2, 0.15);
@@ -807,6 +808,7 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
         }
 
         .login-brand-panel {
+          grid-area: brand;
           display: flex;
           flex-direction: column;
           align-items: center;
@@ -834,6 +836,7 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
         }
 
         .login-form-panel {
+          grid-area: form;
           display: flex;
           align-items: center;
           justify-content: center;
@@ -890,20 +893,21 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
           margin: 4px 0 14px;
         }
 
+        /* Safari can put submit above fields when <form> is flex — use block flow. */
         .user-auth-form {
-          display: flex;
-          flex-direction: column;
-          gap: 0;
+          display: block;
+          width: 100%;
         }
 
         .user-auth-field {
-          display: flex;
-          flex-direction: column;
-          gap: 6px;
+          display: block;
+          width: 100%;
           margin-bottom: 14px;
         }
 
         .user-auth-field label {
+          display: block;
+          margin-bottom: 6px;
           font-size: 12px;
           font-weight: 600;
           letter-spacing: 0.04em;
@@ -957,6 +961,9 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
           padding: 0;
           line-height: 1.4;
           box-shadow: none;
+          -webkit-appearance: none;
+          appearance: none;
+          border-radius: 0;
         }
 
         .user-auth-input::placeholder {
@@ -981,7 +988,16 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
         }
 
         .auth-submit-wrap {
+          display: block;
+          width: 100%;
           margin-top: 8px;
+        }
+
+        .auth-submit-wrap :global(button) {
+          width: 100%;
+          -webkit-appearance: none;
+          appearance: none;
+          float: none;
         }
 
         .user-auth-forgot-link {
@@ -1091,6 +1107,7 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
 
           .user-auth-card {
             grid-template-columns: 1fr;
+            grid-template-areas: "form";
             min-height: auto;
             overflow: visible;
             border-radius: 14px;
