@@ -105,6 +105,13 @@ export async function getMenu() {
     )
   );
 
+  // Regular Oats items get Fruits / Nuts / Seeds — not Oat Bases (those are Customize-only).
+  const oatsExtraToppings = allAddons.filter((addon) =>
+    ["Fruits", "Nuts", "Seeds"].some(
+      (name) => name.toLowerCase() === String(addon.categoryName || "").toLowerCase()
+    )
+  );
+
   const addonsByCategoryId = new Map();
   for (const addon of addonsRes.data || []) {
     if (addon.is_active === false) continue;
@@ -132,11 +139,14 @@ export async function getMenu() {
 
     const categoryLower = String(categoryName).trim().toLowerCase();
     const rawCategoryLower = String(rawCategoryName).trim().toLowerCase();
+    const productNameLower = String(item.name || "").trim().toLowerCase();
     const isCustomize =
       categoryLower === "customize" ||
       categoryLower === "customize your bowl" ||
       rawCategoryLower === "customize" ||
-      rawCategoryLower === "customize your bowl";
+      rawCategoryLower === "customize your bowl" ||
+      productNameLower.includes("customize your bowl");
+    const isOats = categoryLower === "oats" || rawCategoryLower === "oats";
     const isBreads =
       categoryLower === "breads" ||
       rawCategoryLower === "bread & butter";
@@ -147,9 +157,14 @@ export async function getMenu() {
       sizeGramsRaw
     );
 
-    // Craft Your Bowl (Oat Bases / Fruits / Nuts / Seeds) only on Customize category items.
+    // Customize → full Craft Your Bowl (Oat Bases + Fruits + Nuts + Seeds)
+    // Oats → Fruits / Nuts / Seeds addons (no Oat Bases)
+    // Breads → spreads
+    // Other → category-linked addons
     const addons = isCustomize
       ? bowlToppings
+      : isOats
+      ? oatsExtraToppings
       : isBreads
       ? addonsByCategoryId.get(item.category_id) ||
         allAddons.filter((addon) => isBreadSpreadCategory(addon.categoryName))
