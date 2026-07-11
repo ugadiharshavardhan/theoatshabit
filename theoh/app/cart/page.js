@@ -17,10 +17,12 @@ import { getCaloriesForSize } from "../lib/productCalories";
 import { getGramsForSize } from "../lib/productPortions";
 import { getItemBaseName } from "../lib/cartDisplay";
 import ItemSizeBadge from "../components/ItemSizeBadge";
+import SafeImage from "../components/SafeImage";
 import { notifyCartUpdate } from "../components/CartFloatingBar";
 import { readUserCart, writeUserCart } from "../lib/userSessionStorage";
 import { reconcileCartWithMenu } from "../lib/checkoutPricingShared";
 import { parseJsonResponse } from "../lib/fetchJson";
+import { resolveProductImage } from "../lib/productImages";
 import {
   readCheckoutResumeDraft,
   clearCheckoutResumeDraft,
@@ -184,6 +186,12 @@ export default function CartPage() {
       calories: overrides.calories ?? matchedSize?.calories ?? getCaloriesForSize(item.calories, sizeLabel),
       selectedAddons,
       addonsTotal: computeAddonsTotal(selectedAddons),
+      image: resolveProductImage(
+        overrides.image ?? item.image,
+        overrides.category ?? item.category,
+        overrides.name ?? item.name
+      ),
+      category: overrides.category ?? item.category,
       quantity
     };
   };
@@ -492,7 +500,13 @@ export default function CartPage() {
                   return (
                     <div key={idx} className="cart-page-item">
                       <div className="cart-page-item-top">
-                        <img src={item.image} alt={item.name} className="cart-page-item-img" />
+                        <SafeImage
+                          src={item.image}
+                          category={item.category}
+                          name={item.name}
+                          alt={item.name}
+                          className="cart-page-item-img"
+                        />
                         <div className="cart-page-item-body">
                           <h4 className="cart-page-item-name">
                             {getItemBaseName(item)}

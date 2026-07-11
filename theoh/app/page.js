@@ -57,6 +57,7 @@ import {
 import { cacheMenuAllCount, cacheMenuPayload, readCachedMenuPayload, getMostOrderedMenuItems, getCachedMenuSkeletonCount, getCachedUpcomingMarqueeVisible, cacheUpcomingMarqueeVisible, DEFAULT_MENU_SKELETON_COUNT } from "./lib/menuCatalogSkeleton";
 import { normalizeMenuCategory } from "./lib/addonHelpers";
 import { isCaloriesDisplayEnabled, isGramsDisplayEnabled } from "./lib/settings";
+import { resolveProductImage } from "./lib/productImages";
 
 function readStoredNumber(key, fallback = 0) {
   if (typeof window === "undefined") return fallback;
@@ -948,6 +949,12 @@ export default function Home() {
       selectedAddons,
       addonsTotal: computeAddonsTotal(selectedAddons),
       stockQuantity: stockQuantity != null ? parseInt(stockQuantity, 10) : null,
+      image: resolveProductImage(
+        overrides.image ?? item.image,
+        overrides.category ?? item.category,
+        overrides.name ?? item.name
+      ),
+      category: overrides.category ?? item.category,
       quantity: cartQuantity
     };
   };

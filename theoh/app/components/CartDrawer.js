@@ -4,6 +4,7 @@ import { X, Trash2, ArrowRight, Award, Plus, Minus, ExternalLink } from "lucide-
 import { getItemBaseName } from "../lib/cartDisplay";
 import { canRedeemCoins, getCoinsRedemptionSettings } from "../lib/settings";
 import ItemSizeBadge from "./ItemSizeBadge";
+import SafeImage from "./SafeImage";
 
 export default function CartDrawer({ 
   isOpen, 
@@ -88,7 +89,13 @@ export default function CartDrawer({
                 const itemUnitCost = item.price + (item.addonsTotal || 0);
                 return (
                   <div key={`${item.id}-${idx}`} className="cart-item-row">
-                    <img src={item.image} alt={item.name} className="cart-item-img" />
+                    <SafeImage
+                      src={item.image}
+                      category={item.category}
+                      name={item.name}
+                      alt={item.name}
+                      className="cart-item-img"
+                    />
                     <div className="cart-item-details">
                       <h4 className="cart-item-name">
                         {getItemBaseName(item)}

@@ -14,6 +14,7 @@ import { parseJsonResponse } from "../lib/fetchJson";
 import { isValidPhone, sanitizePhoneInput } from "../lib/phone";
 import { useOverlayBack, backOverlayHistory } from "../lib/overlayHistory";
 import { saveCheckoutResumeDraft } from "../lib/checkoutResume";
+import SafeImage from "./SafeImage";
 
 export default function CheckoutStepper({ 
   orderSummary, 
@@ -917,9 +918,13 @@ export default function CheckoutStepper({
             <div className="order-summary-items">
               {cartItems.map((item, idx) => (
                 <div key={idx} className="order-summary-item-row">
-                  {item.image && (
-                    <img src={item.image} alt={item.name} className="order-summary-item-thumb" />
-                  )}
+                  <SafeImage
+                    src={item.image}
+                    category={item.category}
+                    name={item.name}
+                    alt={item.name}
+                    className="order-summary-item-thumb"
+                  />
                   <div className="order-summary-item-info">
                     <span className="order-summary-item-name">
                       {item.quantity}x {item.name}{item.sizeLabel ? ` (${item.sizeLabel})` : ""}
@@ -1282,9 +1287,13 @@ export default function CheckoutStepper({
               {cartItems.map((item, idx) => (
                 <div key={idx} className="checkout-summary-row checkout-summary-row-with-image">
                   <div className="summary-left">
-                    {item.image && (
-                      <img src={item.image} alt={item.name} className="checkout-item-thumb" />
-                    )}
+                    <SafeImage
+                      src={item.image}
+                      category={item.category}
+                      name={item.name}
+                      alt={item.name}
+                      className="checkout-item-thumb"
+                    />
                     <span className="qty-tag">{item.quantity}x</span>
                     <div>
                       <p className="item-name">
@@ -1866,9 +1875,13 @@ export default function CheckoutStepper({
               <div className="enjoy-items-list">
                 {displayItems.map((item, idx) => (
                   <div key={idx} className="enjoy-item-row">
-                    {item.image && (
-                      <img src={item.image} alt={item.name} className="enjoy-item-thumb" />
-                    )}
+                    <SafeImage
+                      src={item.image}
+                      category={item.category}
+                      name={item.name}
+                      alt={item.name}
+                      className="enjoy-item-thumb"
+                    />
                     <div className="enjoy-item-info">
                       <span className="enjoy-item-name">
                         {item.quantity}x {item.name}{item.sizeLabel ? ` (${item.sizeLabel})` : ""}

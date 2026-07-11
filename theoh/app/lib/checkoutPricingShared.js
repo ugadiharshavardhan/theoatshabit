@@ -1,4 +1,5 @@
 import { DEFAULT_SIZE_LABEL } from "./productSizes";
+import { resolveProductImage } from "./productImages";
 import { getSettingNumber } from "./settings";
 import { calculateCoinsEarned } from "./coins";
 
@@ -194,8 +195,13 @@ export function reconcileCartWithMenu(cartLines = [], menuItems = []) {
         ...line,
         id: menuItem.id,
         name: menuItem.name,
+        category: menuItem.category ?? line.category,
         price: unitPrice,
-        image: menuItem.image ?? line.image,
+        image: resolveProductImage(
+          menuItem.image || line.image,
+          menuItem.category || line.category,
+          menuItem.name || line.name
+        ),
         inStock: menuItem.inStock,
         stockQuantity,
         sizeGramsRaw: menuItem.sizeGramsRaw,
