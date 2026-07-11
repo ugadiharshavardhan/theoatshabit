@@ -36,13 +36,15 @@ export async function getMenu() {
     throw new Error("Database is not configured. Check SUPABASE env vars.");
   }
 
-  const [productsRes, addonsRes] = await Promise.all([
+  const [productsRes, addonsRes, categoriesRes] = await Promise.all([
     supabase
       .from("products")
       .select(`
         *,
         categories (
-          name
+          name,
+          show_in_menu,
+          show_section
         )
       `)
       .order("id", { ascending: true }),
@@ -56,9 +58,14 @@ export async function getMenu() {
         grams,
         category_id,
         categories (
-          name
+          name,
+          show_in_menu
         )
       `)
+      .order("id", { ascending: true }),
+    supabase
+      .from("categories")
+      .select("id, name, show_in_menu, show_section")
       .order("id", { ascending: true })
   ]);
 
@@ -70,10 +77,25 @@ export async function getMenu() {
     console.error("Error fetching addons from Supabase:", addonsRes.error);
     throw addonsRes.error;
   }
+  if (categoriesRes.error) {
+    console.error("Error fetching categories from Supabase:", categoriesRes.error);
+    throw categoriesRes.error;
+  }
 
-  const allAddons = (addonsRes.data || []).map((addon) =>
-    shapeAddon(addon, addon.categories?.name)
-  );
+  const categoryFlagsById = new Map();
+  for (const category of categoriesRes.data || []) {
+    categoryFlagsById.set(Number(category.id), {
+      showInMenu: category.show_in_menu !== false,
+      showSection: Boolean(category.show_section),
+      id: category.id,
+      name: normalizeMenuCategory(category.name),
+      rawName: category.name,
+    });
+  }
+
+  const allAddons = (addonsRes.data || [])
+    .filter((addon) => addon.categories?.show_in_menu !== false)
+    .map((addon) => shapeAddon(addon, addon.categories?.name));
 
   const bowlToppings = allAddons.filter((addon) =>
     BOWL_TOPPING_CATEGORIES.some(
@@ -83,17 +105,31 @@ export async function getMenu() {
 
   const addonsByCategoryId = new Map();
   for (const addon of addonsRes.data || []) {
+    if (addon.categories?.show_in_menu === false) continue;
     const key = addon.category_id;
     if (!addonsByCategoryId.has(key)) addonsByCategoryId.set(key, []);
     addonsByCategoryId.get(key).push(shapeAddon(addon, addon.categories?.name));
   }
 
   // Format database records to match the frontend expectations
-  return (productsRes.data || []).map((item) => {
+  return (productsRes.data || [])
+    .map((item) => {
     const { cleanDescription, subCategory, sizePricesRaw, sizeGramsRaw } = parseDescriptionParts(item.description || "");
-    const categoryName = normalizeMenuCategory(item.categories?.name || "Oats");
+    const rawCategoryName = item.categories?.name || "Oats";
+    const categoryName = normalizeMenuCategory(rawCategoryName);
+    const flags = categoryFlagsById.get(Number(item.category_id)) || {
+      showInMenu: item.categories?.show_in_menu !== false,
+      showSection: Boolean(item.categories?.show_section),
+    };
+    const showInMenu = flags.showInMenu !== false;
+    const showSection = Boolean(flags.showSection);
+    // Show Menu OFF → hide this category's products from the entire storefront.
+    if (!showInMenu) return null;
+
     const isOats = String(categoryName).trim().toLowerCase() === "oats" || String(categoryName).trim().toLowerCase() === "customize";
-    const isBreads = String(categoryName).trim().toLowerCase() === "breads";
+    const isBreads =
+      String(categoryName).trim().toLowerCase() === "breads" ||
+      String(rawCategoryName).trim().toLowerCase() === "bread & butter";
 
     const sizes = enrichSizesWithPortions(
       enrichSizesWithCalories(parseSizePrices(sizePricesRaw, item.price), item.calories),
@@ -118,6 +154,8 @@ export async function getMenu() {
       calories: item.calories,
       rating: parseFloat(item.rating || 4.8),
       category: categoryName,
+      categoryId: item.category_id != null ? Number(item.category_id) : null,
+      categoryRaw: rawCategoryName,
       description: cleanDescription,
       subCategory,
       image: resolveProductImage(item.image, categoryName, item.name),
@@ -128,9 +166,12 @@ export async function getMenu() {
       carbohydrates: item.carbohydrates,
       fats: item.fats,
       ingredients: item.ingredients,
-      addons
+      addons,
+      showInMenu,
+      showSection,
     };
-  });
+  })
+  .filter(Boolean);
 }
 
 /**
@@ -910,10 +951,14 @@ export async function deleteProduct(id) {
  * Create a new category.
  */
 export async function createCategory(category) {
-  const { name } = category;
+  const { name, show_in_menu = true, show_section = false } = category;
   const { data, error } = await supabase
     .from("categories")
-    .insert({ name })
+    .insert({
+      name,
+      show_in_menu: show_in_menu !== false,
+      show_section: Boolean(show_section),
+    })
     .select()
     .single();
 
@@ -925,16 +970,83 @@ export async function createCategory(category) {
  * Update category details.
  */
 export async function updateCategory(id, category) {
-  const { name } = category;
+  const patch = {};
+  if (category.name != null) patch.name = category.name;
+  if (category.show_in_menu != null) patch.show_in_menu = Boolean(category.show_in_menu);
+  if (category.show_section != null) patch.show_section = Boolean(category.show_section);
+
   const { data, error } = await supabase
     .from("categories")
-    .update({ name })
+    .update(patch)
     .eq("id", id)
     .select()
     .single();
 
   if (error) throw error;
   return data;
+}
+
+/**
+ * Toggle category storefront visibility flags.
+ */
+export async function updateCategoryVisibility(id, { show_in_menu, show_section } = {}) {
+  const patch = {};
+  if (typeof show_in_menu === "boolean") patch.show_in_menu = show_in_menu;
+  if (typeof show_section === "boolean") patch.show_section = show_section;
+  // Show Menu OFF ⇒ Category Title must also be OFF
+  if (patch.show_in_menu === false) {
+    patch.show_section = false;
+  }
+  if (!Object.keys(patch).length) {
+    throw new Error("No visibility fields provided.");
+  }
+
+  // Title ON is only valid while Menu is ON
+  if (patch.show_section === true && patch.show_in_menu !== true) {
+    const { data: current, error: currentError } = await supabase
+      .from("categories")
+      .select("show_in_menu")
+      .eq("id", id)
+      .single();
+    if (currentError) throw currentError;
+    if (current?.show_in_menu === false) {
+      patch.show_section = false;
+    }
+  }
+
+  const { data, error } = await supabase
+    .from("categories")
+    .update(patch)
+    .eq("id", id)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Categories for customer menu tabs / featured sections.
+ */
+export async function getMenuCategories() {
+  if (!supabase) {
+    throw new Error("Database is not configured. Check SUPABASE env vars.");
+  }
+
+  const { data, error } = await supabase
+    .from("categories")
+    .select("id, name, show_in_menu, show_section, created_at")
+    .order("id", { ascending: true });
+
+  if (error) throw error;
+
+  return (data || []).map((category) => ({
+    id: category.id,
+    name: normalizeMenuCategory(category.name),
+    rawName: category.name,
+    showInMenu: category.show_in_menu !== false,
+    showSection: Boolean(category.show_section),
+  }));
 }
 
 /**

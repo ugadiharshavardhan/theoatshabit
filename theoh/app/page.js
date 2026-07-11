@@ -97,6 +97,7 @@ export default function Home() {
 
   // Catalog state
   const [menuItems, setMenuItems] = useState([]);
+  const [menuCategories, setMenuCategories] = useState([]);
   const [mostOrderedProductIds, setMostOrderedProductIds] = useState([]);
   const [upcomingItems, setUpcomingItems] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState("All");
@@ -282,6 +283,7 @@ export default function Home() {
   const applyMenuPayload = (data) => {
     if (!data?.success || !Array.isArray(data.menu)) return false;
     setMenuItems(data.menu);
+    setMenuCategories(Array.isArray(data.menuCategories) ? data.menuCategories : []);
     setMostOrderedProductIds(
       Array.isArray(data.mostOrderedProductIds) ? data.mostOrderedProductIds : []
     );
@@ -1293,16 +1295,52 @@ export default function Home() {
 
 
   // Filtering Menu
+  // Show Menu ON  → category items appear anywhere in the Menu (All / tabs / Most Ordered / Favorites)
+  // Show Menu OFF → category items are hidden completely from the storefront
+  // Category Title ON → category tab appears in the Menu filters
+  const menuCatalogItems = menuItems.filter((item) => item.showInMenu !== false);
+
+  const titledMenuCategories = (menuCategories || []).filter(
+    (category) => category.showSection && category.showInMenu !== false
+  );
+
+  const menuTabCategories = [
+    "All",
+    ...titledMenuCategories.map((category) => category.rawName || category.name),
+    "Most Ordered",
+    "Favorites",
+  ];
+
+  useEffect(() => {
+    if (!menuTabCategories.includes(selectedCategory)) {
+      setSelectedCategory("All");
+    }
+  }, [menuTabCategories, selectedCategory]);
+
+  const itemsForCategoryLabel = (label) => {
+    const match = titledMenuCategories.find(
+      (category) => (category.rawName || category.name) === label
+    );
+    return menuCatalogItems.filter((item) => {
+      if (match?.id != null && item.categoryId != null) {
+        return Number(item.categoryId) === Number(match.id);
+      }
+      const itemLabel = item.categoryRaw || item.category;
+      return (
+        normalizeMenuCategory(itemLabel) === normalizeMenuCategory(label) ||
+        itemLabel === label
+      );
+    });
+  };
+
   const filteredMenuItems =
     selectedCategory === "Most Ordered"
-      ? getMostOrderedMenuItems(menuItems, mostOrderedProductIds)
-      : menuItems.filter((item) => {
-          if (selectedCategory === "Favorites") {
-            return favorites.includes(item.id);
-          }
-          if (selectedCategory === "All") return true;
-          return normalizeMenuCategory(item.category) === selectedCategory;
-        });
+      ? getMostOrderedMenuItems(menuCatalogItems, mostOrderedProductIds)
+      : selectedCategory === "Favorites"
+      ? menuCatalogItems.filter((item) => favorites.includes(item.id))
+      : selectedCategory === "All"
+      ? menuCatalogItems
+      : itemsForCategoryLabel(selectedCategory);
 
   const displayMenuItems =
     selectedCategory === "Oats"
@@ -1536,7 +1574,7 @@ export default function Home() {
                       />
                       <div className="upcoming-item-content">
                         <h4 className="upcoming-item-title">{item.name}</h4>
-                        <p className="upcoming-item-desc">{item.description}</p>
+                        {item.description && <p className="upcoming-item-desc">{item.description}</p>}
                       </div>
                     </div>
                   ))}
@@ -1561,7 +1599,7 @@ export default function Home() {
 
             {/* Category selection tabs */}
             <div className="category-tabs-container">
-              {["All", "Oats", "Customize", "Breads", "Cookies", "Most Ordered", "Favorites"].map((category) => (
+              {menuTabCategories.map((category) => (
                 <button
                   key={category}
                   className={`category-tab-btn ${selectedCategory === category ? "active" : ""}`}

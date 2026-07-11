@@ -4,9 +4,9 @@ export const BRAND_LOGO = "/theoh!.jpg";
 export const DEFAULT_PRODUCT_IMAGE = "/why_us_premium_oats.png";
 export const HERO_FALLBACK_IMAGE = "/why_us_premium_oats.png";
 
-const KNOWN_PUBLIC_IMAGES = new Set([
+/** Local public/ assets that actually exist in this repo. */
+const EXISTING_PUBLIC_IMAGES = new Set([
   BRAND_LOGO,
-  "/theoh-admin-logo.png",
   DEFAULT_PRODUCT_IMAGE,
   HERO_FALLBACK_IMAGE,
   "/oatmeal_raisin_cookie.png",
@@ -15,27 +15,42 @@ const KNOWN_PUBLIC_IMAGES = new Set([
   "/raw_dried_berries.png",
   "/raw_mixed_nuts.png",
   "/raw_organic_honey.png",
-  "/raw_almond_milk.png",
-  "/upcoming_matcha_oats.png",
-  "/upcoming_chia_pudding.png",
-  "/upcoming_cold_brew.png",
-  "/fruit_oats.png",
-  "/chocolate_oats.png",
-  "/muesli.png",
-  "/plain_oats.png",
-  "/brown_bread.png",
-  "/multi_grain_bread.png",
-  "/whole_wheat_bread.png",
-  "/all_mix_oats.png",
-  "/about_oats.png",
-  "/hero_sushi_bowl.png",
-  "/wagyu_beef.png",
-  "/matcha_lava.png",
-  "/upcoming_sushi.png",
-  "/masala_oats.png",
-  "/south_indian_upma.png",
-  "/family_combo.png",
 ]);
+
+const KNOWN_PUBLIC_IMAGES = EXISTING_PUBLIC_IMAGES;
+
+function getConfiguredSupabaseOrigin() {
+  const raw = String(process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim();
+  if (!raw) return "";
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return "";
+  }
+}
+
+/** Rewrite storage URLs from retired/misconfigured Supabase hosts to the current project. */
+export function rewriteSupabaseStorageUrl(image) {
+  const trimmed = String(image || "").trim();
+  if (!trimmed) return "";
+
+  const currentOrigin = getConfiguredSupabaseOrigin();
+  if (!currentOrigin) return trimmed;
+
+  const storageMarker = "/storage/v1/object/public/";
+  const markerIndex = trimmed.indexOf(storageMarker);
+  if (markerIndex === -1) return trimmed;
+
+  try {
+    const parsed = new URL(trimmed.startsWith("http") ? trimmed : `https://${trimmed.replace(/^\/+/, "")}`);
+    if (!parsed.hostname.endsWith(".supabase.co")) return trimmed;
+    if (parsed.origin === currentOrigin) return parsed.toString();
+    return `${currentOrigin}${parsed.pathname}${parsed.search}`;
+  } catch {
+    const pathPart = trimmed.slice(markerIndex);
+    return `${currentOrigin}${pathPart}`;
+  }
+}
 
 function pickFallback(category = "", name = "") {
   const cat = String(category || "").toLowerCase();
@@ -46,9 +61,6 @@ function pickFallback(category = "", name = "") {
       ? "/oatmeal_raisin_cookie.png"
       : "/chocolate_chip_cookie.png";
   }
-  if (itemName.includes("chocolate") || itemName.includes("matcha")) {
-    return "/upcoming_matcha_oats.png";
-  }
   if (itemName.includes("fruit") || itemName.includes("berry")) {
     return "/raw_dried_berries.png";
   }
@@ -58,13 +70,7 @@ function pickFallback(category = "", name = "") {
   if (itemName.includes("honey")) {
     return "/raw_organic_honey.png";
   }
-  if (itemName.includes("milk")) {
-    return "/raw_almond_milk.png";
-  }
-  if (cat.includes("bread")) {
-    return "/raw_premium_oats.png";
-  }
-  if (cat.includes("raw")) {
+  if (cat.includes("bread") || cat.includes("raw") || itemName.includes("oat") || itemName.includes("bowl") || cat.includes("custom")) {
     return "/raw_premium_oats.png";
   }
   return DEFAULT_PRODUCT_IMAGE;
@@ -75,12 +81,17 @@ export function normalizeProductImageUrl(image) {
   const trimmed = String(image || "").trim();
   if (!trimmed) return "";
 
+  const rewritten = rewriteSupabaseStorageUrl(trimmed);
+  if (rewritten !== trimmed) return rewritten;
+
   if (/^https?:\/\//i.test(trimmed)) {
     return trimmed;
   }
 
   if (trimmed.includes("supabase.co/storage/v1/object/public/")) {
-    return trimmed.startsWith("http") ? trimmed : `https://${trimmed.replace(/^\/+/, "")}`;
+    return rewriteSupabaseStorageUrl(
+      trimmed.startsWith("http") ? trimmed : `https://${trimmed.replace(/^\/+/, "")}`
+    );
   }
 
   const storagePath = trimmed.replace(/^\/+/, "");
@@ -107,4 +118,9 @@ export function resolveBrandLogo(image = BRAND_LOGO) {
 export function isKnownPublicProductImage(image) {
   const normalized = normalizeProductImageUrl(image);
   return KNOWN_PUBLIC_IMAGES.has(normalized);
+}
+
+export function getSafeLocalFallback(category = "", name = "") {
+  const candidate = pickFallback(category, name);
+  return EXISTING_PUBLIC_IMAGES.has(candidate) ? candidate : DEFAULT_PRODUCT_IMAGE;
 }

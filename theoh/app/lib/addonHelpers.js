@@ -25,7 +25,8 @@ export function normalizeMenuCategory(name) {
   const value = String(name || "").trim();
   if (!value) return value;
   const lower = value.toLowerCase();
-  if (lower === "bread & butter" || lower === "bread" || lower === "breads") {
+  // Keep "Bread & Butter" distinct from "Breads" so admin title toggles work per category.
+  if (lower === "bread" || lower === "breads") {
     return "Breads";
   }
   return value;

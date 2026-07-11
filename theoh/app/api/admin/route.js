@@ -24,6 +24,7 @@ import {
   deleteProduct,
   createCategory,
   updateCategory,
+  updateCategoryVisibility,
   deleteCategory,
   createAddon,
   updateAddon,
@@ -521,6 +522,13 @@ export async function POST(request) {
       }
       case "category-update": {
         result = await updateCategory(body.id, body.category);
+        break;
+      }
+      case "category-visibility": {
+        result = await updateCategoryVisibility(body.id, {
+          show_in_menu: body.show_in_menu,
+          show_section: body.show_section,
+        });
         break;
       }
       case "category-delete": {

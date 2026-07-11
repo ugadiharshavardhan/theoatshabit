@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 export const dynamic = 'force-dynamic';
-import { getMenu, getUpdates, getEvents, getUpcomingItems, getMostOrderedProductIds } from "@/app/lib/dbService";
+import { getMenu, getMenuCategories, getUpdates, getEvents, getUpcomingItems, getMostOrderedProductIds } from "@/app/lib/dbService";
 import { supabase } from "@/app/lib/supabaseClient";
 
 export async function GET() {
   try {
-    const [menu, updates, events, upcomingItems, mostOrderedProductIds] = await Promise.all([
+    const [menu, menuCategories, updates, events, upcomingItems, mostOrderedProductIds] = await Promise.all([
       getMenu(),
+      getMenuCategories(),
       getUpdates(),
       getEvents(),
       getUpcomingItems(),
@@ -26,6 +27,7 @@ export async function GET() {
     return NextResponse.json({ 
       success: true, 
       menu,
+      menuCategories,
       mostOrderedProductIds,
       coupons: couponsData || [],
       settings,

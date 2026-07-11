@@ -287,6 +287,21 @@ export default function AdminDashboard({
   const [localProducts, setLocalProducts] = useState(products);
   useEffect(() => { setLocalProducts(products); }, [products]);
 
+  const [localCategories, setLocalCategories] = useState(categories);
+  useEffect(() => {
+    setLocalCategories(
+      (categories || []).map((category) => {
+        const showInMenu = category.show_in_menu !== false;
+        return {
+          ...category,
+          show_in_menu: showInMenu,
+          // Menu OFF ⇒ Title OFF in admin UI
+          show_section: showInMenu && Boolean(category.show_section),
+        };
+      })
+    );
+  }, [categories]);
+
   const statsPeriodLabel = getDateRangeLabel(sectionDateRanges.dashboard, stats);
 
   const updateSectionDateRange = (section, patch) => {
@@ -952,6 +967,88 @@ export default function AdminDashboard({
         await executeAction({ action: "category-delete", id }, `category-delete-${id}`);
       }
     });
+  };
+
+  const handleCategoryVisibilityToggle = async (category, field) => {
+    const actionKey = `category-visibility-${category.id}-${field}`;
+    if (isActionLoading(actionKey)) return;
+
+    const menuOn = category.show_in_menu !== false;
+    const titleOn = Boolean(category.show_section) && menuOn;
+
+    // Title can only be ON while Menu is ON
+    if (field === "show_section" && !menuOn) return;
+
+    const nextValue = field === "show_in_menu" ? !menuOn : !titleOn;
+    const optimistic = {
+      show_in_menu: field === "show_in_menu" ? nextValue : menuOn,
+      show_section:
+        field === "show_in_menu"
+          ? nextValue
+            ? Boolean(category.show_section)
+            : false
+          : nextValue,
+    };
+    // Menu OFF always forces Title OFF in the UI
+    if (!optimistic.show_in_menu) optimistic.show_section = false;
+
+    const rollback = {
+      show_in_menu: menuOn,
+      show_section: Boolean(category.show_section),
+    };
+
+    setLocalCategories((prev) =>
+      prev.map((entry) =>
+        entry.id === category.id ? { ...entry, ...optimistic } : entry
+      )
+    );
+    setActionLoading(actionKey);
+    try {
+      const body = {
+        action: "category-visibility",
+        id: category.id,
+        ...optimistic,
+      };
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await parseJsonResponse(res);
+      if (!data?.success) {
+        setLocalCategories((prev) =>
+          prev.map((entry) =>
+            entry.id === category.id ? { ...entry, ...rollback } : entry
+          )
+        );
+        alert(data?.error || "Failed to update category visibility.");
+      } else {
+        const updated = data.data || data.category;
+        if (updated) {
+          const nextMenu = updated.show_in_menu !== false;
+          setLocalCategories((prev) =>
+            prev.map((entry) =>
+              entry.id === category.id
+                ? {
+                    ...entry,
+                    show_in_menu: nextMenu,
+                    show_section: nextMenu && Boolean(updated.show_section),
+                  }
+                : entry
+            )
+          );
+        }
+      }
+    } catch (error) {
+      setLocalCategories((prev) =>
+        prev.map((entry) =>
+          entry.id === category.id ? { ...entry, ...rollback } : entry
+        )
+      );
+      alert(error.message || "Failed to update category visibility.");
+    } finally {
+      setActionLoading(null);
+    }
   };
 
   // Addon CRUD
@@ -1666,7 +1763,7 @@ export default function AdminDashboard({
 
   // Filters for Categories
   const getFilteredCategories = () => {
-    let list = categories;
+    let list = localCategories;
     if (categorySearch.trim()) {
       const q = categorySearch.toLowerCase();
       list = list.filter(c => c.name.toLowerCase().includes(q));
@@ -1694,9 +1791,9 @@ export default function AdminDashboard({
     });
   };
   const filteredAddonsList = getFilteredAddons();
-  const productCategories = categories.filter((c) => !isAddonGroupCategory(c.name));
+  const productCategories = localCategories.filter((c) => !isAddonGroupCategory(c.name));
   const addonCategories = [
-    ...categories.filter((c) => isAddonGroupCategory(c.name)),
+    ...localCategories.filter((c) => isAddonGroupCategory(c.name)),
     ...categories.filter((c) => !isAddonGroupCategory(c.name))
   ];
 
@@ -2340,20 +2437,63 @@ export default function AdminDashboard({
             {filteredCategoriesList.length === 0 ? (
               renderEmptyState("No categories found")
             ) : (
-              <div className="table-responsive glass-effect" style={{ borderRadius: "8px", maxWidth: "600px" }}>
+              <div className="table-responsive glass-effect" style={{ borderRadius: "8px", maxWidth: "920px" }}>
                 <table className="console-custom-table">
                   <thead>
                     <tr>
                       <th>ID</th>
                       <th>Category Name</th>
+                      <th>Category Title</th>
+                      <th>Show Menu</th>
                       <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredCategoriesList.map(c => (
+                    {filteredCategoriesList.map(c => {
+                      const showInMenu = c.show_in_menu !== false;
+                      // Menu OFF ⇒ Title always shows OFF in admin
+                      const showSection = showInMenu && Boolean(c.show_section);
+                      return (
                       <tr key={c.id}>
                         <td>{c.id}</td>
                         <td><strong>{c.name}</strong></td>
+                        <td>
+                          <button
+                            type="button"
+                            className={`catalog-display-toggle ${showSection ? "is-on" : "is-off"}`}
+                            onClick={() => handleCategoryVisibilityToggle(c, "show_section")}
+                            disabled={
+                              !showInMenu ||
+                              isActionLoading(`category-visibility-${c.id}-show_section`) ||
+                              isActionLoading(`category-visibility-${c.id}-show_in_menu`)
+                            }
+                            aria-pressed={showSection}
+                            title={
+                              showInMenu
+                                ? "ON = show this category tab in the Menu filters"
+                                : "Turn Show Menu ON first to enable Category Title"
+                            }
+                          >
+                            <span className="catalog-display-toggle-label">Title</span>
+                            <span className="catalog-display-toggle-state">{showSection ? "ON" : "OFF"}</span>
+                          </button>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className={`catalog-display-toggle ${showInMenu ? "is-on" : "is-off"}`}
+                            onClick={() => handleCategoryVisibilityToggle(c, "show_in_menu")}
+                            disabled={
+                              isActionLoading(`category-visibility-${c.id}-show_in_menu`) ||
+                              isActionLoading(`category-visibility-${c.id}-show_section`)
+                            }
+                            aria-pressed={showInMenu}
+                            title="ON = include this category's items in the Menu. OFF = hide items and turn Category Title OFF."
+                          >
+                            <span className="catalog-display-toggle-label">Menu</span>
+                            <span className="catalog-display-toggle-state">{showInMenu ? "ON" : "OFF"}</span>
+                          </button>
+                        </td>
                         <td>
                           <div style={{ display: "flex", gap: "8px" }}>
                             <button className="icon-action-btn edit" onClick={() => setCategoryForm({ mode: "edit", id: c.id, name: c.name })}>Rename</button>
@@ -2361,7 +2501,8 @@ export default function AdminDashboard({
                           </div>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

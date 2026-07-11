@@ -6352,6 +6352,17 @@ textarea {
   white-space: nowrap;
 }
 
+.category-feature-section {
+  background: transparent;
+}
+
+.category-feature-subtitle {
+  margin: 8px 0 0;
+  color: rgba(15, 77, 47, 0.72);
+  font-size: 0.95rem;
+  max-width: 42rem;
+}
+
 .upcoming-item-desc {
   font-family: var(--font-body);
   font-size: 0.9rem;

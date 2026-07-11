@@ -1,7 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { DEFAULT_PRODUCT_IMAGE, resolveBrandLogo, resolveProductImage } from "../lib/productImages";
+import {
+  DEFAULT_PRODUCT_IMAGE,
+  getSafeLocalFallback,
+  resolveBrandLogo,
+  resolveProductImage,
+} from "../lib/productImages";
 
 export default function SafeImage({
   src,
@@ -14,9 +19,7 @@ export default function SafeImage({
   ...props
 }) {
   const resolvedFallback = useMemo(
-    () =>
-      fallback ||
-      (category || name ? resolveProductImage("", category, name) : DEFAULT_PRODUCT_IMAGE),
+    () => fallback || getSafeLocalFallback(category, name),
     [fallback, category, name]
   );
 
@@ -47,8 +50,13 @@ export default function SafeImage({
       alt={alt}
       className={className}
       onError={() => {
-        if (imgSrc !== resolvedFallback) {
+        // Remote/storage URL failed → try category fallback, then guaranteed local default.
+        if (imgSrc !== resolvedFallback && resolvedFallback) {
           setImgSrc(resolvedFallback);
+          return;
+        }
+        if (imgSrc !== DEFAULT_PRODUCT_IMAGE) {
+          setImgSrc(DEFAULT_PRODUCT_IMAGE);
           return;
         }
         if (hideOnError) {

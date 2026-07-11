@@ -1,6 +1,6 @@
 export const DEFAULT_MENU_SKELETON_COUNT = 8;
 const UPCOMING_MARQUEE_CACHE_KEY = "theoh_has_upcoming_marquee";
-const MENU_PAYLOAD_CACHE_KEY = "theoh_menu_payload_v2";
+const MENU_PAYLOAD_CACHE_KEY = "theoh_menu_payload_v5";
 
 export function getMostOrderedMenuItems(menuItems, mostOrderedProductIds = []) {
   const rankById = new Map(
@@ -59,6 +59,7 @@ export function cacheMenuPayload(data) {
       MENU_PAYLOAD_CACHE_KEY,
       JSON.stringify({
         menu: data.menu,
+        menuCategories: data.menuCategories || [],
         mostOrderedProductIds: data.mostOrderedProductIds || [],
         settings: data.settings || {},
         coupons: data.coupons || [],

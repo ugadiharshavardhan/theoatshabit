@@ -59,7 +59,9 @@ async function run() {
       calories: 320,
       rating: 5.0,
       description: 'Craft your perfect bowl exactly how you want it! Pick your oat base, then layer on fresh fruits, crunchy nuts, and wholesome seeds. || size_prices:199,249,299 || size_grams:120,180,210',
-      image: 'https://xyooeardwkcheydfxwcr.supabase.co/storage/v1/object/public/product-images/products/4a3adb10-9ea4-4dd1-81c2-5352811a7f4f.jpg',
+      image: process.env.NEXT_PUBLIC_SUPABASE_URL
+        ? `${String(process.env.NEXT_PUBLIC_SUPABASE_URL).replace(/\/$/, "")}/storage/v1/object/public/product-images/products/4a3adb10-9ea4-4dd1-81c2-5352811a7f4f.jpg`
+        : "/raw_premium_oats.png",
       in_stock: true,
       protein: 11,
       carbohydrates: 52,

@@ -1,4 +1,3 @@
-import { supabase } from "./supabaseClient";
 import {
   PRODUCT_IMAGE_BUCKET,
   PRODUCT_IMAGE_FOLDER,
@@ -17,12 +16,16 @@ export function buildProductImageStoragePath(originalName = "") {
 }
 
 /**
+ * Build a public storage URL without requiring the service-role client
+ * (so this works in the browser too).
  * @param {string} storagePath
  * @returns {string}
  */
 export function getProductImagePublicUrl(storagePath) {
-  const { data } = supabase.storage.from(PRODUCT_IMAGE_BUCKET).getPublicUrl(storagePath);
-  return data.publicUrl;
+  const base = String(process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\/$/, "");
+  const path = String(storagePath || "").replace(/^\/+/, "");
+  if (!base || !path) return "";
+  return `${base}/storage/v1/object/public/${PRODUCT_IMAGE_BUCKET}/${path}`;
 }
 
 /**
@@ -31,6 +34,11 @@ export function getProductImagePublicUrl(storagePath) {
  * @returns {Promise<{ publicUrl: string, path: string }>}
  */
 export async function uploadProductImage(file, originalName = "") {
+  const { supabase } = await import("./supabaseClient");
+  if (!supabase) {
+    throw new Error("Supabase is not configured for uploads.");
+  }
+
   const validation = validateProductImageFile(file);
   if (!validation.valid) {
     throw new Error(validation.error);
