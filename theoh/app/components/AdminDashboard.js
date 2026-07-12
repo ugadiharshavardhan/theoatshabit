@@ -495,8 +495,8 @@ export default function AdminDashboard({
     );
   };
 
-  const beginOtpCountdown = useCallback((seconds = 30) => {
-    const ttl = Math.max(1, Number(seconds) || 30);
+  const beginOtpCountdown = useCallback((seconds = 50) => {
+    const ttl = Math.max(1, Number(seconds) || 50);
     setOtpExpiresAt(Date.now() + ttl * 1000);
     setOtpSecondsLeft(ttl);
   }, []);
@@ -609,7 +609,7 @@ export default function AdminDashboard({
         setOtpSent(true);
         setAuthMessage(data.message || "A 6-digit code has been sent. Check your inbox.");
         setOtp("");
-        beginOtpCountdown(data.expiresIn || 30);
+        beginOtpCountdown(data.expiresIn || 50);
       } else {
         setAuthError(data.error || "Failed to send OTP.");
       }
@@ -648,7 +648,7 @@ export default function AdminDashboard({
         setAuthMessage(data.message || "A new 6-digit code has been sent. Use the latest email.");
         setOtp("");
         setAuthError("");
-        beginOtpCountdown(data.expiresIn || 30);
+        beginOtpCountdown(data.expiresIn || 50);
       } else {
         setAuthError(data.error || "Failed to resend OTP.");
       }

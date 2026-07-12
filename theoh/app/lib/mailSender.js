@@ -28,13 +28,13 @@ export async function sendAdminOtpEmail(to, otp) {
     from: `"THE OH ! Admin" <${from}>`,
     to,
     subject: "Your Admin Console OTP — THE OH !",
-    text: `Your one-time admin access code is: ${otp}\n\nThis code expires in 30 seconds. If you did not request this, you can ignore this email.`,
+    text: `Your one-time admin access code is: ${otp}\n\nThis code expires in 50 seconds. If you did not request this, you can ignore this email.`,
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px;">
         <h2 style="color: #011e02; margin-bottom: 8px;">THE OH ! Admin Console</h2>
         <p style="color: #444; line-height: 1.5;">Use this one-time code to unlock the admin panel:</p>
         <p style="font-size: 32px; font-weight: bold; letter-spacing: 8px; color: #011e02; margin: 24px 0;">${otp}</p>
-        <p style="color: #888; font-size: 13px;">This code expires in 30 seconds.</p>
+        <p style="color: #888; font-size: 13px;">This code expires in 50 seconds.</p>
       </div>
     `
   });
