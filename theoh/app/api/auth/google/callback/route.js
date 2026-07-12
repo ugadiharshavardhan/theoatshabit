@@ -5,7 +5,7 @@ import { ensureAuthUserForEmail } from "@/app/lib/authUserLookup";
 import { upsertUserProfile } from "@/app/lib/userProfileSync";
 import { normalizeUserEmail } from "@/app/lib/userAuth";
 import { profileNeedsPhone } from "@/app/lib/userRegistration";
-import { getAppOrigin } from "@/app/lib/appOrigin";
+import { getAppOrigin, isTrustedOAuthOrigin } from "@/app/lib/appOrigin";
 
 function authErrorRedirect(origin, reason = "unknown") {
   return NextResponse.redirect(
@@ -14,15 +14,11 @@ function authErrorRedirect(origin, reason = "unknown") {
 }
 
 export async function GET(request) {
-  const origin = getAppOrigin(request);
+  let origin = getAppOrigin(request);
   const { searchParams } = new URL(request.url);
   const code = searchParams.get("code");
   const stateRaw = searchParams.get("state");
   const oauthError = searchParams.get("error");
-
-  if (oauthError || !code) {
-    return authErrorRedirect(origin, oauthError === "access_denied" ? "denied" : "oauth");
-  }
 
   let nextPath = "/profile";
   try {
@@ -31,9 +27,20 @@ export async function GET(request) {
       if (parsed?.next && String(parsed.next).startsWith("/")) {
         nextPath = parsed.next;
       }
+      if (parsed?.origin && isTrustedOAuthOrigin(parsed.origin, request)) {
+        origin = String(parsed.origin).replace(/\/$/, "");
+      }
     }
   } catch {
-    // keep default next path
+    // keep defaults
+  }
+
+  if (!origin) {
+    origin = getAppOrigin(request);
+  }
+
+  if (oauthError || !code) {
+    return authErrorRedirect(origin, oauthError === "access_denied" ? "denied" : "oauth");
   }
 
   try {

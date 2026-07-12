@@ -1,113 +1,122 @@
 /**
  * Canonical app origin for OAuth redirects and absolute email links.
  *
- * Priority:
- * 1. Public request host (x-forwarded-host / host) — never ignore what the visitor actually used
- * 2. NEXT_PUBLIC_SITE_URL when it is a real public URL (not localhost)
- * 3. Vercel deployment / production URL
- * 4. request.url origin (local dev)
+ * Never send Google OAuth back to localhost when the visitor hit a public host
+ * (common misconfig: NEXT_PUBLIC_SITE_URL=http://localhost:3000 on Vercel).
+ * That breaks iOS Safari with "Safari can't open the page… localhost".
  */
 
 function stripTrailingSlash(value) {
   return String(value || "").trim().replace(/\/$/, "");
 }
 
-function isLocalHostName(hostname) {
-  const host = String(hostname || "")
-    .trim()
-    .toLowerCase()
-    .replace(/:\d+$/, "");
-  return (
-    host === "localhost" ||
-    host === "127.0.0.1" ||
-    host === "0.0.0.0" ||
-    host === "::1" ||
-    host.endsWith(".localhost")
-  );
+export function isLocalhostOrigin(origin) {
+  try {
+    const host = new URL(origin).hostname.toLowerCase();
+    return host === "localhost" || host === "127.0.0.1" || host === "::1" || host.endsWith(".local");
+  } catch {
+    return /localhost|127\.0\.0\.1|\.local/i.test(String(origin || ""));
+  }
 }
 
-function isLocalOrigin(originOrUrl) {
-  try {
-    const raw = String(originOrUrl || "").trim();
-    if (!raw) return true;
-    const withProtocol = /^https?:\/\//i.test(raw) ? raw : `http://${raw}`;
-    return isLocalHostName(new URL(withProtocol).hostname);
-  } catch {
-    return /localhost|127\.0\.0\.1/i.test(String(originOrUrl || ""));
+/** Origin from the inbound request (works behind Vercel / proxies). */
+export function getOriginFromRequest(request) {
+  if (!request) return "";
+
+  const xfHost = String(request.headers.get("x-forwarded-host") || "")
+    .split(",")[0]
+    .trim();
+  const host = xfHost || String(request.headers.get("host") || "").trim();
+  if (!host) {
+    try {
+      return stripTrailingSlash(new URL(request.url).origin);
+    } catch {
+      return "";
+    }
   }
+
+  const xfProto = String(request.headers.get("x-forwarded-proto") || "")
+    .split(",")[0]
+    .trim()
+    .toLowerCase();
+  let proto = xfProto;
+  if (!proto) {
+    try {
+      proto = new URL(request.url).protocol.replace(":", "") || "https";
+    } catch {
+      proto = "https";
+    }
+  }
+
+  // Localhost over plain http is fine; public hosts should use https when proto missing.
+  if (!xfProto && !isLocalhostOrigin(`http://${host}`)) {
+    proto = "https";
+  }
+
+  return stripTrailingSlash(`${proto}://${host}`);
 }
 
 export function getSiteOrigin() {
-  const fromEnv = stripTrailingSlash(process.env.NEXT_PUBLIC_SITE_URL);
-  if (fromEnv && !isLocalOrigin(fromEnv)) return fromEnv;
-
-  const vercelProd = stripTrailingSlash(process.env.VERCEL_PROJECT_PRODUCTION_URL);
-  if (vercelProd) {
-    return vercelProd.startsWith("http") ? vercelProd : `https://${vercelProd}`;
-  }
-
-  const vercel = stripTrailingSlash(process.env.VERCEL_URL);
-  if (vercel) {
-    return vercel.startsWith("http") ? vercel : `https://${vercel}`;
-  }
-
-  return fromEnv && !isLocalOrigin(fromEnv) ? fromEnv : "";
-}
-
-function getRequestOrigin(request) {
-  if (!request) return "";
-
-  const forwardedHost = request.headers?.get?.("x-forwarded-host");
-  const hostHeader = request.headers?.get?.("host");
-  const host = stripTrailingSlash(
-    String(forwardedHost || hostHeader || "")
-      .split(",")[0]
-      .trim()
-  );
-
-  if (host && !isLocalHostName(host)) {
-    const protoHeader = request.headers?.get?.("x-forwarded-proto");
-    const proto = String(protoHeader || "https")
-      .split(",")[0]
-      .trim()
-      .toLowerCase();
-    const safeProto = proto === "http" || proto === "https" ? proto : "https";
-    return `${safeProto}://${host}`;
-  }
-
-  try {
-    const origin = new URL(request.url).origin;
-    if (origin && !isLocalOrigin(origin)) return origin;
-    // Local development: allow localhost from the request itself.
-    if (origin && isLocalOrigin(origin) && isLocalHostName(host || "localhost")) {
-      return origin;
-    }
-  } catch {
-    // ignore
-  }
-
+  const fromEnv = stripTrailingSlash(process.env.NEXT_PUBLIC_SITE_URL || "");
+  if (fromEnv) return fromEnv;
+  const vercel = stripTrailingSlash(process.env.VERCEL_URL || "");
+  if (vercel) return vercel.startsWith("http") ? vercel : `https://${vercel}`;
   return "";
 }
 
 /**
- * Origin used for Google OAuth redirect_uri and post-login redirects.
- * Never send iOS/Safari users to localhost when they opened a public site.
+ * Prefer a public request host over a localhost env URL.
+ * Prefer a configured public SITE_URL when the request itself is localhost
+ * (e.g. local tools), so emails still point at production if configured.
  */
 export function getAppOrigin(request) {
-  const requestOrigin = getRequestOrigin(request);
-  if (requestOrigin && !isLocalOrigin(requestOrigin)) {
-    return requestOrigin;
+  const fromRequest = getOriginFromRequest(request);
+  const fromEnv = getSiteOrigin();
+
+  if (fromRequest && !isLocalhostOrigin(fromRequest)) {
+    // Visitor is on the real site / preview — never override with localhost env.
+    if (fromEnv && !isLocalhostOrigin(fromEnv)) {
+      // Prefer canonical env when both are public (matches Google Console).
+      try {
+        if (new URL(fromEnv).host === new URL(fromRequest).host) {
+          return fromEnv;
+        }
+      } catch {
+        /* fall through */
+      }
+      // Different public hosts (custom domain vs vercel.app): use the host the user actually opened.
+      return fromRequest;
+    }
+    return fromRequest;
   }
 
-  const configured = getSiteOrigin();
-  if (configured) return configured;
+  if (fromEnv && !isLocalhostOrigin(fromEnv)) {
+    return fromEnv;
+  }
 
-  // Local dev only
-  if (requestOrigin) return requestOrigin;
+  return fromRequest || fromEnv || "";
+}
 
+/** Allow OAuth state origin only if it matches request or configured site URL. */
+export function isTrustedOAuthOrigin(candidate, request) {
+  if (!candidate) return false;
+  let parsed;
   try {
-    return new URL(request.url).origin;
+    parsed = new URL(candidate);
   } catch {
-    return "http://localhost:3000";
+    return false;
   }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+
+  const allowed = new Set();
+  for (const value of [getOriginFromRequest(request), getSiteOrigin(), getAppOrigin(request)]) {
+    if (!value) continue;
+    try {
+      allowed.add(new URL(value).origin);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  return allowed.has(parsed.origin);
 }
