@@ -34,6 +34,10 @@ export async function GET() {
       updates,
       events,
       upcomingItems
+    }, {
+      headers: {
+        "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+      },
     });
   } catch (error) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });

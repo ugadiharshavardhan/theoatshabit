@@ -743,6 +743,21 @@ export default function Home() {
     selectedItemRef.current = selectedItem;
   }, [selectedItem]);
 
+  // Keep open product details in sync with latest category visibility flags from menu.
+  useEffect(() => {
+    if (!selectedItem || !menuItems.length) return;
+    const fresh = menuItems.find((m) => Number(m.id) === Number(selectedItem.id));
+    if (!fresh) return;
+    if (
+      fresh.showNutrients !== selectedItem.showNutrients ||
+      fresh.showIngredients !== selectedItem.showIngredients ||
+      fresh.showCalories !== selectedItem.showCalories ||
+      fresh.showGrams !== selectedItem.showGrams
+    ) {
+      setSelectedItem(fresh);
+    }
+  }, [menuItems, selectedItem]);
+
   useEffect(() => {
     checkoutSummaryRef.current = checkoutSummary;
   }, [checkoutSummary]);
@@ -1645,7 +1660,9 @@ export default function Home() {
                         }
                       }
                       setCartEditIndex(null);
-                      setSelectedItem(item);
+                      const latest =
+                        menuItems.find((m) => Number(m.id) === Number(item.id)) || item;
+                      setSelectedItem(latest);
                       setSelectedSizeLabel(options.sizeLabel || null);
                     }}
                     onAddToCart={handleAddToCart}

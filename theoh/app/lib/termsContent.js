@@ -21,11 +21,11 @@ export const TERMS_SECTIONS = [
   },
   {
     title: "Refunds",
-    body: "Refunds are limited to food-quality issues only. A request is reviewed only when all of the following conditions are met.",
+    body: "Refunds are limited to food-quality issues only. A request is reviewed only when all of the following conditions apply.",
     wide: true,
     points: [
       "Refunds are considered only if the food is spoiled or has a bad smell / unsafe quality on delivery.",
-      "You must email clear photo and video evidence of the issue to our restaurant email for review.",
+      "You must email clear photo and video evidence of the issue to our email for review.",
       "Refunds are not instant. After approval, the amount is processed to the original payment method within 1 to 2 business days (bank timelines may add further delay).",
       "Requests without photo and video evidence, or for any issue other than spoiled / bad-smelling food, are not eligible for a refund."
     ]

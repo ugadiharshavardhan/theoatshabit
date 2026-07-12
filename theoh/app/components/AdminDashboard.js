@@ -43,7 +43,8 @@ import {
 } from "../lib/adminDateRange";
 import {
   parseAdditionalRequests,
-  parseScheduleFromInstructions
+  parseScheduleFromInstructions,
+  parsePickupTable
 } from "../lib/orderEnjoyDetails";
 import AdminDateRangeFilter from "./AdminDateRangeFilter";
 import AdminBootLoader from "./AdminBootLoader";
@@ -322,6 +323,8 @@ export default function AdminDashboard({
           show_section: showInMenu && Boolean(category.show_section),
           show_calories: category.show_calories !== false,
           show_grams: category.show_grams !== false,
+          show_ingredients: category.show_ingredients !== false,
+          show_nutrients: category.show_nutrients !== false,
         };
       })
     );
@@ -401,7 +404,14 @@ export default function AdminDashboard({
   const settingsDirtyRef = useRef(false);
 
   const handleCategoryDisplayToggle = async (category, field) => {
-    if (field !== "show_calories" && field !== "show_grams") return;
+    if (
+      field !== "show_calories" &&
+      field !== "show_grams" &&
+      field !== "show_ingredients" &&
+      field !== "show_nutrients"
+    ) {
+      return;
+    }
     const actionKey = `category-visibility-${category.id}-${field}`;
     if (isActionLoading(actionKey)) return;
 
@@ -444,6 +454,8 @@ export default function AdminDashboard({
                     ...entry,
                     show_calories: updated.show_calories !== false,
                     show_grams: updated.show_grams !== false,
+                    show_ingredients: updated.show_ingredients !== false,
+                    show_nutrients: updated.show_nutrients !== false,
                   }
                 : entry
             )
@@ -1210,6 +1222,14 @@ export default function AdminDashboard({
                       updated.show_grams !== undefined
                         ? updated.show_grams !== false
                         : entry.show_grams !== false,
+                    show_ingredients:
+                      updated.show_ingredients !== undefined
+                        ? updated.show_ingredients !== false
+                        : entry.show_ingredients !== false,
+                    show_nutrients:
+                      updated.show_nutrients !== undefined
+                        ? updated.show_nutrients !== false
+                        : entry.show_nutrients !== false,
                   }
                 : entry
             )
@@ -3076,7 +3096,7 @@ export default function AdminDashboard({
             {filteredCategoriesList.length === 0 ? (
               renderEmptyState("No categories found")
             ) : (
-              <div className="table-responsive glass-effect" style={{ borderRadius: "8px", maxWidth: "1100px" }}>
+              <div className="table-responsive glass-effect" style={{ borderRadius: "8px", maxWidth: "1280px" }}>
                 <table className="console-custom-table">
                   <thead>
                     <tr>
@@ -3086,6 +3106,8 @@ export default function AdminDashboard({
                       <th>Show Menu</th>
                       <th>Calories</th>
                       <th>Grams</th>
+                      <th>Ingredients</th>
+                      <th>Nutrients</th>
                       <th>Actions</th>
                     </tr>
                   </thead>
@@ -3096,6 +3118,8 @@ export default function AdminDashboard({
                       const showSection = showInMenu && Boolean(c.show_section);
                       const showCalories = c.show_calories !== false;
                       const showGrams = c.show_grams !== false;
+                      const showIngredients = c.show_ingredients !== false;
+                      const showNutrients = c.show_nutrients !== false;
                       return (
                       <tr key={c.id}>
                         <td>{c.id}</td>
@@ -3161,6 +3185,32 @@ export default function AdminDashboard({
                           >
                             <span className="catalog-display-toggle-label">Grams</span>
                             <span className="catalog-display-toggle-state">{showGrams ? "ON" : "OFF"}</span>
+                          </button>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className={`catalog-display-toggle ${showIngredients ? "is-on" : "is-off"}`}
+                            onClick={() => handleCategoryDisplayToggle(c, "show_ingredients")}
+                            disabled={isActionLoading(`category-visibility-${c.id}-show_ingredients`)}
+                            aria-pressed={showIngredients}
+                            title="ON = show Ingredients tab for all items in this category"
+                          >
+                            <span className="catalog-display-toggle-label">Ingredients</span>
+                            <span className="catalog-display-toggle-state">{showIngredients ? "ON" : "OFF"}</span>
+                          </button>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className={`catalog-display-toggle ${showNutrients ? "is-on" : "is-off"}`}
+                            onClick={() => handleCategoryDisplayToggle(c, "show_nutrients")}
+                            disabled={isActionLoading(`category-visibility-${c.id}-show_nutrients`)}
+                            aria-pressed={showNutrients}
+                            title="ON = show Nutrients / Nutrition tab for all items in this category"
+                          >
+                            <span className="catalog-display-toggle-label">Nutrients</span>
+                            <span className="catalog-display-toggle-state">{showNutrients ? "ON" : "OFF"}</span>
                           </button>
                         </td>
                         <td>
@@ -4475,16 +4525,29 @@ export default function AdminDashboard({
               <div className="drawer-section">
                 <span className="section-label">DELIVERY LOGISTICS</span>
                 {selectedOrder.location && (selectedOrder.location.toLowerCase().includes("takeaway") || selectedOrder.location.toLowerCase().includes("pickup")) ? (
-                  <p>
-                    <strong>Order Type:</strong>{" "}
-                    <span style={{ 
-                      display: "inline-block", background: "rgba(1, 30, 2,0.2)", 
-                      color: "#ffffff", border: "1px solid rgba(255,255,255,0.25)",
-                      borderRadius: "4px", padding: "2px 8px", fontSize: "12px", fontWeight: 700
-                    }}>
-                      🏪 Takeaway / Self Pickup
-                    </span>
-                  </p>
+                  <>
+                    <p>
+                      <strong>Order Type:</strong>{" "}
+                      <span style={{ 
+                        display: "inline-block", background: "rgba(1, 30, 2,0.2)", 
+                        color: "#ffffff", border: "1px solid rgba(255,255,255,0.25)",
+                        borderRadius: "4px", padding: "2px 8px", fontSize: "12px", fontWeight: 700
+                      }}>
+                        🏪 Takeaway / Self Pickup
+                      </span>
+                    </p>
+                    {(() => {
+                      const preferredPickup =
+                        selectedOrder.preferredPickupTime ||
+                        selectedOrder.tableNo ||
+                        parsePickupTable(selectedOrder.location);
+                      return preferredPickup ? (
+                        <p style={{ marginTop: "8px" }}>
+                          <strong>Preferred Pickup Time:</strong> {preferredPickup}
+                        </p>
+                      ) : null;
+                    })()}
+                  </>
                 ) : (
                   <>
                     <div>
@@ -4498,6 +4561,10 @@ export default function AdminDashboard({
                   </>
                 )}
                 {(() => {
+                  const isTakeawayOrder =
+                    selectedOrder.location &&
+                    (selectedOrder.location.toLowerCase().includes("takeaway") ||
+                      selectedOrder.location.toLowerCase().includes("pickup"));
                   const scheduled =
                     selectedOrder.deliveryDateTime ||
                     parseScheduleFromInstructions(selectedOrder.specialInstructions);
@@ -4508,7 +4575,8 @@ export default function AdminDashboard({
                     <>
                       {scheduled && (
                         <p style={{ marginTop: "8px" }}>
-                          <strong>Scheduled:</strong> {scheduled}
+                          <strong>{isTakeawayOrder ? "Scheduled Pickup:" : "Scheduled:"}</strong>{" "}
+                          {scheduled}
                         </p>
                       )}
                       {additionalRequests && (
@@ -4547,7 +4615,21 @@ export default function AdminDashboard({
                 <div className="bill-row"><span>Subtotal</span><span>₹{formatPrice(selectedOrder?.subtotal)}</span></div>
                 {selectedOrder.coinDiscount > 0 && <div className="bill-row saving"><span>Coins Redeemed</span><span>-₹{formatPrice(selectedOrder?.coinDiscount)}</span></div>}
                 {selectedOrder.promoDiscount > 0 && <div className="bill-row saving"><span>Promo Deduction</span><span>-₹{formatPrice(selectedOrder?.promoDiscount)}</span></div>}
-                <div className="bill-row"><span>Luxury Tax & Levy (8%)</span><span>₹{formatPrice(selectedOrder?.tax)}</span></div>
+                <div className="bill-row">
+                  <span>
+                    Service Tax / GST
+                    {(() => {
+                      const gstPct =
+                        selectedOrder?.gstPercent ??
+                        selectedOrder?.gst_percent ??
+                        settingsState.gst_percent ??
+                        settings?.gst_percent;
+                      const parsed = parseFloat(gstPct);
+                      return Number.isFinite(parsed) ? ` (${parsed}%)` : "";
+                    })()}
+                  </span>
+                  <span>₹{formatPrice(selectedOrder?.tax)}</span>
+                </div>
                 <div className="divider"></div>
                 <div className="bill-row total"><span>Grand Total Bill</span><span className="font-gold">₹{formatPrice(selectedOrder?.grandTotal)}</span></div>
                 <div className="bill-row coins-earned"><span style={{ color: "rgba(255,255,255,0.5)", fontSize: "11px" }}>★ Earned {selectedOrder.coinsEarned} Reserve coins</span></div>

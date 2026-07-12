@@ -18,6 +18,7 @@ import { getSectionFetchNeeds, pickSectionPayload } from "@/app/lib/adminSyncSec
 import { resolveDateRangeBounds, getQueryTimestampBounds } from "@/app/lib/adminDateRange";
 import { formatOrderNumber } from "@/app/lib/orderNumber";
 import { getTodayDateKey, formatAdminDateTime, formatAdminDateLabel, ADMIN_TIMEZONE } from "@/app/lib/dates";
+import { parsePickupTable } from "@/app/lib/orderEnjoyDetails";
 import {
   updateOrderStatus,
   getAdminLogs,
@@ -405,6 +406,9 @@ export async function GET(request) {
         landmark: order.landmark || "",
         pincode: order.pincode,
         specialInstructions: order.special_instructions || "",
+        deliveryDateTime: order.delivery_date_time || "",
+        preferredPickupTime: parsePickupTable(order.delivery_address || ""),
+        tableNo: parsePickupTable(order.delivery_address || ""),
         subtotal: parseFloat(order.subtotal || 0),
         coinDiscount: parseFloat(order.coin_discount || 0),
         promoDiscount: parseFloat(order.promo_discount || 0),
@@ -548,6 +552,8 @@ export async function POST(request) {
           show_section: body.show_section,
           show_calories: body.show_calories,
           show_grams: body.show_grams,
+          show_ingredients: body.show_ingredients,
+          show_nutrients: body.show_nutrients,
         });
         break;
       }

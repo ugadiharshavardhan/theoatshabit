@@ -79,8 +79,16 @@ export default function ProductDetailsModal({
     return preferred || getRawSizes(item)[0]?.label || DEFAULT_SIZE_LABEL;
   });
 
-  const caloriesVisible = (item.showCalories ?? showCalories) !== false;
-  const gramsVisible = (item.showGrams ?? showGrams) !== false;
+  const caloriesVisible = (item.showCalories ?? item.show_calories ?? showCalories) !== false;
+  const gramsVisible = (item.showGrams ?? item.show_grams ?? showGrams) !== false;
+  const ingredientsVisible =
+    item.showIngredients !== false && item.show_ingredients !== false;
+  const nutrientsVisible =
+    item.showNutrients !== false && item.show_nutrients !== false;
+  const detailTabs = [
+    ...(nutrientsVisible ? ["nutrition"] : []),
+    ...(ingredientsVisible ? ["ingredients"] : []),
+  ];
   const unitLabel = getProductUnitLabel(item);
   const displayDescription = formatProductDescription(item);
 
@@ -119,7 +127,11 @@ export default function ProductDetailsModal({
     });
     setSelectedAddons(incomingAddons);
     setMainImage(resolveProductImage(item.image, item.category, item.name));
-    setActiveTab("ingredients");
+    const nextTabs = [
+      ...((item.showNutrients !== false && item.show_nutrients !== false) ? ["nutrition"] : []),
+      ...((item.showIngredients !== false && item.show_ingredients !== false) ? ["ingredients"] : []),
+    ];
+    setActiveTab(nextTabs[0] || "ingredients");
     const preferredLabel = cartLine?.sizeLabel || initialSizeLabel;
     if (isCustomizeBowlItem(item)) {
       setSelectedSizeLabel(preferredLabel === "Large" ? "Large" : "Medium");
@@ -317,7 +329,9 @@ export default function ProductDetailsModal({
 
             <div className="modal-details">
               <div className="details-header">
-                <span className="details-tag">Signature Selection</span>
+                {String(item.subCategory || "").trim().toLowerCase() === "oats signature" && (
+                  <span className="details-tag">Signature Oats</span>
+                )}
                 <h2 className="details-title">{item.name}</h2>
 
                 <p className="details-intro-desc">{displayDescription}</p>
@@ -505,21 +519,22 @@ export default function ProductDetailsModal({
                 </div>
               )}
 
+              {detailTabs.length > 0 && (
               <div className="details-section tabs-section">
                 <div className="tabs-header">
-                  {["nutrition", "ingredients"].map((tab) => (
+                  {detailTabs.map((tab) => (
                     <button
                       key={tab}
                       onClick={() => setActiveTab(tab)}
                       className={`tab-toggle-btn ${activeTab === tab ? "active" : ""}`}
                     >
-                      {tab.toUpperCase()}
+                      {tab === "nutrition" ? "NUTRIENTS" : tab.toUpperCase()}
                     </button>
                   ))}
                 </div>
 
                 <div className="tab-content">
-                  {activeTab === "nutrition" && (
+                  {activeTab === "nutrition" && nutrientsVisible && (
                     <table className="nutrition-table">
                       <tbody>
                         {isCookiesCategory(item) ? (
@@ -601,7 +616,7 @@ export default function ProductDetailsModal({
                       </tbody>
                     </table>
                   )}
-                  {activeTab === "ingredients" && (
+                  {activeTab === "ingredients" && ingredientsVisible && (
                     <ul className="ingredients-list">
                       {(item.ingredients || "")
                         .split(/[,;\n]+/)
@@ -615,6 +630,7 @@ export default function ProductDetailsModal({
                   )}
                 </div>
               </div>
+              )}
             </div>
           </div>
         </div>

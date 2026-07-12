@@ -52,7 +52,9 @@ export async function getMenu() {
           show_in_menu,
           show_section,
           show_calories,
-          show_grams
+          show_grams,
+          show_ingredients,
+          show_nutrients
         )
       `)
       .order("id", { ascending: true }),
@@ -74,7 +76,7 @@ export async function getMenu() {
       .order("id", { ascending: true }),
     supabase
       .from("categories")
-      .select("id, name, show_in_menu, show_section, show_calories, show_grams")
+      .select("id, name, show_in_menu, show_section, show_calories, show_grams, show_ingredients, show_nutrients")
       .order("id", { ascending: true })
   ]);
 
@@ -98,6 +100,8 @@ export async function getMenu() {
       showSection: Boolean(category.show_section),
       showCalories: category.show_calories !== false,
       showGrams: category.show_grams !== false,
+      showIngredients: category.show_ingredients !== false,
+      showNutrients: category.show_nutrients !== false,
       id: category.id,
       name: normalizeMenuCategory(category.name),
       rawName: category.name,
@@ -141,11 +145,15 @@ export async function getMenu() {
       showSection: Boolean(item.categories?.show_section),
       showCalories: item.categories?.show_calories !== false,
       showGrams: item.categories?.show_grams !== false,
+      showIngredients: item.categories?.show_ingredients !== false,
+      showNutrients: item.categories?.show_nutrients !== false,
     };
     const showInMenu = flags.showInMenu !== false;
     const showSection = Boolean(flags.showSection);
     const showCalories = flags.showCalories !== false;
     const showGrams = flags.showGrams !== false;
+    const showIngredients = flags.showIngredients !== false;
+    const showNutrients = flags.showNutrients !== false;
     // Category Show Menu OFF → hide all products in that category.
     if (!showInMenu) return null;
     // Product Show Menu OFF → hide this item only.
@@ -235,6 +243,8 @@ export async function getMenu() {
       showSection,
       showCalories,
       showGrams,
+      showIngredients,
+      showNutrients,
       productShowInMenu: item.show_in_menu !== false,
     };
   })
@@ -1137,13 +1147,15 @@ export async function updateCategory(id, category) {
  */
 export async function updateCategoryVisibility(
   id,
-  { show_in_menu, show_section, show_calories, show_grams } = {}
+  { show_in_menu, show_section, show_calories, show_grams, show_ingredients, show_nutrients } = {}
 ) {
   const patch = {};
   if (typeof show_in_menu === "boolean") patch.show_in_menu = show_in_menu;
   if (typeof show_section === "boolean") patch.show_section = show_section;
   if (typeof show_calories === "boolean") patch.show_calories = show_calories;
   if (typeof show_grams === "boolean") patch.show_grams = show_grams;
+  if (typeof show_ingredients === "boolean") patch.show_ingredients = show_ingredients;
+  if (typeof show_nutrients === "boolean") patch.show_nutrients = show_nutrients;
   // Show Menu OFF ⇒ Category Title must also be OFF
   if (patch.show_in_menu === false) {
     patch.show_section = false;
@@ -1186,7 +1198,7 @@ export async function getMenuCategories() {
 
   const { data, error } = await supabase
     .from("categories")
-    .select("id, name, show_in_menu, show_section, show_calories, show_grams, created_at")
+    .select("id, name, show_in_menu, show_section, show_calories, show_grams, show_ingredients, show_nutrients, created_at")
     .order("id", { ascending: true });
 
   if (error) throw error;
@@ -1199,6 +1211,8 @@ export async function getMenuCategories() {
     showSection: Boolean(category.show_section),
     showCalories: category.show_calories !== false,
     showGrams: category.show_grams !== false,
+    showIngredients: category.show_ingredients !== false,
+    showNutrients: category.show_nutrients !== false,
   }));
 }
 
