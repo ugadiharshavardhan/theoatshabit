@@ -92,8 +92,9 @@ export function isSingleSelectAddonCategory(categoryName = "") {
   return n.includes("oat") && n.includes("base");
 }
 
-/** Categories capped at total quantity across all items in the group. */
-export function getAddonCategoryQuantityLimit(categoryName = "") {
+/** Categories capped at total quantity across all items in the group (Customize bowls only). */
+export function getAddonCategoryQuantityLimit(categoryName = "", { enforceLimits = false } = {}) {
+  if (!enforceLimits) return null;
   const n = String(categoryName || "").trim().toLowerCase();
   if (n === "fruits" || n.includes("fruit")) return 3;
   if (n === "nuts" || n === "nut") return 3;
@@ -114,11 +115,16 @@ export function getSelectedQtyInCategory(selectedAddons = [], categoryName = "")
 /**
  * Whether the user can add one more unit of this addon given current selection.
  */
-export function canIncrementAddon(addon, selectedAddons = [], categoryName = "") {
+export function canIncrementAddon(
+  addon,
+  selectedAddons = [],
+  categoryName = "",
+  { enforceLimits = false } = {}
+) {
   const cat = categoryName || addon.category || addon.categoryName || "";
   const currentQty = selectedAddons.find((a) => a.id === addon.id)?.quantity || 0;
 
-  if (isSingleSelectAddonCategory(cat)) {
+  if (enforceLimits && isSingleSelectAddonCategory(cat)) {
     const otherSelected = selectedAddons.some(
       (a) =>
         a.id !== addon.id &&
@@ -129,7 +135,7 @@ export function canIncrementAddon(addon, selectedAddons = [], categoryName = "")
     return currentQty < 1;
   }
 
-  const limit = getAddonCategoryQuantityLimit(cat);
+  const limit = getAddonCategoryQuantityLimit(cat, { enforceLimits });
   if (limit == null) return true;
 
   const totalInCategory = getSelectedQtyInCategory(selectedAddons, cat);
@@ -139,11 +145,16 @@ export function canIncrementAddon(addon, selectedAddons = [], categoryName = "")
 /**
  * True if this addon row should appear locked (cannot start/increase).
  */
-export function isAddonBlocked(addon, selectedAddons = [], categoryName = "") {
+export function isAddonBlocked(
+  addon,
+  selectedAddons = [],
+  categoryName = "",
+  { enforceLimits = false } = {}
+) {
   const cat = categoryName || addon.category || addon.categoryName || "";
   const currentQty = selectedAddons.find((a) => a.id === addon.id)?.quantity || 0;
 
-  if (isSingleSelectAddonCategory(cat)) {
+  if (enforceLimits && isSingleSelectAddonCategory(cat)) {
     if (currentQty > 0) return false;
     return selectedAddons.some(
       (a) =>
@@ -153,7 +164,7 @@ export function isAddonBlocked(addon, selectedAddons = [], categoryName = "") {
     );
   }
 
-  const limit = getAddonCategoryQuantityLimit(cat);
+  const limit = getAddonCategoryQuantityLimit(cat, { enforceLimits });
   if (limit == null) return false;
   if (currentQty > 0) {
     return getSelectedQtyInCategory(selectedAddons, cat) >= limit;
@@ -162,11 +173,11 @@ export function isAddonBlocked(addon, selectedAddons = [], categoryName = "") {
 }
 
 /** Short user-facing rule for an addon category. */
-export function getAddonCategoryHint(categoryName = "") {
-  if (isSingleSelectAddonCategory(categoryName)) {
+export function getAddonCategoryHint(categoryName = "", { enforceLimits = false } = {}) {
+  if (enforceLimits && isSingleSelectAddonCategory(categoryName)) {
     return "You can only pick one oat base.";
   }
-  const limit = getAddonCategoryQuantityLimit(categoryName);
+  const limit = getAddonCategoryQuantityLimit(categoryName, { enforceLimits });
   if (limit != null) {
     return `You can pick up to ${limit} quantity from this category.`;
   }

@@ -178,6 +178,7 @@ export default function ProductDetailsModal({
 
   const setAddonQuantity = (addon, nextQty, categoryName = "") => {
     const cat = categoryName || addon.category || addon.categoryName || "";
+    const limitOpts = { enforceLimits: isCustomize };
     const catalogPrice = Number(addon.basePrice ?? addon.price) || 0;
     const resolved = {
       ...resolveAddon(addon),
@@ -199,15 +200,15 @@ export default function ProductDetailsModal({
 
       if (qty <= 0) return without;
 
-      if (qty > currentQty && !canIncrementAddon(resolved, prev, cat)) {
+      if (qty > currentQty && !canIncrementAddon(resolved, prev, cat, limitOpts)) {
         return prev;
       }
 
-      if (isSingleSelectAddonCategory(cat)) {
+      if (isCustomize && isSingleSelectAddonCategory(cat)) {
         qty = 1;
       }
 
-      const limit = getAddonCategoryQuantityLimit(cat);
+      const limit = getAddonCategoryQuantityLimit(cat, limitOpts);
       if (limit != null) {
         const othersTotal = getSelectedQtyInCategory(without, cat);
         const maxForThis = Math.max(0, limit - othersTotal);
@@ -330,7 +331,7 @@ export default function ProductDetailsModal({
             <div className="modal-details">
               <div className="details-header">
                 {String(item.subCategory || "").trim().toLowerCase() === "oats signature" && (
-                  <span className="details-tag">Signature Oats</span>
+                  <span className="details-tag">Signature Collection</span>
                 )}
                 <h2 className="details-title">{item.name}</h2>
 
@@ -409,9 +410,10 @@ export default function ProductDetailsModal({
                         : "Add-ons"}
                   </h4>
                   {addonGroups.map((group) => {
-                    const categoryLimit = getAddonCategoryQuantityLimit(group.category);
+                    const limitOpts = { enforceLimits: isCustomize };
+                    const categoryLimit = getAddonCategoryQuantityLimit(group.category, limitOpts);
                     const categoryUsed = getSelectedQtyInCategory(selectedAddons, group.category);
-                    const categoryHint = getAddonCategoryHint(group.category);
+                    const categoryHint = getAddonCategoryHint(group.category, limitOpts);
                     return (
                     <div key={group.category} className="addon-group-block">
                       <h5 className="addon-group-title">{group.category}</h5>
@@ -433,8 +435,8 @@ export default function ProductDetailsModal({
                           });
                           const selectedQty = getSelectedQty(addon.name);
                           const isSelected = selectedQty > 0;
-                          const blocked = isAddonBlocked(resolved, selectedAddons, group.category);
-                          const canAddMore = canIncrementAddon(resolved, selectedAddons, group.category);
+                          const blocked = isAddonBlocked(resolved, selectedAddons, group.category, limitOpts);
+                          const canAddMore = canIncrementAddon(resolved, selectedAddons, group.category, limitOpts);
                           const displayPrice = isCustomize
                             ? getCustomizeAddonUnitPrice(
                                 {

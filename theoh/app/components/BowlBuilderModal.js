@@ -129,7 +129,7 @@ export default function BowlBuilderModal({
 
       if (qty <= 0) return without;
 
-      if (qty > currentQty && !canIncrementAddon(resolved, prev, cat)) {
+      if (qty > currentQty && !canIncrementAddon(resolved, prev, cat, { enforceLimits: true })) {
         return prev;
       }
 
@@ -137,7 +137,7 @@ export default function BowlBuilderModal({
         qty = 1;
       }
 
-      const limit = getAddonCategoryQuantityLimit(cat);
+      const limit = getAddonCategoryQuantityLimit(cat, { enforceLimits: true });
       if (limit != null) {
         const othersTotal = getSelectedQtyInCategory(without, cat);
         const maxForThis = Math.max(0, limit - othersTotal);
@@ -291,11 +291,11 @@ export default function BowlBuilderModal({
               {currentStepData.items && (
                 <div className="builder-addon-step">
                   <h3>Add {currentStepData.label}</h3>
-                  {getAddonCategoryHint(currentStepData.label) && (
+                  {getAddonCategoryHint(currentStepData.label, { enforceLimits: true }) && (
                     <p className="addon-group-hint">
-                      {getAddonCategoryHint(currentStepData.label)}
-                      {getAddonCategoryQuantityLimit(currentStepData.label) != null
-                        ? ` (${getSelectedQtyInCategory(selectedAddons, currentStepData.label)}/${getAddonCategoryQuantityLimit(currentStepData.label)} selected)`
+                      {getAddonCategoryHint(currentStepData.label, { enforceLimits: true })}
+                      {getAddonCategoryQuantityLimit(currentStepData.label, { enforceLimits: true }) != null
+                        ? ` (${getSelectedQtyInCategory(selectedAddons, currentStepData.label)}/${getAddonCategoryQuantityLimit(currentStepData.label, { enforceLimits: true })} selected)`
                         : ""}
                     </p>
                   )}
@@ -311,8 +311,8 @@ export default function BowlBuilderModal({
                       });
                       const selectedQty = getSelectedQty(addon.name);
                       const isSelected = selectedQty > 0;
-                      const blocked = isAddonBlocked(resolved, selectedAddons, currentStepData.label);
-                      const canAddMore = canIncrementAddon(resolved, selectedAddons, currentStepData.label);
+                      const blocked = isAddonBlocked(resolved, selectedAddons, currentStepData.label, { enforceLimits: true });
+                      const canAddMore = canIncrementAddon(resolved, selectedAddons, currentStepData.label, { enforceLimits: true });
                       const displayPrice = getCustomizeAddonUnitPrice(
                         {
                           ...resolved,
