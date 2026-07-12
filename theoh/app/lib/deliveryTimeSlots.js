@@ -121,12 +121,139 @@ export function serializeDeliveryTimeSlots(slots) {
   );
 }
 
+function isYmd(value) {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+function createRuleId() {
+  return `slot_rule_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/**
+ * Date-specific slot rules stored in settings.delivery_time_slot_date_rules.
+ * Each rule: { id, from, to, slots: [{ startHour, enabled }] }
+ */
+export function parseDeliveryTimeSlotDateRules(rawValue) {
+  if (!rawValue) return [];
+
+  try {
+    const parsed = typeof rawValue === "string" ? JSON.parse(rawValue) : rawValue;
+    const list = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(parsed?.rules)
+        ? parsed.rules
+        : [];
+
+    return list
+      .map((rule) => {
+        const from = String(rule?.from || rule?.date || "").trim();
+        const to = String(rule?.to || rule?.from || rule?.date || "").trim();
+        if (!isYmd(from) || !isYmd(to) || to < from) return null;
+
+        const slotsRaw = Array.isArray(rule?.slots)
+          ? rule.slots
+          : rule?.slotMap && typeof rule.slotMap === "object"
+            ? Object.entries(rule.slotMap).map(([startHour, enabled]) => ({ startHour, enabled }))
+            : [];
+
+        const slots = slotsRaw
+          .map((slot) => ({
+            startHour: Number(slot.startHour),
+            enabled: isSlotEnabled(slot)
+          }))
+          .filter((slot) => !Number.isNaN(slot.startHour));
+
+        if (slots.length === 0) return null;
+
+        return {
+          id: String(rule?.id || createRuleId()),
+          from,
+          to,
+          slots
+        };
+      })
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+export function serializeDeliveryTimeSlotDateRules(rules) {
+  return JSON.stringify(
+    (Array.isArray(rules) ? rules : [])
+      .map((rule) => {
+        const from = String(rule?.from || "").trim();
+        const to = String(rule?.to || rule?.from || "").trim();
+        if (!isYmd(from) || !isYmd(to) || to < from) return null;
+
+        const slots = (Array.isArray(rule?.slots) ? rule.slots : [])
+          .map((slot) => ({
+            startHour: Number(slot.startHour),
+            enabled: isSlotEnabled(slot)
+          }))
+          .filter((slot) => !Number.isNaN(slot.startHour));
+
+        if (slots.length === 0) return null;
+
+        return {
+          id: String(rule?.id || createRuleId()),
+          from,
+          to,
+          slots
+        };
+      })
+      .filter(Boolean)
+  );
+}
+
+/** Enabled overrides for a calendar date (later matching rules win). */
+export function getDateSlotOverrideMap(rules, deliveryDate) {
+  if (!isYmd(deliveryDate)) return new Map();
+
+  const map = new Map();
+  parseDeliveryTimeSlotDateRules(rules).forEach((rule) => {
+    if (deliveryDate < rule.from || deliveryDate > rule.to) return;
+    rule.slots.forEach((slot) => {
+      map.set(slot.startHour, slot.enabled);
+    });
+  });
+  return map;
+}
+
+export function applyDateSlotOverrides(slots, rules, deliveryDate) {
+  const overrides = getDateSlotOverrideMap(rules, deliveryDate);
+  if (overrides.size === 0) return slots;
+
+  return (Array.isArray(slots) ? slots : []).map((slot) => ({
+    ...slot,
+    enabled: overrides.has(slot.startHour) ? overrides.get(slot.startHour) : slot.enabled
+  }));
+}
+
 export function getDeliveryTimeSlots(settings = {}, { enabledOnly = true } = {}) {
   const slots = parseDeliveryTimeSlots(settings.delivery_time_slots, {
     openTime: settings.open_time,
     closeTime: settings.close_time
   });
   return enabledOnly ? slots.filter((slot) => isSlotEnabled(slot)) : slots;
+}
+
+/**
+ * Slots shown to customers for a selected date:
+ * global defaults + date-specific overrides + same-day lead time.
+ */
+export function getAvailableTimeSlotsForDate(settings = {}, deliveryDate) {
+  const baseSlots = parseDeliveryTimeSlots(settings.delivery_time_slots, {
+    openTime: settings.open_time,
+    closeTime: settings.close_time
+  });
+  const withDateRules = applyDateSlotOverrides(
+    baseSlots,
+    settings.delivery_time_slot_date_rules,
+    deliveryDate
+  );
+  const enabled = withDateRules.filter((slot) => isSlotEnabled(slot));
+  return filterAvailableTimeSlots(enabled, deliveryDate);
 }
 
 export function filterAvailableTimeSlots(slots, deliveryDate) {
@@ -169,4 +296,10 @@ export function isOrderDateInRange(dateStr, now = new Date()) {
   if (!dateStr || typeof dateStr !== "string") return false;
   const { min, max } = getOrderDateBounds(now);
   return dateStr >= min && dateStr <= max;
+}
+
+export function formatSlotRuleDateLabel(rule) {
+  if (!rule?.from) return "";
+  if (!rule.to || rule.to === rule.from) return rule.from;
+  return `${rule.from} → ${rule.to}`;
 }

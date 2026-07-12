@@ -30,7 +30,12 @@ import {
   generateDeliveryTimeSlotsFromTimings,
   mergeSlotEnabledState,
   parseDeliveryTimeSlots,
-  serializeDeliveryTimeSlots
+  serializeDeliveryTimeSlots,
+  parseDeliveryTimeSlotDateRules,
+  serializeDeliveryTimeSlotDateRules,
+  applyDateSlotOverrides,
+  formatSlotRuleDateLabel,
+  formatLocalDateYmd
 } from "../lib/deliveryTimeSlots";
 import { formatAdminDateTime } from "../lib/dates";
 import { sanitizeOtpInput, otpFromClipboardEvent } from "../lib/otpInput";
@@ -57,7 +62,7 @@ import {
   IndianRupee, Inbox, Users, Plus, Check, ChevronRight, Trash2, 
   Settings, Award, Sparkles, LogOut, Lock, Search, Filter, 
   MapPin, Phone, User, Tag, ShoppingBag, Eye, EyeOff, Calendar, RefreshCw,
-  Menu, X, MessageSquare
+  Menu, X, MessageSquare, Clock
 } from "lucide-react";
 
 const formatPrice = (val) => {
@@ -423,6 +428,7 @@ export default function AdminDashboard({
     open_time: "12:00",
     close_time: "23:00",
     delivery_time_slots: serializeDeliveryTimeSlots(DEFAULT_DELIVERY_TIME_SLOTS),
+    delivery_time_slot_date_rules: "[]",
     coins_redemption_enabled: "true",
     coins_min_order_amount: "1000",
     hero_video_url: DEFAULT_HERO_VIDEO_URL,
@@ -516,6 +522,164 @@ export default function AdminDashboard({
     [settingsState.delivery_time_slots, settingsState.open_time, settingsState.close_time]
   );
 
+  const configuredDateSlotRules = useMemo(
+    () => parseDeliveryTimeSlotDateRules(settingsState.delivery_time_slot_date_rules),
+    [settingsState.delivery_time_slot_date_rules]
+  );
+
+  const [slotDateRuleDraft, setSlotDateRuleDraft] = useState(() => ({
+    mode: "single",
+    from: formatLocalDateYmd(),
+    to: formatLocalDateYmd(),
+    editingId: null,
+    slots: []
+  }));
+
+  useEffect(() => {
+    setSlotDateRuleDraft((prev) => {
+      const previewDate = prev.from || formatLocalDateYmd();
+      const withOverrides = applyDateSlotOverrides(
+        configuredTimeSlots,
+        settingsState.delivery_time_slot_date_rules,
+        previewDate
+      );
+      return {
+        ...prev,
+        slots: withOverrides.map((slot) => ({
+          startHour: slot.startHour,
+          label: slot.label,
+          enabled: slot.enabled !== false
+        }))
+      };
+    });
+    // Only re-seed draft slot list when base slots or saved rules change — not while typing dates.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [configuredTimeSlots, settingsState.delivery_time_slot_date_rules]);
+
+  const refreshSlotDateDraftSlots = (fromDate, mode, toDate) => {
+    const previewDate = fromDate || formatLocalDateYmd();
+    const withOverrides = applyDateSlotOverrides(
+      configuredTimeSlots,
+      settingsState.delivery_time_slot_date_rules,
+      previewDate
+    );
+    setSlotDateRuleDraft((prev) => ({
+      ...prev,
+      mode: mode ?? prev.mode,
+      from: fromDate ?? prev.from,
+      to: mode === "single" ? (fromDate ?? prev.from) : (toDate ?? prev.to),
+      slots: withOverrides.map((slot) => ({
+        startHour: slot.startHour,
+        label: slot.label,
+        enabled: slot.enabled !== false
+      }))
+    }));
+  };
+
+  const setDateRuleDraftSlotEnabled = (startHour, enabled) => {
+    setSlotDateRuleDraft((prev) => ({
+      ...prev,
+      slots: prev.slots.map((slot) =>
+        slot.startHour === startHour ? { ...slot, enabled } : slot
+      )
+    }));
+  };
+
+  const saveDateSlotRule = async () => {
+    const from = String(slotDateRuleDraft.from || "").trim();
+    const to =
+      slotDateRuleDraft.mode === "range"
+        ? String(slotDateRuleDraft.to || "").trim()
+        : from;
+
+    if (!from || !to) {
+      alert("Choose a date (or date range) for the time slot rule.");
+      return;
+    }
+    if (to < from) {
+      alert("End date must be on or after the start date.");
+      return;
+    }
+    if (!slotDateRuleDraft.slots.length) {
+      alert("No time slots available to save for these restaurant timings.");
+      return;
+    }
+
+    const nextRule = {
+      id: slotDateRuleDraft.editingId || `slot_rule_${Date.now().toString(36)}`,
+      from,
+      to,
+      slots: slotDateRuleDraft.slots.map((slot) => ({
+        startHour: slot.startHour,
+        enabled: slot.enabled !== false
+      }))
+    };
+
+    const withoutCurrent = configuredDateSlotRules.filter((rule) => {
+      if (slotDateRuleDraft.editingId && rule.id === slotDateRuleDraft.editingId) return false;
+      return !(rule.from === from && rule.to === to);
+    });
+    const nextRules = [...withoutCurrent, nextRule];
+    const serialized = serializeDeliveryTimeSlotDateRules(nextRules);
+
+    settingsDirtyRef.current = true;
+    setSettingsState((prev) => ({ ...prev, delivery_time_slot_date_rules: serialized }));
+    setSlotDateRuleDraft((prev) => ({ ...prev, editingId: nextRule.id }));
+
+    const res = await executeAction(
+      {
+        action: "settings-update",
+        settings: { delivery_time_slot_date_rules: serialized }
+      },
+      "date-slot-rules-save"
+    );
+    if (res?.success) {
+      settingsDirtyRef.current = false;
+      alert("Date-specific time slots saved.");
+    }
+  };
+
+  const removeDateSlotRule = async (ruleId) => {
+    const nextRules = configuredDateSlotRules.filter((rule) => rule.id !== ruleId);
+    const serialized = serializeDeliveryTimeSlotDateRules(nextRules);
+
+    settingsDirtyRef.current = true;
+    setSettingsState((prev) => ({ ...prev, delivery_time_slot_date_rules: serialized }));
+    setSlotDateRuleDraft((prev) =>
+      prev.editingId === ruleId ? { ...prev, editingId: null } : prev
+    );
+
+    const res = await executeAction(
+      {
+        action: "settings-update",
+        settings: { delivery_time_slot_date_rules: serialized }
+      },
+      `date-slot-rules-remove-${ruleId}`
+    );
+    if (res?.success) {
+      settingsDirtyRef.current = false;
+    }
+  };
+
+  const loadDateSlotRuleIntoDraft = (rule) => {
+    const slotByHour = new Map(
+      (rule.slots || []).map((slot) => [slot.startHour, slot.enabled !== false])
+    );
+    setSlotDateRuleDraft({
+      mode: rule.from === rule.to ? "single" : "range",
+      from: rule.from,
+      to: rule.to,
+      editingId: rule.id,
+      slots: configuredTimeSlots.map((slot) => ({
+        startHour: slot.startHour,
+        label: slot.label,
+        enabled: slotByHour.has(slot.startHour)
+          ? slotByHour.get(slot.startHour)
+          : slot.enabled !== false
+      }))
+    });
+  };
+
   const handleRestaurantTimingChange = (field, value) => {
     settingsDirtyRef.current = true;
     setSettingsState((prev) => {
@@ -569,6 +733,22 @@ export default function AdminDashboard({
       slotIndex === index ? { ...slot, enabled } : slot
     );
     updateSettingsField("delivery_time_slots", serializeDeliveryTimeSlots(updated));
+  };
+
+  const saveTimeSlotDefaults = async () => {
+    const payload = {
+      open_time: settingsState.open_time,
+      close_time: settingsState.close_time,
+      delivery_time_slots: settingsState.delivery_time_slots
+    };
+    const res = await executeAction(
+      { action: "settings-update", settings: payload },
+      "time-slots-defaults-save"
+    );
+    if (res?.success) {
+      settingsDirtyRef.current = false;
+      alert("Restaurant timings and default time slots saved.");
+    }
   };
 
   const handleSyncLiveData = async () => {
@@ -707,6 +887,8 @@ export default function AdminDashboard({
         open_time: settings.open_time ?? prev.open_time,
         close_time: settings.close_time ?? prev.close_time,
         delivery_time_slots: settings.delivery_time_slots ?? prev.delivery_time_slots,
+        delivery_time_slot_date_rules:
+          settings.delivery_time_slot_date_rules ?? prev.delivery_time_slot_date_rules,
         coins_redemption_enabled: settings.coins_redemption_enabled ?? prev.coins_redemption_enabled,
         coins_min_order_amount: settings.coins_min_order_amount ?? prev.coins_min_order_amount,
         hero_video_url: settings.hero_video_url ?? prev.hero_video_url,
@@ -2428,6 +2610,7 @@ export default function AdminDashboard({
             { id: "events", label: "Pop-up Events", icon: <Calendar size={16} /> },
             { id: "upcoming", label: "Upcoming Items", icon: <Calendar size={16} /> },
             { id: "contacts", label: `Inquiries (${contacts.length})`, icon: <MessageSquare size={16} /> },
+            { id: "time-slots", label: "Time Slots", icon: <Clock size={16} /> },
             { id: "settings", label: "Console Settings", icon: <Settings size={16} /> }
           ].map(tab => (
             <button
@@ -3699,9 +3882,10 @@ export default function AdminDashboard({
                 <div className="input-group">
                   <label>Minimum Order Amount for Coins (₹)</label>
                   <input
-                    type="number"
-                    min="0"
-                    step="1"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    placeholder="1000"
                     value={settingsState.coins_min_order_amount ?? "1000"}
                     onChange={(e) => updateSettingsField("coins_min_order_amount", e.target.value)}
                   />
@@ -4503,7 +4687,36 @@ export default function AdminDashboard({
                 </div>
               </div>
 
-              <h5 style={{ margin: "25px 0 15px 0", color: "#ffffff", fontSize: "14px" }}>Restaurant Timings</h5>
+            </form>
+          </div>
+        )}
+
+        {/* ========================================================
+            TAB: TIME SLOTS
+            ======================================================== */}
+        {activeTab === "time-slots" && (
+          <div className="console-tab-pane">
+            <div className="glass-effect" style={{ padding: "30px", borderRadius: "8px", maxWidth: "800px" }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "16px", flexWrap: "wrap", borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: "16px", marginBottom: "24px" }}>
+                <div>
+                  <h4 style={{ margin: 0 }}>Delivery / Pickup Time Slots</h4>
+                  <p style={{ margin: "8px 0 0", fontSize: "12px", color: "rgba(255,255,255,0.55)" }}>
+                    Manage restaurant hours, default slots, and date-specific availability.
+                  </p>
+                </div>
+                <LoadingButton
+                  type="button"
+                  className="btn-primary"
+                  style={{ padding: "10px 20px", whiteSpace: "nowrap" }}
+                  loading={isActionLoading("time-slots-defaults-save")}
+                  loadingText="Saving…"
+                  onClick={saveTimeSlotDefaults}
+                >
+                  Save Timings & Defaults
+                </LoadingButton>
+              </div>
+
+              <h5 style={{ margin: "0 0 15px 0", color: "#ffffff", fontSize: "14px" }}>Restaurant Timings</h5>
               <div className="form-row" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px", marginBottom: "12px" }}>
                 <div className="input-group">
                   <label>Opening hour (Open)</label>
@@ -4515,10 +4728,13 @@ export default function AdminDashboard({
                 </div>
               </div>
               <p style={{ fontSize: "11px", color: "rgba(255,255,255,0.5)", margin: "0 0 20px 0" }}>
-                Delivery and pickup slots are generated automatically in 2-hour intervals from opening to closing time.
+                Delivery and pickup slots are generated automatically in 1-hour intervals from opening to closing time.
               </p>
 
-              <h5 style={{ margin: "25px 0 15px 0", color: "#ffffff", fontSize: "14px" }}>Delivery / Pickup Time Slots</h5>
+              <h5 style={{ margin: "25px 0 15px 0", color: "#ffffff", fontSize: "14px" }}>Default Time Slots (all dates)</h5>
+              <p style={{ fontSize: "11px", color: "rgba(255,255,255,0.5)", margin: "0 0 12px 0" }}>
+                These are the defaults for every day. Use the date-specific section below to enable or disable slots for a single date or a custom date range.
+              </p>
               <div style={{ marginBottom: "20px" }}>
                 {configuredTimeSlots.length === 0 ? (
                   <p style={{ color: "rgba(255,255,255,0.6)", fontSize: "13px" }}>No time slots configured.</p>
@@ -4542,7 +4758,7 @@ export default function AdminDashboard({
                         <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
                           <span style={{ color: "#fff", fontSize: "13px" }}>{slot.label}</span>
                           <span style={{ color: "rgba(255,255,255,0.5)", fontSize: "11px" }}>
-                            {slot.enabled !== false ? "Visible to customers" : "Hidden from customers"}
+                            {slot.enabled !== false ? "Default: visible to customers" : "Default: hidden from customers"}
                           </span>
                         </div>
                         <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
@@ -4561,7 +4777,205 @@ export default function AdminDashboard({
                 )}
               </div>
 
-            </form>
+              <h5 style={{ margin: "25px 0 15px 0", color: "#ffffff", fontSize: "14px" }}>
+                Date-Specific Time Slots
+              </h5>
+              <p style={{ fontSize: "11px", color: "rgba(255,255,255,0.5)", margin: "0 0 12px 0" }}>
+                Pick a specific date or a custom range, then enable/disable slots for those days only. Customers only see the slots enabled for their selected date. Date rules save to the database immediately.
+              </p>
+
+              <div
+                style={{
+                  marginBottom: "20px",
+                  padding: "14px",
+                  borderRadius: "10px",
+                  border: "1px solid rgba(255,255,255,0.1)",
+                  background: "rgba(255,255,255,0.03)"
+                }}
+              >
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", marginBottom: "14px" }}>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{
+                      opacity: slotDateRuleDraft.mode === "single" ? 1 : 0.7,
+                      borderColor: slotDateRuleDraft.mode === "single" ? "#43A047" : undefined
+                    }}
+                    onClick={() =>
+                      refreshSlotDateDraftSlots(slotDateRuleDraft.from || formatLocalDateYmd(), "single")
+                    }
+                  >
+                    Specific date
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{
+                      opacity: slotDateRuleDraft.mode === "range" ? 1 : 0.7,
+                      borderColor: slotDateRuleDraft.mode === "range" ? "#43A047" : undefined
+                    }}
+                    onClick={() =>
+                      refreshSlotDateDraftSlots(
+                        slotDateRuleDraft.from || formatLocalDateYmd(),
+                        "range",
+                        slotDateRuleDraft.to || slotDateRuleDraft.from || formatLocalDateYmd()
+                      )
+                    }
+                  >
+                    Custom date range
+                  </button>
+                </div>
+
+                <div
+                  className="form-row"
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: slotDateRuleDraft.mode === "range" ? "1fr 1fr" : "1fr",
+                    gap: "16px",
+                    marginBottom: "14px"
+                  }}
+                >
+                  <div className="input-group">
+                    <label>{slotDateRuleDraft.mode === "range" ? "From date" : "Date"}</label>
+                    <input
+                      type="date"
+                      value={slotDateRuleDraft.from}
+                      onChange={(e) => {
+                        const nextFrom = e.target.value;
+                        refreshSlotDateDraftSlots(
+                          nextFrom,
+                          slotDateRuleDraft.mode,
+                          slotDateRuleDraft.mode === "single" ? nextFrom : slotDateRuleDraft.to
+                        );
+                      }}
+                    />
+                  </div>
+                  {slotDateRuleDraft.mode === "range" && (
+                    <div className="input-group">
+                      <label>To date</label>
+                      <input
+                        type="date"
+                        value={slotDateRuleDraft.to}
+                        min={slotDateRuleDraft.from || undefined}
+                        onChange={(e) =>
+                          setSlotDateRuleDraft((prev) => ({ ...prev, to: e.target.value }))
+                        }
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {slotDateRuleDraft.slots.length === 0 ? (
+                  <p style={{ color: "rgba(255,255,255,0.6)", fontSize: "13px" }}>
+                    No time slots available for these timings.
+                  </p>
+                ) : (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "14px" }}>
+                    {slotDateRuleDraft.slots.map((slot) => (
+                      <div
+                        key={`date-slot-${slot.startHour}-${slot.label}`}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "12px",
+                          padding: "10px 12px",
+                          borderRadius: "8px",
+                          background: slot.enabled ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.02)",
+                          border: slot.enabled ? "1px solid rgba(255,255,255,0.08)" : "1px solid rgba(255,255,255,0.04)",
+                          opacity: slot.enabled ? 1 : 0.65
+                        }}
+                      >
+                        <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                          <span style={{ color: "#fff", fontSize: "13px" }}>{slot.label}</span>
+                          <span style={{ color: "rgba(255,255,255,0.5)", fontSize: "11px" }}>
+                            {slot.enabled ? "Visible on selected date(s)" : "Hidden on selected date(s)"}
+                          </span>
+                        </div>
+                        <select
+                          value={slot.enabled ? "enabled" : "disabled"}
+                          onChange={(e) =>
+                            setDateRuleDraftSlotEnabled(slot.startHour, e.target.value === "enabled")
+                          }
+                          style={getStatusSelectStyle(slot.enabled)}
+                        >
+                          <option value="enabled" style={{ background: "#1B5E20", color: "#fff" }}>Enabled</option>
+                          <option value="disabled" style={{ background: "#B71C1C", color: "#fff" }}>Disabled</option>
+                        </select>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <LoadingButton
+                  type="button"
+                  className="btn-primary"
+                  loading={isActionLoading("date-slot-rules-save")}
+                  loadingText="Saving…"
+                  onClick={saveDateSlotRule}
+                >
+                  {slotDateRuleDraft.editingId ? "Update date slot rule" : "Save date slot rule"}
+                </LoadingButton>
+              </div>
+
+              <div style={{ marginBottom: "8px" }}>
+                <p style={{ color: "rgba(255,255,255,0.7)", fontSize: "12px", marginBottom: "10px" }}>
+                  Saved date rules ({configuredDateSlotRules.length})
+                </p>
+                {configuredDateSlotRules.length === 0 ? (
+                  <p style={{ color: "rgba(255,255,255,0.5)", fontSize: "13px" }}>
+                    No date-specific rules yet.
+                  </p>
+                ) : (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                    {configuredDateSlotRules.map((rule) => {
+                      const enabledCount = (rule.slots || []).filter((s) => s.enabled !== false).length;
+                      const disabledCount = (rule.slots || []).length - enabledCount;
+                      return (
+                        <div
+                          key={rule.id}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: "12px",
+                            padding: "10px 12px",
+                            borderRadius: "8px",
+                            background: "rgba(255,255,255,0.04)",
+                            border: "1px solid rgba(255,255,255,0.08)"
+                          }}
+                        >
+                          <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                            <span style={{ color: "#fff", fontSize: "13px" }}>
+                              {formatSlotRuleDateLabel(rule)}
+                            </span>
+                            <span style={{ color: "rgba(255,255,255,0.5)", fontSize: "11px" }}>
+                              {enabledCount} enabled · {disabledCount} disabled
+                            </span>
+                          </div>
+                          <div style={{ display: "flex", gap: "8px" }}>
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              onClick={() => loadDateSlotRuleIntoDraft(rule)}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              onClick={() => removeDateSlotRule(rule.id)}
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         )}
       </main>

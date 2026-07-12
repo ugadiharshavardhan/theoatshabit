@@ -7,6 +7,7 @@ import Footer from "../components/Footer";
 import {
   DEFAULT_RESTAURANT_MAP_EMBED,
   DEFAULT_RESTAURANT_MAP_LINK,
+  getRestaurantLocationLabel,
   getRestaurantMapEmbedUrl,
   getRestaurantMapLink
 } from "../lib/restaurantLocation";
@@ -35,7 +36,7 @@ export default function DeliveryMapPage() {
       .finally(() => setSettingsLoading(false));
   }, []);
 
-  const deskAddress = deskSettings?.restaurant_address || "";
+  const deskAddress = deskSettings ? getRestaurantLocationLabel(deskSettings) : "";
   const mapLink = deskSettings ? getRestaurantMapLink(deskSettings) : DEFAULT_RESTAURANT_MAP_LINK;
   const mapEmbedSrc = deskSettings ? getRestaurantMapEmbedUrl(deskSettings) : DEFAULT_RESTAURANT_MAP_EMBED;
 

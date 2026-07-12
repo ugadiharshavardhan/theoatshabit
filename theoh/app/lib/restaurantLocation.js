@@ -1,3 +1,5 @@
+import { looksLikeCoordinateAddress } from "./contactInfo";
+
 export const DEFAULT_RESTAURANT_MAP_LINK = "https://maps.app.goo.gl/nCmjf7L4mX2zdskt6";
 
 export const DEFAULT_RESTAURANT_LOCATION_LABEL = "Hyderabad, Telangana, India";
@@ -8,6 +10,13 @@ export const DEFAULT_RESTAURANT_MAP_EMBED =
 export function getRestaurantMapLink(settings) {
   const link = settings?.restaurant_map_link?.trim();
   return link || DEFAULT_RESTAURANT_MAP_LINK;
+}
+
+/** Public label for cloud kitchen (same source as Delivery Coverage). */
+export function getRestaurantLocationLabel(settings) {
+  const addr = settings?.restaurant_address?.trim();
+  if (addr && !looksLikeCoordinateAddress(addr)) return addr;
+  return DEFAULT_RESTAURANT_LOCATION_LABEL;
 }
 
 export function getRestaurantMapEmbedUrl(settings) {

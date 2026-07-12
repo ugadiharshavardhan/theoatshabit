@@ -4024,6 +4024,54 @@
   line-height: 1.4;
 }
 
+.checkout-dispatch-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.checkout-dispatch-block .checkout-dispatch-note {
+  margin-bottom: 0;
+}
+
+.checkout-kitchen-map-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  border: 1.5px solid #011e02;
+  background: #011e02;
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  text-transform: uppercase;
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.checkout-kitchen-map-btn:hover {
+  background: #0f4d2f;
+  border-color: #0f4d2f;
+  color: #fff;
+}
+
+.checkout-dispatch-map-link {
+  color: inherit;
+  font-weight: 700;
+  font-style: italic;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.checkout-dispatch-map-link:hover {
+  color: var(--primary-dark, #011e02);
+}
+
 /* Placeholders: left-aligned; vertically centered in single-line inputs via line-height */
 input::placeholder,
 textarea::placeholder {

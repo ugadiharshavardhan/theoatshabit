@@ -1,18 +1,19 @@
 "use client";
 
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { Check, CreditCard, Landmark, Truck, ShieldCheck, ShoppingCart, Award, ExternalLink, Trash2 } from "lucide-react";
+import { Check, CreditCard, Landmark, Truck, ShieldCheck, ShoppingCart, Award, ExternalLink, Trash2, MapPin } from "lucide-react";
 import InlineDeliveryMap from "./InlineDeliveryMap";
 import ProductDetailsModal from "./ProductDetailsModal";
 import TermsOfServiceBlock from "./TermsOfServiceBlock";
 import { hasMapLinkInAddress, getDeliveryRouteMapEmbedUrl, getDeliveryRouteMapLink } from "../lib/delivery";
 import { calculateCoinsEarned } from "../lib/coins";
 import { getSettingNumber, hasSettingsLoaded, canRedeemCoins, getCoinsRedemptionSettings, getDeliveryPricingSettings, formatDeliveryPricingLabel } from "../lib/settings";
-import { getDeliveryTimeSlots, filterAvailableTimeSlots, getOrderDateBounds, isOrderDateInRange } from "../lib/deliveryTimeSlots";
+import { getAvailableTimeSlotsForDate, getOrderDateBounds, isOrderDateInRange } from "../lib/deliveryTimeSlots";
 import { parseJsonResponse } from "../lib/fetchJson";
 import { isValidPhone, sanitizePhoneInput, applyPhoneInputChange, getPhoneValidationError, PHONE_EXACT_LENGTH_ERROR } from "../lib/phone";
 import { useOverlayBack, backOverlayHistory } from "../lib/overlayHistory";
 import { saveCheckoutResumeDraft } from "../lib/checkoutResume";
+import { getRestaurantLocationLabel, getRestaurantMapLink } from "../lib/restaurantLocation";
 import SafeImage from "./SafeImage";
 
 export default function CheckoutStepper({ 
@@ -468,11 +469,10 @@ export default function CheckoutStepper({
   ]);
 
   const RESERVE10_MIN = 350;
-  const deliveryTimeSlots = useMemo(() => getDeliveryTimeSlots(settings), [settings]);
   const orderDateBounds = getOrderDateBounds();
   const availableTimeSlots = useMemo(
-    () => filterAvailableTimeSlots(deliveryTimeSlots, addressData.deliveryDate),
-    [deliveryTimeSlots, addressData.deliveryDate]
+    () => getAvailableTimeSlotsForDate(settings, addressData.deliveryDate),
+    [settings, addressData.deliveryDate]
   );
 
   useEffect(() => {
@@ -1638,10 +1638,24 @@ export default function CheckoutStepper({
               </button>
             </div>
             
-            <div className="checkout-dispatch-note">
-              {addressData.diningMode === "delivery" 
-                ? `Dispatching from: ${settings.restaurant_address || "THE OH ! Kitchen"}`
-                : `Permanent Pickup Location: ${settings.restaurant_address || "THE OH ! Kitchen"}`}
+            <div className="checkout-dispatch-block">
+              <div className="checkout-dispatch-note">
+                {addressData.diningMode === "delivery"
+                  ? `Dispatching from: ${getRestaurantLocationLabel(settings)}`
+                  : `Permanent Pickup Location: ${getRestaurantLocationLabel(settings)}`}
+              </div>
+              {addressData.diningMode === "takeaway" && (
+                <a
+                  href={getRestaurantMapLink(settings)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="checkout-kitchen-map-btn"
+                  title="Open THE OH ! cloud kitchen on Google Maps"
+                >
+                  <MapPin size={16} aria-hidden="true" />
+                  Open kitchen map
+                </a>
+              )}
             </div>
 
             <div className="input-form-grid">
