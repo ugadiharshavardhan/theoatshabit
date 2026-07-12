@@ -164,39 +164,9 @@ export async function GET(request) {
       authProvider = userProfile.auth_provider || "email";
       deliveryAddress = normalizeProfileAddress(userProfile.delivery_address);
       favorites = userProfile.favorites || [];
-    } else {
-      // Fallback to PROFILE order row (saved profile only — not checkout orders)
-      let profileOrder = null;
-      const primaryProfileOrder = await supabase
-        .from("orders")
-        .select("customer_name, delivery_address, special_instructions")
-        .eq("id", `PROFILE-${phoneLast10}`)
-        .maybeSingle();
-      profileOrder = primaryProfileOrder.data;
-
-      if (!profileOrder) {
-        const altProfileOrder = await supabase
-          .from("orders")
-          .select("customer_name, delivery_address, special_instructions")
-          .eq("id", `PROFILE-${cleanPhone}`)
-          .maybeSingle();
-        profileOrder = altProfileOrder.data;
-      }
-
-      if (profileOrder) {
-        customerName = profileOrder.customer_name || "User";
-        deliveryAddress = normalizeProfileAddress(profileOrder.delivery_address);
-        if (profileOrder.special_instructions) {
-          try {
-            favorites = JSON.parse(profileOrder.special_instructions);
-          } catch (e) {
-            favorites = [];
-          }
-        }
-      }
     }
 
-    // 2. Fetch orders with nested items, excluding PROFILE- rows
+    // Fetch orders with nested items (exclude legacy PROFILE- stubs if any remain)
     const { data: ordersRaw, error: ordersError } = await supabase
       .from("orders")
       .select(`
@@ -437,55 +407,17 @@ export async function POST(request) {
 
       if (userDetailsError) {
         console.warn("user_details upsert warning:", userDetailsError.message);
+        throw userDetailsError;
       }
     } catch (e) {
-      console.warn("Failsafe: user_details table not available, using orders fallback.");
+      console.error("Failed to save profile to user_details:", e);
+      return NextResponse.json(
+        { success: false, error: "Could not save profile. Please try again." },
+        { status: 500 }
+      );
     }
 
-    // 2. Failsafe / duplicate write to PROFILE- order row
-    const profileId = `PROFILE-${normalizedPhone}`;
-    let existingName = "User";
-    let existingAddress = "";
-    let existingInstructions = JSON.stringify([]);
-
-    const { data: existingProfile } = await supabase
-      .from("orders")
-      .select("customer_name, delivery_address, special_instructions")
-      .eq("id", profileId)
-      .maybeSingle();
-
-    if (existingProfile) {
-      existingName = existingProfile.customer_name;
-      existingAddress = existingProfile.delivery_address;
-      existingInstructions = existingProfile.special_instructions || JSON.stringify([]);
-    }
-
-    const finalName = customerName !== undefined ? customerName : existingName;
-    const finalAddress = deliveryAddress !== undefined ? deliveryAddress : existingAddress;
-    const finalInstructions = favorites !== undefined ? JSON.stringify(favorites) : existingInstructions;
-
-    const { error: upsertError } = await supabase
-      .from("orders")
-      .upsert({
-        id: profileId,
-        razorpay_order_id: profileId,
-        customer_name: finalName,
-        customer_phone: normalizedPhone,
-        receiver_name: finalName,
-        receiver_phone: normalizedPhone,
-        delivery_address: finalAddress,
-        pincode: "000000",
-        subtotal: 0.00,
-        tax: 0.00,
-        grand_total: 0.00,
-        status: "Profile",
-        status_class: "profile",
-        special_instructions: finalInstructions
-      });
-
-    if (upsertError) throw upsertError;
-
-    // 3. Ensure coin wallet exists for this phone (points initially 0)
+    // Ensure coin wallet exists for this phone (points initially 0)
     const { data: wallet } = await supabase
       .from("coin_wallet")
       .select("balance")

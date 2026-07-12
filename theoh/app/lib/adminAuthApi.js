@@ -5,6 +5,7 @@ import {
   verifyOtp,
   setAdminSession,
   clearAdminSession,
+  clearAdminSessionCookieOnly,
   getAdminSession,
   isAuthorizedEmail,
   normalizeEmail,
@@ -104,6 +105,12 @@ export async function handleAdminAuthPost(request) {
         success: true,
         message: "Authentication successful."
       });
+    }
+
+    if (action === "clear-session") {
+      // New tab / fresh visit: drop sticky session, keep OTP pending for login.
+      await clearAdminSessionCookieOnly();
+      return NextResponse.json({ success: true });
     }
 
     if (action === "logout") {

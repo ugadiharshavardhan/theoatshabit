@@ -259,11 +259,15 @@ select:user-invalid:focus,
   border: 1.5px solid var(--accent-gold);
   border-radius: 50%;
   position: fixed;
+  left: 0;
+  top: 0;
   pointer-events: none;
   transform: translate(-50%, -50%);
   z-index: 99999;
   transition: width 0.3s, height 0.3s, background-color 0.3s;
   mix-blend-mode: difference;
+  will-change: left, top, opacity;
+  contain: layout style;
 }
 
 .mouse-glow {
@@ -276,6 +280,8 @@ select:user-invalid:focus,
   pointer-events: none;
   transform: translate(-50%, -50%);
   z-index: 1;
+  will-change: left, top, opacity;
+  contain: layout style;
 }
 
 @media (max-width: 768px), (hover: none), (pointer: coarse) {

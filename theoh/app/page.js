@@ -128,8 +128,6 @@ export default function Home() {
   const [selectedItem, setSelectedItem] = useState(null);
   const [selectedSizeLabel, setSelectedSizeLabel] = useState(null);
   const [cartEditIndex, setCartEditIndex] = useState(null);
-  const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
-  const [followerPos, setFollowerPos] = useState({ x: 0, y: 0 });
   const [contactForm, setContactForm] = useState({ name: "", email: "", notes: "" });
   const [contactSubmitted, setContactSubmitted] = useState(false);
   const [contactError, setContactError] = useState("");
@@ -152,6 +150,11 @@ export default function Home() {
   const pendingScrollSectionRef = useRef(null);
   const pendingScrollCleanupRef = useRef(null);
   const scrollRafRef = useRef(null);
+  const mousePosRef = useRef({ x: 0, y: 0 });
+  const followerPosRef = useRef({ x: 0, y: 0 });
+  const mouseFollowerElRef = useRef(null);
+  const mouseGlowElRef = useRef(null);
+  const lastMenuRefreshAtRef = useRef(0);
   const activeSectionRef = useRef(activeSection);
   const cartHydratedForUserRef = useRef(null);
   const loadingSectionStartedRef = useRef(0);
@@ -368,22 +371,34 @@ export default function Home() {
         if (!cancelled) {
           setMenuFetchSettled(true);
           setProfileBootReady(true);
+          lastMenuRefreshAtRef.current = Date.now();
         }
       }
     }
 
     bootstrapApp();
 
+    const MENU_REFRESH_COOLDOWN_MS = 60_000;
+    const refreshMenuIfStale = () => {
+      if (document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (now - lastMenuRefreshAtRef.current < MENU_REFRESH_COOLDOWN_MS) return;
+      lastMenuRefreshAtRef.current = now;
+      fetchMenuOnly();
+    };
+
     const handleMenuRefresh = () => {
-      if (document.visibilityState === "visible") fetchMenuOnly();
+      if (document.visibilityState === "visible") {
+        window.setTimeout(refreshMenuIfStale, 250);
+      }
     };
     document.addEventListener("visibilitychange", handleMenuRefresh);
-    window.addEventListener("focus", fetchMenuOnly);
+    window.addEventListener("focus", refreshMenuIfStale);
 
     return () => {
       cancelled = true;
       document.removeEventListener("visibilitychange", handleMenuRefresh);
-      window.removeEventListener("focus", fetchMenuOnly);
+      window.removeEventListener("focus", refreshMenuIfStale);
     };
   }, []);
 
@@ -763,6 +778,9 @@ export default function Home() {
   }, [checkoutSummary]);
 
   useEffect(() => {
+    let cancelled = false;
+    let popStateTimer = null;
+
     const cancelAutoScrollOnUserInput = () => {
       userCancelledAutoScrollRef.current = true;
       cancelPendingSectionScroll();
@@ -776,7 +794,9 @@ export default function Home() {
       }
     };
 
-    const handlePopState = (event) => {
+    const applyPopState = (event) => {
+      if (cancelled) return;
+
       if (consumeOverlayPopStateSuppression()) {
         suppressSplashPermanently();
         setBootVisible(false);
@@ -819,12 +839,21 @@ export default function Home() {
       scrollToLandingSection(section, { behavior: "auto" });
     };
 
+    const handlePopState = (event) => {
+      // Trackpad back/forward can fire rapid popstate — coalesce to one update.
+      if (popStateTimer) window.clearTimeout(popStateTimer);
+      const snapshot = { state: event.state };
+      popStateTimer = window.setTimeout(() => applyPopState(snapshot), 40);
+    };
+
     window.addEventListener("popstate", handlePopState);
     window.addEventListener("wheel", cancelAutoScrollOnUserInput, { passive: true });
     window.addEventListener("touchstart", cancelAutoScrollOnUserInput, { passive: true });
     window.addEventListener("keydown", cancelAutoScrollOnKey);
 
     return () => {
+      cancelled = true;
+      if (popStateTimer) window.clearTimeout(popStateTimer);
       window.removeEventListener("popstate", handlePopState);
       window.removeEventListener("wheel", cancelAutoScrollOnUserInput);
       window.removeEventListener("touchstart", cancelAutoScrollOnUserInput);
@@ -878,7 +907,8 @@ export default function Home() {
 
     const handleMouseMove = (e) => {
       if (selectedItemRef.current || checkoutSummaryRef.current) return;
-      setMousePos({ x: e.clientX, y: e.clientY });
+      mousePosRef.current.x = e.clientX;
+      mousePosRef.current.y = e.clientY;
     };
 
     const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -892,7 +922,7 @@ export default function Home() {
     window.addEventListener("pageshow", syncActiveSectionFromScroll);
     document.addEventListener("visibilitychange", handleVisibility);
     if (shouldEnableMouseEffects) {
-      window.addEventListener("mousemove", handleMouseMove);
+      window.addEventListener("mousemove", handleMouseMove, { passive: true });
     }
 
     return () => {
@@ -907,25 +937,50 @@ export default function Home() {
     };
   }, []);
 
-  // Soft lagging follower interpolation — pause while overlays are open to avoid scroll jank
+  // Cursor glow/follower — DOM only (never setState in rAF; that froze the page on 2nd swipe).
   useEffect(() => {
-    if (!enableMouseEffects || selectedItem || checkoutSummary) return;
+    if (!enableMouseEffects) return undefined;
 
-    let frameId;
-    const updateFollower = () => {
-      setFollowerPos((prev) => {
-        const dx = mousePos.x - prev.x;
-        const dy = mousePos.y - prev.y;
-        return {
-          x: prev.x + dx * 0.1,
-          y: prev.y + dy * 0.1,
-        };
-      });
-      frameId = requestAnimationFrame(updateFollower);
+    let frameId = 0;
+    let running = true;
+
+    const tick = () => {
+      if (!running) return;
+
+      const overlaysOpen = Boolean(selectedItemRef.current || checkoutSummaryRef.current);
+      const followerEl = mouseFollowerElRef.current;
+      const glowEl = mouseGlowElRef.current;
+
+      if (overlaysOpen || document.visibilityState !== "visible") {
+        if (followerEl) followerEl.style.opacity = "0";
+        if (glowEl) glowEl.style.opacity = "0";
+      } else {
+        const target = mousePosRef.current;
+        const follower = followerPosRef.current;
+        follower.x += (target.x - follower.x) * 0.12;
+        follower.y += (target.y - follower.y) * 0.12;
+
+        if (followerEl) {
+          followerEl.style.opacity = "1";
+          followerEl.style.left = `${follower.x}px`;
+          followerEl.style.top = `${follower.y}px`;
+        }
+        if (glowEl) {
+          glowEl.style.opacity = "1";
+          glowEl.style.left = `${target.x}px`;
+          glowEl.style.top = `${target.y}px`;
+        }
+      }
+
+      frameId = requestAnimationFrame(tick);
     };
-    frameId = requestAnimationFrame(updateFollower);
-    return () => cancelAnimationFrame(frameId);
-  }, [mousePos, enableMouseEffects, selectedItem, checkoutSummary]);
+
+    frameId = requestAnimationFrame(tick);
+    return () => {
+      running = false;
+      cancelAnimationFrame(frameId);
+    };
+  }, [enableMouseEffects]);
 
   // Cart operations
   const normalizeAddonKey = (addons = []) =>
@@ -1428,16 +1483,10 @@ export default function Home() {
         </div>
       )}
 
-      {enableMouseEffects && !selectedItem && !checkoutSummary && (
+      {enableMouseEffects && (
         <>
-          <div
-            className="mouse-follower"
-            style={{ left: `${followerPos.x}px`, top: `${followerPos.y}px` }}
-          ></div>
-          <div
-            className="mouse-glow"
-            style={{ left: `${mousePos.x}px`, top: `${mousePos.y}px` }}
-          ></div>
+          <div ref={mouseFollowerElRef} className="mouse-follower" aria-hidden="true" />
+          <div ref={mouseGlowElRef} className="mouse-glow" aria-hidden="true" />
         </>
       )}
 

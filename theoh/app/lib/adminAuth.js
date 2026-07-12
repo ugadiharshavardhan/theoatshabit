@@ -158,6 +158,12 @@ export async function clearAdminSession() {
   cookieStore.delete(OTP_PENDING_COOKIE);
 }
 
+/** Drop sticky login only — keep any in-progress OTP cookie intact. */
+export async function clearAdminSessionCookieOnly() {
+  const cookieStore = await cookies();
+  cookieStore.delete(SESSION_COOKIE);
+}
+
 export async function getAdminSession() {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE)?.value;

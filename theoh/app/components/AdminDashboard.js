@@ -171,6 +171,38 @@ const isPendingOrderStatus = (status) => {
 };
 
 const ADMIN_TAB_SESSION_KEY = "theoh_admin_tab_session";
+const ADMIN_OTP_DRAFT_KEY = "theoh_admin_otp_draft";
+
+function readOtpDraft() {
+  try {
+    const raw = sessionStorage.getItem(ADMIN_OTP_DRAFT_KEY);
+    if (!raw) return null;
+    const draft = JSON.parse(raw);
+    if (!draft?.email || !draft?.expiresAt) return null;
+    if (Date.now() >= Number(draft.expiresAt)) {
+      sessionStorage.removeItem(ADMIN_OTP_DRAFT_KEY);
+      return null;
+    }
+    return draft;
+  } catch (_) {
+    return null;
+  }
+}
+
+function writeOtpDraft(email, expiresAt) {
+  try {
+    sessionStorage.setItem(
+      ADMIN_OTP_DRAFT_KEY,
+      JSON.stringify({ email, expiresAt: Number(expiresAt), otpSent: true })
+    );
+  } catch (_) {}
+}
+
+function clearOtpDraft() {
+  try {
+    sessionStorage.removeItem(ADMIN_OTP_DRAFT_KEY);
+  } catch (_) {}
+}
 
 export default function AdminDashboard({ 
   activeOrders = [], 
@@ -578,35 +610,69 @@ export default function AdminDashboard({
 
   // Load Auth Status — tab session only (clears when tab is closed)
   useEffect(() => {
+    let cancelled = false;
+
     const checkSession = async () => {
       try {
-        if (typeof window !== "undefined" && !sessionStorage.getItem(ADMIN_TAB_SESSION_KEY)) {
+        const hasTabSession =
+          typeof window !== "undefined" && Boolean(sessionStorage.getItem(ADMIN_TAB_SESSION_KEY));
+
+        if (!hasTabSession) {
+          // Drop sticky httpOnly login for a fresh tab — do NOT wipe OTP pending cookie.
           await fetch("/api/admin-auth", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "logout" })
+            credentials: "same-origin",
+            body: JSON.stringify({ action: "clear-session" })
           });
+
+          if (cancelled) return;
+
+          const draft = readOtpDraft();
+          if (draft) {
+            setAdminEmail(draft.email);
+            setOtpSent(true);
+            setAuthMessage("A 6-digit code was sent. Check your inbox.");
+            beginOtpCountdown(Math.max(1, Math.ceil((Number(draft.expiresAt) - Date.now()) / 1000)));
+          }
           return;
         }
-        const res = await fetch("/api/admin-auth");
+
+        const res = await fetch("/api/admin-auth", { credentials: "same-origin" });
         const data = await parseJsonResponse(res);
+        if (cancelled) return;
+
         if (data.success && data.authenticated) {
+          clearOtpDraft();
           setIsAuthenticated(true);
           if (onAuthChange) onAuthChange(true);
         } else {
           sessionStorage.removeItem(ADMIN_TAB_SESSION_KEY);
+          const draft = readOtpDraft();
+          if (draft) {
+            setAdminEmail(draft.email);
+            setOtpSent(true);
+            setAuthMessage("A 6-digit code was sent. Check your inbox.");
+            beginOtpCountdown(Math.max(1, Math.ceil((Number(draft.expiresAt) - Date.now()) / 1000)));
+          }
         }
       } catch (err) {
         console.error("Failed to verify admin session:", err);
         sessionStorage.removeItem(ADMIN_TAB_SESSION_KEY);
       } finally {
-        requestAnimationFrame(() => {
-          setSessionChecking(false);
-        });
+        if (!cancelled) {
+          requestAnimationFrame(() => {
+            setSessionChecking(false);
+          });
+        }
       }
     };
+
     checkSession();
-  }, [onAuthChange]);
+    return () => {
+      cancelled = true;
+    };
+  }, [onAuthChange, beginOtpCountdown]);
 
   // Open order detail from /admin?order=<id> (e.g. email "View Details")
   useEffect(() => {
@@ -681,7 +747,10 @@ export default function AdminDashboard({
         setOtpSent(true);
         setAuthMessage(data.message || "A 6-digit code has been sent. Check your inbox.");
         setOtp("");
-        beginOtpCountdown(data.expiresIn || 50);
+        const ttl = data.expiresIn || 50;
+        const expiresAt = Date.now() + ttl * 1000;
+        writeOtpDraft(trimmed, expiresAt);
+        beginOtpCountdown(ttl);
       } else {
         setAuthError(data.error || "Failed to send OTP.");
       }
@@ -720,7 +789,10 @@ export default function AdminDashboard({
         setAuthMessage(data.message || "A new 6-digit code has been sent. Use the latest email.");
         setOtp("");
         setAuthError("");
-        beginOtpCountdown(data.expiresIn || 50);
+        const ttl = data.expiresIn || 50;
+        const expiresAt = Date.now() + ttl * 1000;
+        writeOtpDraft(trimmed, expiresAt);
+        beginOtpCountdown(ttl);
       } else {
         setAuthError(data.error || "Failed to resend OTP.");
       }
@@ -762,6 +834,7 @@ export default function AdminDashboard({
 
       if (data.success) {
         sessionStorage.setItem(ADMIN_TAB_SESSION_KEY, "1");
+        clearOtpDraft();
         setIsAuthenticated(true);
         setAuthError("");
         clearOtpCountdown();
@@ -787,6 +860,7 @@ export default function AdminDashboard({
       console.error("Logout error:", err);
     }
     sessionStorage.removeItem(ADMIN_TAB_SESSION_KEY);
+    clearOtpDraft();
     setIsAuthenticated(false);
     setOtpSent(false);
     setOtp("");

@@ -88,7 +88,7 @@ export async function GET(request) {
           });
         }
       } catch (_) {
-        // user_details table not available — fall back to PROFILE- rows
+        // user_details table not available
       }
     }
 
@@ -98,6 +98,7 @@ export async function GET(request) {
       let query = supabase
         .from("orders")
         .select("*, order_items(*)")
+        .not("id", "ilike", "PROFILE-%")
         .order("created_at", { ascending: false });
 
       if (queryTimestamps) {
@@ -164,8 +165,7 @@ export async function GET(request) {
     if (logsRes.error) throw logsRes.error;
 
     const allOrders = ordersRes.data || [];
-    const profileOrders = allOrders.filter(o => o.id.startsWith("PROFILE-"));
-    const orders = allOrders.filter(o => !o.id.startsWith("PROFILE-"));
+    const orders = allOrders.filter((o) => !String(o.id || "").startsWith("PROFILE-"));
     const categories = categoriesRes.data || [];
     
     // Map products list to display nested categories name and parse subCategory
@@ -317,31 +317,7 @@ export async function GET(request) {
       });
     }
 
-    // PROFILE- (orders) rows are a secondary fallback for name & address
-    profileOrders.forEach((prof) => {
-      const phone = prof.customer_phone;
-      const ud = userDetailsMap[phone];
-      if (!customerMap[phone]) {
-        customerMap[phone] = {
-          phone,
-          name: ud?.name || prof.customer_name,
-          profileAddress: ud?.address || normalizeProfileAddress(prof.delivery_address) || null,
-          ordersCount: 0,
-          totalSpend: 0,
-          coinsBalance: 0,
-          couponsUsed: 0,
-          lastOrderDate: null
-        };
-      } else {
-        // user_details wins; only use PROFILE- row if user_details had nothing
-        if (!customerMap[phone].profileAddress) {
-          customerMap[phone].profileAddress = normalizeProfileAddress(prof.delivery_address) || null;
-        }
-        if (customerMap[phone].name === "Lounge Guest" && prof.customer_name) {
-          customerMap[phone].name = ud?.name || prof.customer_name;
-        }
-      }
-    });
+    // PROFILE- stubs are no longer used; customers come from user_details + real orders only.
 
     // Regular orders: only update stats — never touch name/address
     orders.forEach((ord) => {
