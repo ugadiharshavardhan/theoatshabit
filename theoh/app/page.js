@@ -947,7 +947,7 @@ export default function Home() {
       price: parseFloat(unitPrice),
       sizeLabel,
       portionGrams,
-      calories: overrides.calories ?? matchedSize?.calories ?? getCaloriesForSize(item.calories, sizeLabel),
+      calories: overrides.calories ?? matchedSize?.calories ?? getCaloriesForSize(item.calories, sizeLabel, item.sizeCaloriesRaw),
       selectedAddons,
       addonsTotal: computeAddonsTotal(selectedAddons),
       stockQuantity: stockQuantity != null ? parseInt(stockQuantity, 10) : null,
@@ -1354,21 +1354,7 @@ export default function Home() {
     if (menuBootReady && menuItems.length === 0) {
       return "Menu is temporarily unavailable. Please refresh the page.";
     }
-    if (selectedCategory === "Most Ordered") {
-      return "No popular items yet. Order from the menu and customer favourites will appear here.";
-    }
-    if (selectedCategory === "Favorites") {
-      return "There are no favorite items yet. Tap the heart on any dish to save it here.";
-    }
-    if (selectedCategory === "Oats") {
-      return selectedOatsSub === "regular"
-        ? "There are no regular oats items at the moment."
-        : "There are no oats signature items at the moment.";
-    }
-    if (selectedCategory === "All") {
-      return "There are no items available at the moment.";
-    }
-    return `There are no ${selectedCategory.toLowerCase()} items at the moment.`;
+    return "You can try that for the next order.";
   };
 
   const handleContactSubmit = async (e) => {
@@ -1639,7 +1625,7 @@ export default function Home() {
                 <MenuCatalogSkeleton count={menuSkeletonCount} />
               ) : displayMenuItems.length === 0 ? (
                 <div className="catalog-empty-state">
-                  <p className="catalog-empty-title">Nothing here yet</p>
+                  <p className="catalog-empty-title">That&apos;s out of stock</p>
                   <p className="catalog-empty-desc">{getCatalogEmptyMessage()}</p>
                 </div>
               ) : (

@@ -114,6 +114,7 @@ export default function DeliveryMapPage() {
                 .
               </p>
               <p style={{ color: "#2d5a3d", fontSize: "0.85rem", marginTop: "10px", maxWidth: "560px" }}>
+                We deliver within a {(deskSettings && Number(deskSettings.delivery_max_km)) || 50} km radius of our kitchen.
                 Delivery charges: {formatDeliveryPricingLabel(deskSettings || {})}.
               </p>
             </>

@@ -1,6 +1,7 @@
 "use client";
 
-import { DEFAULT_SIZE_LABEL, shouldHideSizeQuantityLabel } from "../lib/productSizes";
+import { DEFAULT_SIZE_LABEL, shouldHideSizeQuantityLabel, filterPricedSizes, isCustomizeBowlItem, formatProductDescription, getProductUnitLabel } from "../lib/productSizes";
+import { isSingleSelectAddonCategory } from "../lib/addonHelpers";
 import { Eye, Heart, Plus } from "lucide-react";
 import SafeImage from "./SafeImage";
 
@@ -16,6 +17,27 @@ function getAvailableQuantity(item) {
   return Math.max(0, parseInt(stock, 10) || 0);
 }
 
+function CardDescription({ text, onMore }) {
+  const description = String(text || "").trim();
+  if (!description) return null;
+
+  return (
+    <div className="card-description-block">
+      <p className="card-description">{description}</p>
+      <button
+        type="button"
+        className="card-description-more"
+        onClick={(e) => {
+          e.stopPropagation();
+          onMore?.(e);
+        }}
+      >
+        more
+      </button>
+    </div>
+  );
+}
+
 export default function MenuCard({
   item,
   onQuickView,
@@ -28,11 +50,23 @@ export default function MenuCard({
 }) {
   const inStock = isItemInStock(item);
   const availableQty = getAvailableQuantity(item);
-  const sizes = Array.isArray(item.sizes) && item.sizes.length > 0
-    ? item.sizes
-    : [{ label: DEFAULT_SIZE_LABEL, price: parseFloat(item.price) || 0, grams: 200, calories: item.calories }];
+  const rawSizes = Array.isArray(item.sizes) ? item.sizes : [];
+  const isCustomize = isCustomizeBowlItem(item);
+  const sizes = isCustomize
+    ? [
+        { label: "Medium", price: 0 },
+        { label: "Large", price: 0 },
+      ]
+    : filterPricedSizes(rawSizes);
   const hasMultipleSizes = sizes.length > 1;
-  const minPrice = Math.min(...sizes.map((s) => Number(s.price) || 0));
+  const oatBasePrices = (item.addons || [])
+    .filter((addon) => isSingleSelectAddonCategory(addon.categoryName || addon.category))
+    .map((addon) => Number(addon.price) || 0)
+    .filter((price) => price >= 1);
+  const pricedVals = isCustomize
+    ? oatBasePrices
+    : sizes.map((s) => Number(s.price) || 0).filter((p) => p >= 1);
+  const minPrice = pricedVals.length ? Math.min(...pricedVals) : 0;
 
   const totalCartQty = cartLines.reduce((sum, line) => sum + (line.quantity || 0), 0);
 
@@ -61,6 +95,8 @@ export default function MenuCard({
 
   const singleSize = sizes[0];
   const hideSizeLabel = shouldHideSizeQuantityLabel(item);
+  const unitLabel = getProductUnitLabel(item);
+  const displayDescription = formatProductDescription(item);
 
   const renderCartedSizeRow = (sizeOption) => {
     const qty = getQtyForSize(sizeOption.label);
@@ -69,7 +105,11 @@ export default function MenuCard({
       <div key={sizeOption.label} className="menu-card-carted-size-row">
         <div className="menu-card-carted-size-info">
           {!hideSizeLabel && <span className="menu-size-label">{sizeOption.label}</span>}
-          <span className="menu-size-price">₹{Number(sizeOption.price || 0).toFixed(0)}</span>
+          <span className="menu-size-price">
+            {unitLabel
+              ? `₹${Number(sizeOption.price || 0).toFixed(0)} / ${unitLabel}`
+              : `₹${Number(sizeOption.price || 0).toFixed(0)}`}
+          </span>
         </div>
         <div className="card-qty-selector card-qty-selector-compact">
           <button
@@ -136,7 +176,7 @@ export default function MenuCard({
           {item.name}
         </h3>
 
-        <p className="card-description">{item.description}</p>
+        <CardDescription text={displayDescription} onMore={() => onQuickView(item)} />
 
         {inStock && (
           <div className="card-footer card-footer-with-menu card-footer-stacked" onClick={(e) => e.stopPropagation()}>
@@ -151,7 +191,19 @@ export default function MenuCard({
             <div className="card-footer-actions">
               <div className="card-price-block">
                 <span className="card-price">
-                  {hasMultipleSizes ? `From ₹${minPrice.toFixed(0)}` : `₹${Number(singleSize.price).toFixed(2)}`}
+                  {isCustomize
+                    ? minPrice > 0
+                      ? `From ₹${minPrice.toFixed(0)}`
+                      : "Customize"
+                    : sizes.length === 0
+                      ? "—"
+                    : hasMultipleSizes
+                      ? unitLabel
+                        ? `From ₹${minPrice.toFixed(0)} / ${unitLabel}`
+                        : `From ₹${minPrice.toFixed(0)}`
+                      : unitLabel
+                        ? `₹${Number(singleSize?.price || 0).toFixed(0)} / ${unitLabel}`
+                        : `₹${Number(singleSize?.price || 0).toFixed(2)}`}
                 </span>
                 {totalCartQty > 0 && (
                   <span className="card-cart-badge">{totalCartQty} in cart</span>

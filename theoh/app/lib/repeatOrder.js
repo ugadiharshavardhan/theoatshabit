@@ -55,7 +55,8 @@ export function orderItemToCartLine(orderItem, menuItem) {
     portionGrams:
       matchedSize?.grams ?? getGramsForSize(menuItem.sizeGramsRaw, sizeLabel),
     calories:
-      matchedSize?.calories ?? getCaloriesForSize(menuItem.calories, sizeLabel),
+      matchedSize?.calories ??
+      getCaloriesForSize(menuItem.calories, sizeLabel, menuItem.sizeCaloriesRaw),
     selectedAddons,
     addonsTotal: computeAddonsTotal(selectedAddons),
     quantity: normalized.quantity || 1,

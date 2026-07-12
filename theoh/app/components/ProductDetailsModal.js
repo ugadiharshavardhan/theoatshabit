@@ -1,7 +1,18 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { DEFAULT_SIZE_LABEL, shouldHideSizeQuantityLabel, isCookiesCategory } from "../lib/productSizes";
+import { useState, useEffect, useMemo } from "react";
+import {
+  DEFAULT_SIZE_LABEL,
+  shouldHideSizeQuantityLabel,
+  isCookiesCategory,
+  isCustomizeBowlItem,
+  filterPricedSizes,
+  buildCustomizeSizeOptions,
+  getCustomizeAddonUnitPrice,
+  formatProductDescription,
+  getProductUnitLabel,
+  getAddonUnitLabel,
+} from "../lib/productSizes";
 import { getCaloriesForSize, getAddonServingCalories, ADDON_PORTION_GRAMS } from "../lib/productCalories";
 import { resolveProductImage } from "../lib/productImages";
 import SafeImage from "./SafeImage";
@@ -9,14 +20,20 @@ import { lookupAddonCalories } from "../lib/addonCalories";
 import {
   computeAddonsTotal,
   getAddonQuantity,
-  groupAddonsByCategory
+  groupAddonsByCategory,
+  canIncrementAddon,
+  isAddonBlocked,
+  isSingleSelectAddonCategory,
+  getAddonCategoryQuantityLimit,
+  getSelectedQtyInCategory,
+  getAddonCategoryHint,
 } from "../lib/addonHelpers";
 import { X, Plus, Minus } from "lucide-react";
 import { useOverlayBack, dismissOverlayHistory } from "../lib/overlayHistory";
 
-function formatSizeCustomerGets(sizeOption, baseCalories, { showCalories = true, showGrams = true } = {}) {
+function formatSizeCustomerGets(sizeOption, baseCalories, sizeCaloriesRaw = "", { showCalories = true, showGrams = true } = {}) {
   const calories =
-    sizeOption.calories ?? getCaloriesForSize(baseCalories, sizeOption.label);
+    sizeOption.calories ?? getCaloriesForSize(baseCalories, sizeOption.label, sizeCaloriesRaw);
   const parts = [];
   if (showCalories && calories != null) parts.push(`${calories} kcal`);
   if (showGrams && sizeOption.grams != null) parts.push(`${sizeOption.grams}g`);
@@ -31,6 +48,11 @@ function resolveAddon(addon) {
     grams: Number.isFinite(portionGrams) && portionGrams > 0 ? portionGrams : ADDON_PORTION_GRAMS,
     calories: caloriesPer100g ?? addon.calories ?? null
   };
+}
+
+function getRawSizes(item) {
+  if (Array.isArray(item.sizes) && item.sizes.length > 0) return item.sizes;
+  return [];
 }
 
 export default function ProductDetailsModal({
@@ -50,47 +72,137 @@ export default function ProductDetailsModal({
   const [mainImage, setMainImage] = useState(
     resolveProductImage(item.image, item.category, item.name)
   );
-  const sizes = Array.isArray(item.sizes) && item.sizes.length > 0
-    ? item.sizes
-    : [{ label: DEFAULT_SIZE_LABEL, price: parseFloat(item.price) || 0 }];
-  const [selectedSize, setSelectedSize] = useState(sizes[0]);
+  const isCustomize = isCustomizeBowlItem(item);
+  const [selectedSizeLabel, setSelectedSizeLabel] = useState(() => {
+    const preferred = cartLine?.sizeLabel || initialSizeLabel;
+    if (isCustomize) return preferred === "Large" ? "Large" : "Medium";
+    return preferred || getRawSizes(item)[0]?.label || DEFAULT_SIZE_LABEL;
+  });
+
+  const caloriesVisible = (item.showCalories ?? showCalories) !== false;
+  const gramsVisible = (item.showGrams ?? showGrams) !== false;
+  const unitLabel = getProductUnitLabel(item);
+  const displayDescription = formatProductDescription(item);
 
   const isEditing = cartLine != null && typeof onUpdateCartLine === "function";
 
   const addonsList = item.addons || [];
   const addonGroups = groupAddonsByCategory(addonsList);
 
+  const sizes = useMemo(() => {
+    const raw = getRawSizes(item);
+    if (isCustomize) return buildCustomizeSizeOptions(item, raw);
+    return filterPricedSizes(raw);
+  }, [item, isCustomize]);
+
+  const selectedSize =
+    sizes.find((s) => s.label === selectedSizeLabel) || sizes[0] || {
+      label: DEFAULT_SIZE_LABEL,
+      price: 0,
+    };
+
   useEffect(() => {
     setQuantity(cartLine?.quantity ?? 1);
-    setSelectedAddons(
-      (cartLine?.selectedAddons || []).map((addon) => ({
-        ...resolveAddon(addon),
-        quantity: Math.max(1, getAddonQuantity(addon) || 1)
-      }))
-    );
+    const incomingAddons = (cartLine?.selectedAddons || []).map((addon) => {
+      const resolved = resolveAddon(addon);
+      const basePrice = Number(addon.basePrice ?? addon.price) || 0;
+      const sizeLabel = cartLine?.sizeLabel || initialSizeLabel || "Medium";
+      return {
+        ...resolved,
+        basePrice,
+        price: getCustomizeAddonUnitPrice(
+          { ...resolved, basePrice, category: addon.category || addon.categoryName },
+          isCustomizeBowlItem(item) ? sizeLabel : "Medium"
+        ),
+        quantity: Math.max(1, getAddonQuantity(addon) || 1),
+      };
+    });
+    setSelectedAddons(incomingAddons);
     setMainImage(resolveProductImage(item.image, item.category, item.name));
     setActiveTab("ingredients");
-    const sizeOptions = Array.isArray(item.sizes) && item.sizes.length > 0
-      ? item.sizes
-      : [{ label: DEFAULT_SIZE_LABEL, price: parseFloat(item.price) || 0 }];
     const preferredLabel = cartLine?.sizeLabel || initialSizeLabel;
-    const matchedSize = preferredLabel
-      ? sizeOptions.find((s) => s.label === preferredLabel) || sizeOptions[0]
-      : sizeOptions[0];
-    setSelectedSize(matchedSize);
+    if (isCustomizeBowlItem(item)) {
+      setSelectedSizeLabel(preferredLabel === "Large" ? "Large" : "Medium");
+    } else {
+      const raw = getRawSizes(item);
+      const priced = filterPricedSizes(raw);
+      const options = priced.length > 0 ? priced : raw;
+      const matched = preferredLabel
+        ? options.find((s) => s.label === preferredLabel) || options[0]
+        : options[0];
+      setSelectedSizeLabel(matched?.label || DEFAULT_SIZE_LABEL);
+    }
   }, [item, cartLine, initialSizeLabel]);
+
+  useEffect(() => {
+    if (!sizes.length) return;
+    if (!sizes.some((s) => s.label === selectedSizeLabel)) {
+      setSelectedSizeLabel(sizes[0].label);
+    }
+  }, [sizes, selectedSizeLabel]);
+
+  // When Large/Medium changes, refresh oat-base charged prices.
+  useEffect(() => {
+    if (!isCustomize) return;
+    setSelectedAddons((prev) =>
+      prev.map((addon) => {
+        const basePrice = Number(addon.basePrice ?? addon.price) || 0;
+        return {
+          ...addon,
+          basePrice,
+          price: getCustomizeAddonUnitPrice(
+            { ...addon, basePrice },
+            selectedSizeLabel
+          ),
+        };
+      })
+    );
+  }, [isCustomize, selectedSizeLabel]);
 
   const getSelectedQty = (addonName) => {
     const match = selectedAddons.find((entry) => entry.name === addonName);
     return getAddonQuantity(match);
   };
 
-  const setAddonQuantity = (addon, nextQty) => {
-    const resolved = resolveAddon(addon);
-    const qty = Math.max(0, Math.min(99, parseInt(nextQty, 10) || 0));
+  const setAddonQuantity = (addon, nextQty, categoryName = "") => {
+    const cat = categoryName || addon.category || addon.categoryName || "";
+    const catalogPrice = Number(addon.basePrice ?? addon.price) || 0;
+    const resolved = {
+      ...resolveAddon(addon),
+      category: cat,
+      categoryName: cat,
+      basePrice: catalogPrice,
+      price: isCustomize
+        ? getCustomizeAddonUnitPrice(
+            { ...addon, basePrice: catalogPrice, category: cat, categoryName: cat },
+            selectedSizeLabel
+          )
+        : catalogPrice,
+    };
+    let qty = Math.max(0, Math.min(99, parseInt(nextQty, 10) || 0));
+
     setSelectedAddons((prev) => {
+      const currentQty = prev.find((entry) => entry.name === resolved.name)?.quantity || 0;
       const without = prev.filter((entry) => entry.name !== resolved.name);
+
       if (qty <= 0) return without;
+
+      if (qty > currentQty && !canIncrementAddon(resolved, prev, cat)) {
+        return prev;
+      }
+
+      if (isSingleSelectAddonCategory(cat)) {
+        qty = 1;
+      }
+
+      const limit = getAddonCategoryQuantityLimit(cat);
+      if (limit != null) {
+        const othersTotal = getSelectedQtyInCategory(without, cat);
+        const maxForThis = Math.max(0, limit - othersTotal);
+        qty = Math.min(qty, maxForThis);
+        if (qty <= 0) return without;
+      }
+
       return [...without, { ...resolved, quantity: qty }];
     });
   };
@@ -108,7 +220,8 @@ export default function ProductDetailsModal({
     item.in_stock !== false;
   const maxSelectableQty = availableQty ?? 99;
   const selectedCalories =
-    selectedSize.calories ?? getCaloriesForSize(item.calories, selectedSize.label);
+    selectedSize.calories ??
+    getCaloriesForSize(item.calories, selectedSize.label, item.sizeCaloriesRaw);
 
   const handleClose = () => {
     onClose();
@@ -119,10 +232,12 @@ export default function ProductDetailsModal({
 
   const handleAddToCartClick = () => {
     if (!inStock) return;
+    const hideSize = shouldHideSizeQuantityLabel({ ...item, sizes }) || selectedSize.hideSizeLabel;
     const payload = {
       ...item,
       price: selectedSize.price,
-      sizeLabel: selectedSize.label,
+      sizeLabel: hideSize ? null : selectedSize.label,
+      hideSizeLabel: hideSize,
       portionGrams: selectedSize.grams,
       calories: selectedCalories,
       selectedAddons,
@@ -205,36 +320,50 @@ export default function ProductDetailsModal({
                 <span className="details-tag">Signature Selection</span>
                 <h2 className="details-title">{item.name}</h2>
 
-                <p className="details-intro-desc">{item.description}</p>
+                <p className="details-intro-desc">{displayDescription}</p>
 
+                {sizes.length > 0 && (
                 <div className="details-size-section">
                   <h4 className="details-size-heading">
-                    {shouldHideSizeQuantityLabel(item) ? "Price" : "Choose Size"}
+                    {shouldHideSizeQuantityLabel(item) || sizes.length <= 1 ? "Price" : "Choose Size"}
                   </h4>
                   <div
-                    className={`details-size-options${
-                      shouldHideSizeQuantityLabel(item) ? " details-size-options-price-only" : ""
-                    }`}
+                    className={`details-size-options details-size-options-count-${Math.max(
+                      sizes.length,
+                      1
+                    )}${
+                      shouldHideSizeQuantityLabel(item) || sizes.length <= 1 ? " details-size-options-price-only" : ""
+                    }${isCustomize ? " details-size-options-customize" : ""}`}
                   >
                     {sizes.map((sizeOption) => {
-                      const customerGets = shouldHideSizeQuantityLabel(item)
-                        ? null
-                        : formatSizeCustomerGets(sizeOption, item.calories, {
-                            showCalories,
-                            showGrams
-                          });
+                      const customerGets = formatSizeCustomerGets(
+                        sizeOption,
+                        item.calories,
+                        item.sizeCaloriesRaw,
+                        {
+                          showCalories: caloriesVisible,
+                          showGrams: gramsVisible
+                        }
+                      );
                       const hideLabel = shouldHideSizeQuantityLabel(item);
+                      const hidePrice = isCustomize || sizeOption.hidePrice;
                       return (
                         <button
                           key={sizeOption.label}
                           type="button"
                           className={`details-size-btn ${selectedSize.label === sizeOption.label ? "active" : ""}${
                             hideLabel ? " details-size-btn-price-only" : ""
-                          }`}
-                          onClick={() => setSelectedSize(sizeOption)}
+                          }${hidePrice ? " details-size-btn-label-only" : ""}`}
+                          onClick={() => setSelectedSizeLabel(sizeOption.label)}
                         >
                           {!hideLabel && <span>{sizeOption.label}</span>}
-                          <strong>₹{Number(sizeOption.price).toFixed(0)}</strong>
+                          {!hidePrice && (
+                            <strong>
+                              {unitLabel
+                                ? `₹${Number(sizeOption.price).toFixed(0)} / ${unitLabel}`
+                                : `₹${Number(sizeOption.price).toFixed(0)}`}
+                            </strong>
+                          )}
                           {customerGets && (
                             <span className="details-size-calories">{customerGets}</span>
                           )}
@@ -242,7 +371,13 @@ export default function ProductDetailsModal({
                       );
                     })}
                   </div>
+                  {isCustomize && (
+                    <p className="details-size-customize-note">
+                      Large adds ₹15 to each oat base price.
+                    </p>
+                  )}
                 </div>
+                )}
               </div>
 
               {item.category !== "Butter" && addonsList.length > 0 && (
@@ -257,31 +392,68 @@ export default function ProductDetailsModal({
                         ? "Craft Your Bowl"
                         : "Add-ons"}
                   </h4>
-                  {addonGroups.map((group) => (
+                  {addonGroups.map((group) => {
+                    const categoryLimit = getAddonCategoryQuantityLimit(group.category);
+                    const categoryUsed = getSelectedQtyInCategory(selectedAddons, group.category);
+                    const categoryHint = getAddonCategoryHint(group.category);
+                    return (
                     <div key={group.category} className="addon-group-block">
                       <h5 className="addon-group-title">{group.category}</h5>
+                      {categoryHint && (
+                        <p className="addon-group-hint">
+                          {categoryHint}
+                          {categoryLimit != null ? ` (${categoryUsed}/${categoryLimit} selected)` : ""}
+                        </p>
+                      )}
                       <div className="addons-grid">
                         {group.addons.map((addon) => {
-                          const resolved = resolveAddon(addon);
+                          const catalogPrice = Number(addon.price) || 0;
+                          const resolved = resolveAddon({
+                            ...addon,
+                            category: group.category,
+                            categoryName: group.category,
+                            basePrice: catalogPrice,
+                            price: catalogPrice,
+                          });
                           const selectedQty = getSelectedQty(addon.name);
                           const isSelected = selectedQty > 0;
+                          const blocked = isAddonBlocked(resolved, selectedAddons, group.category);
+                          const canAddMore = canIncrementAddon(resolved, selectedAddons, group.category);
+                          const displayPrice = isCustomize
+                            ? getCustomizeAddonUnitPrice(
+                                {
+                                  ...resolved,
+                                  basePrice: catalogPrice,
+                                  category: group.category,
+                                  categoryName: group.category,
+                                },
+                                selectedSizeLabel
+                              )
+                            : catalogPrice;
                           const servingKcal = getAddonServingCalories({
                             ...resolved,
                             quantity: 1
                           });
+                          const addonUnit = getAddonUnitLabel(addon);
                           return (
                             <div
                               key={addon.id || addon.name}
-                              className={`addon-card ${isSelected ? "selected" : ""}`}
+                              className={`addon-card ${isSelected ? "selected" : ""}${
+                                blocked && !isSelected ? " addon-card-blocked" : ""
+                              }`}
                             >
                               <div className="addon-info">
                                 <span className="addon-name">{addon.name}</span>
-                                <span className="addon-price">+₹{Number(addon.price).toFixed(0)}</span>
-                                {(showGrams || (showCalories && resolved.calories != null)) && (
+                                <span className="addon-price">
+                                  {addonUnit
+                                    ? `+₹${Number(displayPrice).toFixed(0)} / ${addonUnit}`
+                                    : `+₹${Number(displayPrice).toFixed(0)}`}
+                                </span>
+                                {(gramsVisible || (caloriesVisible && resolved.calories != null)) && (
                                   <span className="addon-calories">
                                     {[
-                                      showGrams ? `${resolved.grams}g` : null,
-                                      showCalories && resolved.calories != null ? `${servingKcal} kcal` : null
+                                      gramsVisible ? `${resolved.grams}g` : null,
+                                      caloriesVisible && resolved.calories != null ? `${servingKcal} kcal` : null
                                     ]
                                       .filter(Boolean)
                                       .join(" · ")}
@@ -294,7 +466,13 @@ export default function ProductDetailsModal({
                                   className="addon-qty-btn"
                                   aria-label={`Decrease ${addon.name}`}
                                   disabled={selectedQty <= 0}
-                                  onClick={() => setAddonQuantity(resolved, selectedQty - 1)}
+                                  onClick={() =>
+                                    setAddonQuantity(
+                                      { ...resolved, basePrice: catalogPrice, price: catalogPrice },
+                                      selectedQty - 1,
+                                      group.category
+                                    )
+                                  }
                                 >
                                   <Minus size={12} />
                                 </button>
@@ -303,8 +481,14 @@ export default function ProductDetailsModal({
                                   type="button"
                                   className="addon-qty-btn"
                                   aria-label={`Increase ${addon.name}`}
-                                  disabled={selectedQty >= 99}
-                                  onClick={() => setAddonQuantity(resolved, selectedQty + 1)}
+                                  disabled={!canAddMore}
+                                  onClick={() =>
+                                    setAddonQuantity(
+                                      { ...resolved, basePrice: catalogPrice, price: catalogPrice },
+                                      selectedQty + 1,
+                                      group.category
+                                    )
+                                  }
                                 >
                                   <Plus size={12} />
                                 </button>
@@ -314,7 +498,8 @@ export default function ProductDetailsModal({
                         })}
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
 

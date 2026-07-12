@@ -36,13 +36,14 @@ export function getDeliveryPricingSettings(settings = {}) {
   return {
     baseKm: getSettingNumber(settings, "delivery_base_km") ?? 3,
     baseFee: getSettingNumber(settings, "delivery_base_fee") ?? 100,
-    extraKmPrice: getSettingNumber(settings, "delivery_extra_km_price") ?? 15
+    extraKmPrice: getSettingNumber(settings, "delivery_extra_km_price") ?? 15,
+    maxKm: getSettingNumber(settings, "delivery_max_km") ?? 50
   };
 }
 
 export function formatDeliveryPricingLabel(settings = {}) {
-  const { baseKm, baseFee, extraKmPrice } = getDeliveryPricingSettings(settings);
-  return `up to ${baseKm} km ₹${baseFee}, +₹${extraKmPrice}/km beyond`;
+  const { baseKm, baseFee, extraKmPrice, maxKm } = getDeliveryPricingSettings(settings);
+  return `up to ${baseKm} km ₹${baseFee}, +₹${extraKmPrice}/km beyond (max ${maxKm} km)`;
 }
 
 function isSettingEnabled(settings, key, defaultValue = true) {

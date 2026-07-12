@@ -6,7 +6,9 @@ import {
   parseDescriptionParts,
   parseSizePrices,
   extractSizePricesRaw,
-  extractSizeGramsRaw
+  extractSizeGramsRaw,
+  extractSizeCaloriesRaw,
+  filterPricedSizes,
 } from "@/app/lib/productSizes";
 import { enrichSizesWithCalories } from "@/app/lib/productCalories";
 import { enrichSizesWithPortions } from "@/app/lib/productPortions";
@@ -167,11 +169,18 @@ export async function GET(request) {
     
     // Map products list to display nested categories name and parse subCategory
     const products = (productsRes.data || []).map(p => {
-      const { cleanDescription, subCategory, sizePricesRaw, sizeGramsRaw } = parseDescriptionParts(p.description || "");
-      const sizes = enrichSizesWithPortions(
-        enrichSizesWithCalories(parseSizePrices(sizePricesRaw, p.price), p.calories),
-        p.calories,
-        sizeGramsRaw
+      const { cleanDescription, subCategory, sizePricesRaw, sizeGramsRaw, sizeCaloriesRaw } =
+        parseDescriptionParts(p.description || "");
+      const sizes = filterPricedSizes(
+        enrichSizesWithPortions(
+          enrichSizesWithCalories(
+            parseSizePrices(sizePricesRaw, p.price),
+            p.calories,
+            sizeCaloriesRaw
+          ),
+          p.calories,
+          sizeGramsRaw
+        )
       );
       return {
         ...p,
@@ -179,6 +188,7 @@ export async function GET(request) {
         subCategory,
         sizePricesRaw: sizePricesRaw || extractSizePricesRaw(p.description || ""),
         sizeGramsRaw: sizeGramsRaw || extractSizeGramsRaw(p.description || ""),
+        sizeCaloriesRaw: sizeCaloriesRaw || extractSizeCaloriesRaw(p.description || ""),
         sizes,
         categoryName: p.categories?.name || "Sushi",
         show_in_menu: p.show_in_menu !== false,
@@ -536,6 +546,8 @@ export async function POST(request) {
         result = await updateCategoryVisibility(body.id, {
           show_in_menu: body.show_in_menu,
           show_section: body.show_section,
+          show_calories: body.show_calories,
+          show_grams: body.show_grams,
         });
         break;
       }

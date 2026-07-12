@@ -53,7 +53,8 @@ export function enrichSizesWithPortions(sizes = [], baseCalories, sizeGramsRaw) 
     return {
       ...size,
       grams: gramsEntry?.grams ?? DEFAULT_SIZE_GRAMS[index] ?? DEFAULT_SIZE_GRAMS[0],
-      calories: size.calories ?? getCaloriesForSize(baseCalories, size.label)
+      // Prefer calories already set by enrichSizesWithCalories (comma-separated).
+      calories: size.calories ?? getCaloriesForSize(baseCalories, size.label, "")
     };
   });
 }

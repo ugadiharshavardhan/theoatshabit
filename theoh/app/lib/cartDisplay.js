@@ -1,4 +1,4 @@
-import { SIZE_LABELS } from "./productSizes";
+import { SIZE_LABELS, shouldHideSizeQuantityLabel } from "./productSizes";
 
 const SIZE_PATTERN = new RegExp(`^(.+?)\\s*\\((${SIZE_LABELS.join("|")})\\)$`, "i");
 
@@ -15,6 +15,7 @@ export function parseSizeFromItemName(name) {
 
 export function getItemSizeLabel(item) {
   if (!item) return null;
+  if (shouldHideSizeQuantityLabel(item)) return null;
   if (item.sizeLabel) return item.sizeLabel;
   if (item.size_label) return item.size_label;
   return parseSizeFromItemName(item.name).sizeLabel;

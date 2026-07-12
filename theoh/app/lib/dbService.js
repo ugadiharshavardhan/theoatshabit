@@ -7,19 +7,24 @@ import {
   parseDescriptionParts,
   buildDescriptionWithMeta,
   parseSizePrices,
-  extractSizePricesRaw
+  extractSizePricesRaw,
+  formatProductDescription,
+  filterPricedSizes,
 } from "./productSizes";
 import { enrichSizesWithCalories } from "./productCalories";
 import { enrichSizesWithPortions } from "./productPortions";
 import { BOWL_TOPPING_CATEGORIES, normalizeMenuCategory, isBreadSpreadCategory } from "./addonHelpers";
+import { hasMapLinkInAddress, isTakeawayAddress } from "./delivery";
 
 function shapeAddon(addon, categoryName) {
+  const resolvedCategory = categoryName || null;
   return {
     id: addon.id,
     name: addon.name,
     price: parseFloat(addon.price),
     grams: addon.grams != null ? parseInt(addon.grams, 10) : 30,
-    categoryName: categoryName || null,
+    category: resolvedCategory,
+    categoryName: resolvedCategory,
     isActive: addon.is_active !== false,
     calories:
       addon.calories != null
@@ -45,7 +50,9 @@ export async function getMenu() {
         categories (
           name,
           show_in_menu,
-          show_section
+          show_section,
+          show_calories,
+          show_grams
         )
       `)
       .order("id", { ascending: true }),
@@ -67,7 +74,7 @@ export async function getMenu() {
       .order("id", { ascending: true }),
     supabase
       .from("categories")
-      .select("id, name, show_in_menu, show_section")
+      .select("id, name, show_in_menu, show_section, show_calories, show_grams")
       .order("id", { ascending: true })
   ]);
 
@@ -89,6 +96,8 @@ export async function getMenu() {
     categoryFlagsById.set(Number(category.id), {
       showInMenu: category.show_in_menu !== false,
       showSection: Boolean(category.show_section),
+      showCalories: category.show_calories !== false,
+      showGrams: category.show_grams !== false,
       id: category.id,
       name: normalizeMenuCategory(category.name),
       rawName: category.name,
@@ -123,15 +132,20 @@ export async function getMenu() {
   // Format database records to match the frontend expectations
   return (productsRes.data || [])
     .map((item) => {
-    const { cleanDescription, subCategory, sizePricesRaw, sizeGramsRaw } = parseDescriptionParts(item.description || "");
+    const { cleanDescription, subCategory, sizePricesRaw, sizeGramsRaw, sizeCaloriesRaw } =
+      parseDescriptionParts(item.description || "");
     const rawCategoryName = item.categories?.name || "Oats";
     const categoryName = normalizeMenuCategory(rawCategoryName);
     const flags = categoryFlagsById.get(Number(item.category_id)) || {
       showInMenu: item.categories?.show_in_menu !== false,
       showSection: Boolean(item.categories?.show_section),
+      showCalories: item.categories?.show_calories !== false,
+      showGrams: item.categories?.show_grams !== false,
     };
     const showInMenu = flags.showInMenu !== false;
     const showSection = Boolean(flags.showSection);
+    const showCalories = flags.showCalories !== false;
+    const showGrams = flags.showGrams !== false;
     // Category Show Menu OFF → hide all products in that category.
     if (!showInMenu) return null;
     // Product Show Menu OFF → hide this item only.
@@ -150,12 +164,27 @@ export async function getMenu() {
     const isBreads =
       categoryLower === "breads" ||
       rawCategoryLower === "bread & butter";
+    const isCookies =
+      categoryLower === "cookies" ||
+      categoryLower.includes("cookie") ||
+      rawCategoryLower.includes("cookie");
 
-    const sizes = enrichSizesWithPortions(
-      enrichSizesWithCalories(parseSizePrices(sizePricesRaw, item.price), item.calories),
+    let sizes = enrichSizesWithPortions(
+      enrichSizesWithCalories(
+        parseSizePrices(sizePricesRaw, item.price),
+        item.calories,
+        sizeCaloriesRaw
+      ),
       item.calories,
       sizeGramsRaw
     );
+    sizes = filterPricedSizes(sizes);
+
+    // Cookies / single-serve items: prefer serving_weight_g when set
+    const servingWeight = Number(item.serving_weight_g);
+    if (Number.isFinite(servingWeight) && servingWeight > 0 && (isCookies || sizes.length === 1)) {
+      sizes = sizes.map((size) => ({ ...size, grams: servingWeight }));
+    }
 
     // Customize → full Craft Your Bowl (Oat Bases + Fruits + Nuts + Seeds)
     // Oats → Fruits / Nuts / Seeds addons (no Oat Bases)
@@ -172,16 +201,20 @@ export async function getMenu() {
     return {
       id: item.id,
       name: item.name,
-      price: sizes[0]?.price ?? parseFloat(item.price),
+      price: sizes[0]?.price ?? 0,
       sizes,
       sizePricesRaw,
       sizeGramsRaw,
+      sizeCaloriesRaw,
       calories: item.calories,
       rating: parseFloat(item.rating || 4.8),
       category: categoryName,
       categoryId: item.category_id != null ? Number(item.category_id) : null,
       categoryRaw: rawCategoryName,
-      description: cleanDescription,
+      description: formatProductDescription(
+        { name: item.name, category: categoryName, categoryRaw: rawCategoryName },
+        cleanDescription
+      ),
       subCategory,
       image: resolveProductImage(item.image, categoryName, item.name),
       inStock: item.in_stock !== false && (item.quantity == null || item.quantity > 0),
@@ -200,6 +233,8 @@ export async function getMenu() {
       addons,
       showInMenu,
       showSection,
+      showCalories,
+      showGrams,
       productShowInMenu: item.show_in_menu !== false,
     };
   })
@@ -674,9 +709,12 @@ export async function createOrder(orderData, items) {
     throw orderError;
   }
 
-  // Upsert user profile on order — update name only; never overwrite saved profile address from checkout pins
+  // Upsert user profile on order — save delivery pin as default address when none exists yet
   try {
     const cleanPhone = normalizedCustomerPhone;
+    const isTakeaway = isTakeawayAddress(delivery_address);
+    const orderHasPinnedDelivery =
+      !isTakeaway && hasMapLinkInAddress(delivery_address);
 
     const { data: existingUser } = await supabase
       .from("user_details")
@@ -684,12 +722,20 @@ export async function createOrder(orderData, items) {
       .eq("phone", cleanPhone)
       .maybeSingle();
 
+    const existingAddress = existingUser?.delivery_address || null;
+    const hasSavedPinnedAddress = hasMapLinkInAddress(existingAddress);
+
+    let addressToStore = existingAddress;
+    if (orderHasPinnedDelivery && !hasSavedPinnedAddress) {
+      addressToStore = delivery_address;
+    }
+
     await supabase
       .from("user_details")
       .upsert({
         phone: cleanPhone,
         customer_name: customer_name,
-        delivery_address: existingUser?.delivery_address || null,
+        delivery_address: addressToStore,
         updated_at: new Date().toISOString()
       });
   } catch (err) {
@@ -846,6 +892,7 @@ export async function createProduct(product) {
     subCategory,
     sizePricesRaw,
     sizeGramsRaw,
+    sizeCaloriesRaw,
     protein,
     carbohydrates,
     fats,
@@ -864,7 +911,8 @@ export async function createProduct(product) {
     description,
     subCategory,
     sizePricesRaw,
-    sizeGramsRaw
+    sizeGramsRaw,
+    sizeCaloriesRaw
   );
 
   const { data, error } = await supabase
@@ -872,7 +920,7 @@ export async function createProduct(product) {
     .insert({
       category_id,
       name,
-      price: sizes[0]?.price ?? parseFloat(price),
+      price: sizes[0]?.price ?? 0,
       calories,
       rating: rating || 4.8,
       description: finalDescription,
@@ -916,6 +964,7 @@ export async function updateProduct(id, product) {
     subCategory,
     sizePricesRaw,
     sizeGramsRaw,
+    sizeCaloriesRaw,
     protein,
     carbohydrates,
     fats,
@@ -929,11 +978,21 @@ export async function updateProduct(id, product) {
     show_in_menu,
   } = product;
 
-  let resolvedSizeRaw = sizePricesRaw;
+  // Empty string means admin cleared prices — do not restore old size_prices.
+  let resolvedSizeRaw = sizePricesRaw == null ? undefined : String(sizePricesRaw);
   let resolvedGramsRaw = sizeGramsRaw;
+  let resolvedCaloriesRaw = sizeCaloriesRaw;
   let resolvedSubCategory = subCategory;
 
-  if (!resolvedSizeRaw || resolvedGramsRaw == null) {
+  const needsMetaLookup =
+    resolvedSizeRaw === undefined ||
+    resolvedGramsRaw == null ||
+    resolvedGramsRaw === "" ||
+    resolvedCaloriesRaw == null ||
+    resolvedCaloriesRaw === "" ||
+    !resolvedSubCategory;
+
+  if (needsMetaLookup) {
     const { data: existing, error: existingError } = await supabase
       .from("products")
       .select("description")
@@ -941,27 +1000,32 @@ export async function updateProduct(id, product) {
       .single();
     if (existingError) throw existingError;
     const parsed = parseDescriptionParts(existing?.description || "");
-    if (!resolvedSizeRaw) resolvedSizeRaw = parsed.sizePricesRaw;
+    if (resolvedSizeRaw === undefined) resolvedSizeRaw = parsed.sizePricesRaw;
     if (resolvedGramsRaw == null || resolvedGramsRaw === "") {
       resolvedGramsRaw = parsed.sizeGramsRaw;
+    }
+    if (resolvedCaloriesRaw == null || resolvedCaloriesRaw === "") {
+      resolvedCaloriesRaw = parsed.sizeCaloriesRaw;
     }
     if (!resolvedSubCategory) {
       resolvedSubCategory = parsed.subCategory || "regular";
     }
   }
 
+  resolvedSizeRaw = resolvedSizeRaw || "";
   const sizes = parseSizePrices(resolvedSizeRaw, price);
   const finalDescription = buildDescriptionWithMeta(
     description,
     resolvedSubCategory || "regular",
     resolvedSizeRaw,
-    resolvedGramsRaw
+    resolvedGramsRaw,
+    resolvedCaloriesRaw
   );
 
   const updatePayload = {
     category_id,
     name,
-    price: sizes[0]?.price ?? parseFloat(price),
+    price: sizes[0]?.price ?? 0,
     calories,
     rating,
     description: finalDescription,
@@ -1071,10 +1135,15 @@ export async function updateCategory(id, category) {
 /**
  * Toggle category storefront visibility flags.
  */
-export async function updateCategoryVisibility(id, { show_in_menu, show_section } = {}) {
+export async function updateCategoryVisibility(
+  id,
+  { show_in_menu, show_section, show_calories, show_grams } = {}
+) {
   const patch = {};
   if (typeof show_in_menu === "boolean") patch.show_in_menu = show_in_menu;
   if (typeof show_section === "boolean") patch.show_section = show_section;
+  if (typeof show_calories === "boolean") patch.show_calories = show_calories;
+  if (typeof show_grams === "boolean") patch.show_grams = show_grams;
   // Show Menu OFF ⇒ Category Title must also be OFF
   if (patch.show_in_menu === false) {
     patch.show_section = false;
@@ -1117,7 +1186,7 @@ export async function getMenuCategories() {
 
   const { data, error } = await supabase
     .from("categories")
-    .select("id, name, show_in_menu, show_section, created_at")
+    .select("id, name, show_in_menu, show_section, show_calories, show_grams, created_at")
     .order("id", { ascending: true });
 
   if (error) throw error;
@@ -1128,6 +1197,8 @@ export async function getMenuCategories() {
     rawName: category.name,
     showInMenu: category.show_in_menu !== false,
     showSection: Boolean(category.show_section),
+    showCalories: category.show_calories !== false,
+    showGrams: category.show_grams !== false,
   }));
 }
 

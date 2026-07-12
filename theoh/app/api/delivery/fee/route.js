@@ -37,6 +37,17 @@ export async function POST(request) {
 
     if (coords) {
       const result = await getDeliveryFeeFromCoordsAsync(coords.lat, coords.lng, pricing);
+      if (result.withinRadius === false) {
+        return NextResponse.json({
+          success: false,
+          error: `Delivery is available only within ${result.maxKm} km of our kitchen. Your location is about ${result.distanceKm} km away.`,
+          ...result,
+          coordsFound: true,
+          coordSource: coords.source,
+          pricing
+        }, { status: 400 });
+      }
+
       return NextResponse.json({
         success: true,
         ...result,

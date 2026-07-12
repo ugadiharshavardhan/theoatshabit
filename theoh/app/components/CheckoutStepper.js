@@ -3,7 +3,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { Check, CreditCard, Landmark, Truck, ShieldCheck, ShoppingCart, Award, ExternalLink, Trash2 } from "lucide-react";
 import InlineDeliveryMap from "./InlineDeliveryMap";
-import LoadingButton from "./LoadingButton";
 import ProductDetailsModal from "./ProductDetailsModal";
 import TermsOfServiceBlock from "./TermsOfServiceBlock";
 import { hasMapLinkInAddress, getDeliveryRouteMapEmbedUrl, getDeliveryRouteMapLink } from "../lib/delivery";
@@ -53,7 +52,7 @@ export default function CheckoutStepper({
   const [userOrderCount, setUserOrderCount] = useState(0);
   const [usedCouponCodes, setUsedCouponCodes] = useState([]);
   const [saveAddressLoading, setSaveAddressLoading] = useState(false);
-  const [addressSaveMessage, setAddressSaveMessage] = useState("");
+  const addressAutoSaveRef = useRef("");
 
   const loadCheckoutProfile = useCallback(async (phone) => {
     const cleanPhone = sanitizePhoneInput(phone);
@@ -127,26 +126,15 @@ export default function CheckoutStepper({
     isValidPhone(sanitizePhoneInput(addressData.phone)) &&
     addressData.location !== primarySavedAddress;
 
-  const handleSaveAddress = async () => {
-    if (saveAddressLoading || !canSaveAddress) return;
-
-    setAddressSaveMessage("");
+  const persistDefaultAddress = useCallback(async (locationOverride = null) => {
     const phone = sanitizePhoneInput(addressData.phone);
+    const location = String(locationOverride || addressData.location || "").trim();
     const name = addressData.name.trim() || "User";
 
-    if (!isValidPhone(phone)) {
-      setAddressSaveMessage(
-        getPhoneValidationError(phone) ||
-          "Enter a valid 10-digit phone number before saving your address."
-      );
-      return;
-    }
+    if (!isValidPhone(phone) || !hasMapLinkInAddress(location)) return false;
+    if (location === primarySavedAddress || location === addressAutoSaveRef.current) return true;
 
-    if (!hasPinnedLocation) {
-      setAddressSaveMessage("Pin your delivery location on the map first.");
-      return;
-    }
-
+    addressAutoSaveRef.current = location;
     setSaveAddressLoading(true);
     try {
       const res = await fetch("/api/user", {
@@ -155,24 +143,24 @@ export default function CheckoutStepper({
         body: JSON.stringify({
           phone,
           customerName: name,
-          deliveryAddress: addressData.location.trim(),
+          deliveryAddress: location,
         }),
       });
       const data = await parseJsonResponse(res);
       if (data.success) {
-        const saved = addressData.location.trim();
-        setSavedAddresses([saved]);
-        setAddressSaveMessage("Address saved. It will be used automatically next time you order.");
-      } else {
-        setAddressSaveMessage(data.error || "Could not save your address. Please try again.");
+        setSavedAddresses([location]);
+        return true;
       }
+      addressAutoSaveRef.current = "";
+      return false;
     } catch (err) {
       console.error("Failed to save checkout address:", err);
-      setAddressSaveMessage("Connection error while saving your address.");
+      addressAutoSaveRef.current = "";
+      return false;
     } finally {
       setSaveAddressLoading(false);
     }
-  };
+  }, [addressData.phone, addressData.location, addressData.name, primarySavedAddress]);
 
   const [appAlert, setAppAlert] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
@@ -209,6 +197,11 @@ export default function CheckoutStepper({
     if (addressData.diningMode === "delivery") {
       if (!hasMapLinkInAddress(addressData.location)) {
         errors.location = "Pin your delivery location on the map.";
+      } else if (deliveryFeeInfo.withinRadius === false) {
+        // Error is already shown once under the map — keep step blocked without a second copy.
+        errors.location = "__delivery_radius__";
+      } else if (deliveryFeeLoading) {
+        errors.location = "Please wait while we calculate your delivery distance.";
       }
     } else if (!addressData.tableNo.trim()) {
       errors.tableNo = "Enter your preferred pickup time.";
@@ -267,10 +260,13 @@ export default function CheckoutStepper({
     coordsFound: false,
     distanceMethod: "bike",
     coordSource: null,
+    withinRadius: true,
+    maxKm: deliveryPricing.maxKm ?? 50,
     routeEmbedUrl: null,
     routeMapLink: null
   });
   const [deliveryFeeLoading, setDeliveryFeeLoading] = useState(false);
+  const [deliveryRadiusError, setDeliveryRadiusError] = useState("");
   const [detailItem, setDetailItem] = useState(null);
   const [detailCartIndex, setDetailCartIndex] = useState(null);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
@@ -339,17 +335,30 @@ export default function CheckoutStepper({
 
   useEffect(() => {
     if (addressData.diningMode !== "delivery" || !addressData.location.trim()) {
-      setDeliveryFeeInfo({ deliveryFee: 0, distanceKm: null, coordsFound: false, distanceMethod: "bike", routeEmbedUrl: null, routeMapLink: null });
+      setDeliveryRadiusError("");
+      setDeliveryFeeInfo({
+        deliveryFee: 0,
+        distanceKm: null,
+        coordsFound: false,
+        distanceMethod: "bike",
+        withinRadius: true,
+        maxKm: deliveryPricing.maxKm ?? 50,
+        routeEmbedUrl: null,
+        routeMapLink: null
+      });
       return;
     }
 
     if (!hasMapLinkInAddress(addressData.location)) {
+      setDeliveryRadiusError("");
       setDeliveryFeeInfo({
         deliveryFee: defaultDeliveryFee,
         distanceKm: null,
         coordsFound: false,
         distanceMethod: "unknown",
         coordSource: null,
+        withinRadius: true,
+        maxKm: deliveryPricing.maxKm ?? 50,
         routeEmbedUrl: null,
         routeMapLink: null
       });
@@ -359,6 +368,7 @@ export default function CheckoutStepper({
 
     let cancelled = false;
     setDeliveryFeeLoading(true);
+    setDeliveryRadiusError("");
 
     const fetchDeliveryFee = async () => {
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -369,16 +379,41 @@ export default function CheckoutStepper({
             body: JSON.stringify({ address: addressData.location })
           });
           const data = await parseJsonResponse(res);
-          if (!cancelled && data.success) {
+          if (cancelled) return;
+
+          if (data.withinRadius === false || (!data.success && data.distanceKm != null && data.maxKm != null && data.distanceKm > data.maxKm)) {
+            setDeliveryFeeInfo({
+              deliveryFee: 0,
+              distanceKm: data.distanceKm,
+              coordsFound: Boolean(data.coordsFound),
+              distanceMethod: data.distanceMethod || "bike",
+              coordSource: data.coordSource || "map_link",
+              withinRadius: false,
+              maxKm: data.maxKm ?? deliveryPricing.maxKm ?? 50,
+              routeEmbedUrl: data.routeEmbedUrl || null,
+              routeMapLink: data.routeMapLink || null
+            });
+            setDeliveryRadiusError(
+              data.error ||
+                `Delivery is available only within ${data.maxKm ?? deliveryPricing.maxKm ?? 50} km of our kitchen.`
+            );
+            setDeliveryFeeLoading(false);
+            return;
+          }
+
+          if (data.success) {
             setDeliveryFeeInfo({
               deliveryFee: data.deliveryFee,
               distanceKm: data.distanceKm,
               coordsFound: data.coordsFound,
               distanceMethod: data.distanceMethod || "bike",
               coordSource: data.coordSource || "map_link",
+              withinRadius: true,
+              maxKm: data.maxKm ?? deliveryPricing.maxKm ?? 50,
               routeEmbedUrl: data.routeEmbedUrl || null,
               routeMapLink: data.routeMapLink || null
             });
+            setDeliveryRadiusError("");
             setDeliveryFeeLoading(false);
             return;
           }
@@ -390,12 +425,15 @@ export default function CheckoutStepper({
 
       if (!cancelled) {
         setDeliveryFeeLoading(false);
+        setDeliveryRadiusError("");
         setDeliveryFeeInfo({
           deliveryFee: defaultDeliveryFee,
           distanceKm: null,
           coordsFound: false,
           distanceMethod: "unknown",
           coordSource: null,
+          withinRadius: true,
+          maxKm: deliveryPricing.maxKm ?? 50,
           routeEmbedUrl: null,
           routeMapLink: null
         });
@@ -407,7 +445,27 @@ export default function CheckoutStepper({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [addressData.location, addressData.diningMode, defaultDeliveryFee]);
+  }, [addressData.location, addressData.diningMode, defaultDeliveryFee, deliveryPricing.maxKm]);
+
+  // Silently save a valid in-radius pin as the default address in user_details
+  useEffect(() => {
+    if (addressData.diningMode !== "delivery") return;
+    if (!canSaveAddress || saveAddressLoading) return;
+    if (deliveryFeeLoading || deliveryFeeInfo.withinRadius === false) return;
+    if (!hasPinnedLocation || deliveryFeeInfo.distanceKm == null) return;
+
+    persistDefaultAddress(addressData.location);
+  }, [
+    addressData.diningMode,
+    addressData.location,
+    canSaveAddress,
+    saveAddressLoading,
+    deliveryFeeLoading,
+    deliveryFeeInfo.withinRadius,
+    deliveryFeeInfo.distanceKm,
+    hasPinnedLocation,
+    persistDefaultAddress
+  ]);
 
   const RESERVE10_MIN = 350;
   const deliveryTimeSlots = useMemo(() => getDeliveryTimeSlots(settings), [settings]);
@@ -772,6 +830,13 @@ export default function CheckoutStepper({
         return;
       }
       setFieldErrors({});
+      if (
+        addressData.diningMode === "delivery" &&
+        hasMapLinkInAddress(addressData.location) &&
+        deliveryFeeInfo.withinRadius !== false
+      ) {
+        persistDefaultAddress(addressData.location);
+      }
     }
     setStep(prev => prev + 1);
   };
@@ -1653,15 +1718,6 @@ export default function CheckoutStepper({
               {addressData.diningMode === "delivery" ? (
                 <div className="input-group span-2 checkout-address-block" data-checkout-field="location">
                   <label>Residence Address</label>
-                  <p className="address-field-hint">
-                    Pin your delivery spot on the map, then tap Save Address once. We&apos;ll load it automatically every time you order.
-                  </p>
-
-                  {primarySavedAddress && hasPinnedLocation && addressData.location === primarySavedAddress && (
-                    <p className="checkout-saved-address-active">
-                      Using your saved address: {getDeliveryDisplayAddress()}
-                    </p>
-                  )}
 
                   {savedAddresses.filter(hasMapLinkInAddress).length > 1 && (
                     <div className="checkout-saved-address-picker">
@@ -1673,7 +1729,6 @@ export default function CheckoutStepper({
                           if (e.target.value) {
                             setAddressData({ ...addressData, location: e.target.value });
                             clearFieldError("location");
-                            setAddressSaveMessage("");
                           }
                         }}
                         className={`checkout-saved-address-select${inputInvalidClass("location")}`}
@@ -1694,51 +1749,32 @@ export default function CheckoutStepper({
                     onChange={(addr) => {
                       setAddressData((prev) => ({ ...prev, location: addr }));
                       clearFieldError("location");
-                      setAddressSaveMessage("");
                     }}
                   />
 
                   {hasPinnedLocation && (
-                    <div className="checkout-save-address-row">
-                      {canSaveAddress ? (
-                        <LoadingButton
-                          type="button"
-                          onClick={handleSaveAddress}
-                          className="btn-secondary btn-compact checkout-save-address-btn"
-                          loading={saveAddressLoading}
-                          loadingText="Saving…"
-                        >
-                          Save Address
-                        </LoadingButton>
-                      ) : (
-                        <p className="checkout-save-address-saved-note">
-                          This address is saved as your default delivery location.
-                        </p>
-                      )}
-                      {addressSaveMessage && (
-                        <p
-                          className={
-                            addressSaveMessage.includes("saved")
-                              ? "checkout-save-address-success"
-                              : "checkout-save-address-error"
-                          }
-                        >
-                          {addressSaveMessage}
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {hasPinnedLocation && (
-                    <p className="checkout-delivery-fee-note">
+                    <p
+                      className="checkout-delivery-fee-note"
+                      style={
+                        deliveryFeeInfo.withinRadius === false
+                          ? { color: "#C62828", fontWeight: 600 }
+                          : undefined
+                      }
+                    >
                       {deliveryFeeLoading
-                        ? "Calculating shortest two-wheeler delivery distance..."
+                        ? "Calculating delivery distance..."
+                        : deliveryFeeInfo.withinRadius === false
+                        ? deliveryRadiusError ||
+                          `Delivery is available only within ${deliveryFeeInfo.maxKm ?? deliveryPricing.maxKm ?? 50} km of our kitchen.`
                         : deliveryDistanceLabel
                         ? `Delivery: ₹${deliveryFeeInfo.deliveryFee} (${deliveryDistanceLabel} — ${deliveryPricingLabel}).`
                         : `Delivery fee: ₹${deliveryFeeInfo.deliveryFee}`}
                     </p>
                   )}
-                  {fieldErrors.location && <p className="field-error-msg">{fieldErrors.location}</p>}
+                  {fieldErrors.location &&
+                    fieldErrors.location !== "__delivery_radius__" && (
+                      <p className="field-error-msg">{fieldErrors.location}</p>
+                    )}
                 </div>
               ) : (
                 <div className="input-group span-2" data-checkout-field="tableNo">

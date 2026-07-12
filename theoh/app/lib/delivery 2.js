@@ -2,6 +2,9 @@
 export const KITCHEN_LAT = 17.385373;
 export const KITCHEN_LNG = 78.37296;
 
+/** Default max service radius from kitchen (km, road distance) */
+export const DEFAULT_MAX_DELIVERY_RADIUS_KM = 50;
+
 /** Same travel mode everywhere: fee calculation, embed map, and external link */
 export const DELIVERY_ROUTE_TRAVEL_MODE = "two-wheeler";
 export const DELIVERY_EMBED_MODE = "two_wheeler";
@@ -254,6 +257,7 @@ export async function getBikeDistanceKm(fromLat, fromLng, toLat, toLng) {
 export async function getDeliveryFeeFromCoordsAsync(lat, lng, pricing = {}) {
   const distanceKm = await getBikeDistanceKm(KITCHEN_LAT, KITCHEN_LNG, lat, lng);
   const baseFee = pricing.baseFee ?? 100;
+  const maxKm = pricing.maxKm ?? DEFAULT_MAX_DELIVERY_RADIUS_KM;
   const routeUrls = buildDeliveryRouteUrls(lat, lng, distanceKm);
 
   if (distanceKm == null) {
@@ -261,14 +265,21 @@ export async function getDeliveryFeeFromCoordsAsync(lat, lng, pricing = {}) {
       distanceKm: null,
       deliveryFee: baseFee,
       distanceMethod: "unknown",
+      withinRadius: true,
+      maxKm,
       ...routeUrls
     };
   }
 
+  const roundedKm = Math.round(distanceKm * 100) / 100;
+  const withinRadius = roundedKm <= maxKm;
+
   return {
-    distanceKm: Math.round(distanceKm * 100) / 100,
-    deliveryFee: calculateDeliveryFee(distanceKm, pricing),
+    distanceKm: roundedKm,
+    deliveryFee: withinRadius ? calculateDeliveryFee(distanceKm, pricing) : 0,
     distanceMethod: "bike",
+    withinRadius,
+    maxKm,
     ...routeUrls
   };
 }

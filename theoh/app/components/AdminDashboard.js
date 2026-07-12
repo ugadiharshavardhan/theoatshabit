@@ -7,8 +7,21 @@ import { lookupAddonCalories } from "../lib/addonCalories";
 import { ADDON_GROUP_CATEGORIES, isAddonGroupCategory } from "../lib/addonHelpers";
 import { BRAND_LOGO, resolveProductImage } from "../lib/productImages";
 import BrandName from "./BrandName";
-import { getCaloriesForSize } from "../lib/productCalories";
-import { normalizeSizePricesInput, extractSizePricesRaw, sanitizeSizePricesInput, extractSizeGramsRaw, isCookiesCategory } from "../lib/productSizes";
+import {
+  normalizeSizeCaloriesInput,
+  sanitizeSizeCaloriesInput,
+  firstSizeCalorie,
+} from "../lib/productCalories";
+import {
+  normalizeSizePricesInput,
+  extractSizePricesRaw,
+  sanitizeSizePricesInput,
+  extractSizeGramsRaw,
+  extractSizeCaloriesRaw,
+  isCookiesCategory,
+  formatVisibleSizePrices,
+  firstSizePrice,
+} from "../lib/productSizes";
 import { normalizeSizeGramsInput, sanitizeSizeGramsInput } from "../lib/productPortions";
 import { getItemBaseName } from "../lib/cartDisplay";
 import { formatOrderNumber } from "../lib/orderNumber";
@@ -307,6 +320,8 @@ export default function AdminDashboard({
           show_in_menu: showInMenu,
           // Menu OFF ⇒ Title OFF in admin UI
           show_section: showInMenu && Boolean(category.show_section),
+          show_calories: category.show_calories !== false,
+          show_grams: category.show_grams !== false,
         };
       })
     );
@@ -379,47 +394,73 @@ export default function AdminDashboard({
     delivery_base_km: "3",
     delivery_base_fee: "100",
     delivery_extra_km_price: "15",
+    delivery_max_km: "50",
     show_calories: "true",
     show_grams: "true"
   });
   const settingsDirtyRef = useRef(false);
 
-  const showCalories = settingsState.show_calories !== "false";
-  const showGrams = settingsState.show_grams !== "false";
+  const handleCategoryDisplayToggle = async (category, field) => {
+    if (field !== "show_calories" && field !== "show_grams") return;
+    const actionKey = `category-visibility-${category.id}-${field}`;
+    if (isActionLoading(actionKey)) return;
 
-  const handleCatalogDisplayToggle = async (key) => {
-    const next = settingsState[key] === "false" ? "true" : "false";
-    setSettingsState((prev) => ({ ...prev, [key]: next }));
-    await executeAction(
-      { action: "settings-update", settings: { [key]: next } },
-      `settings-toggle-${key}`
+    const currentOn = category[field] !== false;
+    const nextValue = !currentOn;
+    const optimistic = { [field]: nextValue };
+    const rollback = { [field]: currentOn };
+
+    setLocalCategories((prev) =>
+      prev.map((entry) =>
+        entry.id === category.id ? { ...entry, ...optimistic } : entry
+      )
     );
+    setActionLoading(actionKey);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "category-visibility",
+          id: category.id,
+          [field]: nextValue,
+        }),
+      });
+      const data = await parseJsonResponse(res);
+      if (!data?.success) {
+        setLocalCategories((prev) =>
+          prev.map((entry) =>
+            entry.id === category.id ? { ...entry, ...rollback } : entry
+          )
+        );
+        alert(data?.error || "Failed to update category display setting.");
+      } else {
+        const updated = data.data || data.category;
+        if (updated) {
+          setLocalCategories((prev) =>
+            prev.map((entry) =>
+              entry.id === category.id
+                ? {
+                    ...entry,
+                    show_calories: updated.show_calories !== false,
+                    show_grams: updated.show_grams !== false,
+                  }
+                : entry
+            )
+          );
+        }
+      }
+    } catch (error) {
+      setLocalCategories((prev) =>
+        prev.map((entry) =>
+          entry.id === category.id ? { ...entry, ...rollback } : entry
+        )
+      );
+      alert(error.message || "Failed to update category display setting.");
+    } finally {
+      setActionLoading(null);
+    }
   };
-
-  const renderCatalogDisplayToggles = () => (
-    <div className="catalog-display-toggles" style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-      <button
-        type="button"
-        className={`catalog-display-toggle ${showCalories ? "is-on" : "is-off"}`}
-        onClick={() => handleCatalogDisplayToggle("show_calories")}
-        disabled={isActionLoading("settings-toggle-show_calories")}
-        aria-pressed={showCalories}
-      >
-        <span className="catalog-display-toggle-label">Calories</span>
-        <span className="catalog-display-toggle-state">{showCalories ? "ON" : "OFF"}</span>
-      </button>
-      <button
-        type="button"
-        className={`catalog-display-toggle ${showGrams ? "is-on" : "is-off"}`}
-        onClick={() => handleCatalogDisplayToggle("show_grams")}
-        disabled={isActionLoading("settings-toggle-show_grams")}
-        aria-pressed={showGrams}
-      >
-        <span className="catalog-display-toggle-label">Grams</span>
-        <span className="catalog-display-toggle-state">{showGrams ? "ON" : "OFF"}</span>
-      </button>
-    </div>
-  );
 
   const configuredTimeSlots = useMemo(
     () =>
@@ -577,6 +618,7 @@ export default function AdminDashboard({
         delivery_base_km: settings.delivery_base_km ?? prev.delivery_base_km,
         delivery_base_fee: settings.delivery_base_fee ?? prev.delivery_base_fee,
         delivery_extra_km_price: settings.delivery_extra_km_price ?? prev.delivery_extra_km_price,
+        delivery_max_km: settings.delivery_max_km ?? prev.delivery_max_km,
         show_calories: settings.show_calories ?? prev.show_calories,
         show_grams: settings.show_grams ?? prev.show_grams
       }));
@@ -912,8 +954,8 @@ export default function AdminDashboard({
       categories.find((c) => String(c.id) === String(productForm.category_id))?.name || "";
     const isCookieItem = isCookiesCategory(selectedCategoryName);
 
-    const priceRaw = String(productForm.sizePricesRaw || productForm.price || "").split(",")[0];
-    const priceNum = parseFloat(sanitizeDecimalInput(priceRaw));
+    const sizePricesRaw = normalizeSizePricesInput(productForm.sizePricesRaw || "");
+    const priceNum = firstSizePrice(sizePricesRaw);
 
     const action = productForm.mode === "create" ? "product-create" : "product-update";
     const payload = {
@@ -921,10 +963,14 @@ export default function AdminDashboard({
       product: {
         category_id: parseInt(productForm.category_id, 10),
         name: productForm.name || "",
-        price: Number.isFinite(priceNum) ? priceNum : 0,
-        sizePricesRaw: normalizeSizePricesInput(productForm.sizePricesRaw || productForm.price || ""),
+        price: priceNum,
+        sizePricesRaw,
         sizeGramsRaw: normalizeSizeGramsInput(productForm.sizeGramsRaw || ""),
-        calories: parseOptionalDecimal(productForm.calories, { integer: true }),
+        sizeCaloriesRaw: normalizeSizeCaloriesInput(productForm.sizeCaloriesRaw || productForm.calories || ""),
+        calories: firstSizeCalorie(
+          productForm.sizeCaloriesRaw || productForm.calories,
+          parseOptionalDecimal(String(productForm.calories || "").split(",")[0], { integer: true })
+        ),
         rating: parseOptionalDecimal(productForm.rating),
         description: productForm.description || "",
         image: productForm.image || "",
@@ -991,10 +1037,7 @@ export default function AdminDashboard({
             in_stock: newStockState,
             quantity: prod.quantity ?? 100,
             subCategory: prod.subCategory || "regular",
-            sizePricesRaw:
-              prod.sizePricesRaw ||
-              prod.sizes?.map((s) => s.price).join(", ") ||
-              String(prod.price ?? ""),
+            sizePricesRaw: prod.sizePricesRaw || "",
             protein: prod.protein,
             carbohydrates: prod.carbohydrates,
             fats: prod.fats,
@@ -1159,6 +1202,14 @@ export default function AdminDashboard({
                     ...entry,
                     show_in_menu: nextMenu,
                     show_section: nextMenu && Boolean(updated.show_section),
+                    show_calories:
+                      updated.show_calories !== undefined
+                        ? updated.show_calories !== false
+                        : entry.show_calories !== false,
+                    show_grams:
+                      updated.show_grams !== undefined
+                        ? updated.show_grams !== false
+                        : entry.show_grams !== false,
                   }
                 : entry
             )
@@ -2570,9 +2621,8 @@ export default function AdminDashboard({
                     style={{ border: "none", background: "transparent", color: "#fff", outline: "none", width: "100%", fontSize: "13px" }}
                   />
                 </div>
-                {renderCatalogDisplayToggles()}
               </div>
-              <button className="btn-primary" onClick={() => { setProductImageUploading(false); setProductForm({ mode: "create", name: "", price: "", sizePricesRaw: "", sizeGramsRaw: "120,180,210", category_id: productCategories[0]?.id || categories.find((c) => !isAddonGroupCategory(c.name))?.id || 1, calories: "", rating: "4.8", description: "", image: "", in_stock: true, quantity: 100, subCategory: "regular", protein: "", carbohydrates: "", fats: "", ingredients: "", serving_size: "", serving_weight_g: "", saturated_fat: "", sugar: "", dietary_fibre: "", sodium_mg: "" }); }}>
+              <button className="btn-primary" onClick={() => { setProductImageUploading(false); setProductForm({ mode: "create", name: "", price: "", sizePricesRaw: "", sizeGramsRaw: "120,180,210", sizeCaloriesRaw: "", category_id: productCategories[0]?.id || categories.find((c) => !isAddonGroupCategory(c.name))?.id || 1, calories: "", rating: "4.8", description: "", image: "", in_stock: true, quantity: 100, subCategory: "regular", protein: "", carbohydrates: "", fats: "", ingredients: "", serving_size: "", serving_weight_g: "", saturated_fat: "", sugar: "", dietary_fibre: "", sodium_mg: "" }); }}>
                 <Plus size={16} /> Add Item
               </button>
             </div>
@@ -2588,8 +2638,8 @@ export default function AdminDashboard({
                       <th>Name</th>
                       <th>Category</th>
                       <th>Size Prices (₹)</th>
-                      {showCalories && <th>Calories</th>}
-                      {showGrams && <th>Grams</th>}
+                      <th>Calories</th>
+                      <th>Grams</th>
                       <th>Show Menu</th>
                       <th>Stock status</th>
                       <th>Actions</th>
@@ -2603,24 +2653,27 @@ export default function AdminDashboard({
                         <td><img src={resolveProductImage(prod.image, prod.categoryName, prod.name)} alt={prod.name} style={{ width: "32px", height: "32px", borderRadius: "4px", objectFit: "cover" }} /></td>
                         <td><strong>{prod.name}</strong></td>
                         <td>{prod.categoryName}</td>
-                        <td>{prod.sizePricesRaw || prod.sizes?.map((s) => s.price).join(", ") || formatPrice(prod?.price)}</td>
-                        {showCalories && (
-                          <td>
-                            {prod.calories} kcal (S)
-                            {prod.calories != null && (
-                              <span className="text-muted" style={{ display: "block", fontSize: "11px" }}>
-                                M: {getCaloriesForSize(prod.calories, "Medium")} · L: {getCaloriesForSize(prod.calories, "Large")}
-                              </span>
-                            )}
-                          </td>
-                        )}
-                        {showGrams && (
-                          <td>
-                            {prod.sizeGramsRaw ||
-                              prod.sizes?.map((s) => s.grams).filter((g) => g != null).join(", ") ||
-                              "—"}
-                          </td>
-                        )}
+                        <td>{formatVisibleSizePrices(prod.sizePricesRaw, prod.sizes, prod.price)}</td>
+                        <td>
+                          {prod.sizeCaloriesRaw ||
+                          (prod.sizes?.some((s) => s.calories != null)
+                            ? prod.sizes.map((s) => s.calories).join(", ")
+                            : null) ||
+                          (prod.calories != null ? String(prod.calories) : null)
+                            ? `${
+                                prod.sizeCaloriesRaw ||
+                                (prod.sizes?.some((s) => s.calories != null)
+                                  ? prod.sizes.map((s) => s.calories).join(", ")
+                                  : String(prod.calories))
+                              } kcal`
+                            : "—"}
+                        </td>
+                        <td>
+                          {prod.sizeGramsRaw ||
+                            prod.serving_weight_g ||
+                            prod.sizes?.map((s) => s.grams).filter((g) => g != null).join(", ") ||
+                            "—"}
+                        </td>
                         <td>
                           <button
                             type="button"
@@ -2650,8 +2703,17 @@ export default function AdminDashboard({
                               mode: "edit",
                               id: prod.id,
                               ...prod,
-                              sizePricesRaw: prod.sizePricesRaw || prod.sizes?.map((s) => s.price).join(", ") || String(prod.price ?? ""),
-                              sizeGramsRaw: prod.sizeGramsRaw || prod.sizes?.map((s) => s.grams).filter(Boolean).join(", ") || extractSizeGramsRaw(prod.description || "") || "200,300,400",
+                              sizePricesRaw: prod.sizePricesRaw || "",
+                              sizeGramsRaw: prod.sizeGramsRaw || prod.sizes?.map((s) => s.grams).filter(Boolean).join(", ") || extractSizeGramsRaw(prod.description || "") || "",
+                              sizeCaloriesRaw:
+                                prod.sizeCaloriesRaw ||
+                                prod.sizes?.map((s) => s.calories).filter((c) => c != null).join(", ") ||
+                                extractSizeCaloriesRaw(prod.description || "") ||
+                                "",
+                              calories:
+                                prod.sizeCaloriesRaw ||
+                                prod.sizes?.map((s) => s.calories).filter((c) => c != null).join(", ") ||
+                                (prod.calories != null ? String(prod.calories) : ""),
                               quantity: prod.quantity ?? 100,
                               protein: prod.protein ?? "",
                               carbohydrates: prod.carbohydrates ?? "",
@@ -2703,7 +2765,7 @@ export default function AdminDashboard({
                           }
                         />
                         <small style={{ display: "block", marginTop: "6px", color: "rgba(255,255,255,0.45)", fontSize: "11px" }}>
-                          Enter three comma-separated prices for Small, Medium, and Large.
+                          Leave blank to clear all prices (no Small/Medium/Large shown). Use 0 or empty slots to hide a size (e.g. 90,0,150). Only prices of 1+ are saved and shown.
                         </small>
                       </div>
                       <div className="input-group">
@@ -2736,19 +2798,37 @@ export default function AdminDashboard({
                         </select>
                       </div>
                       <div className="input-group">
-                        <label>Calories — Small size (Medium +30, Large +45)</label>
+                        <label>Calories — Small, Medium, Large (kcal)</label>
                         <input
                           type="text"
                           inputMode="decimal"
                           autoComplete="off"
-                          value={productForm.calories}
-                          onChange={(e) =>
+                          placeholder="e.g. 320,380,420"
+                          value={productForm.sizeCaloriesRaw ?? productForm.calories ?? ""}
+                          onChange={(e) => {
+                            const next = sanitizeSizeCaloriesInput(e.target.value);
                             setProductForm({
                               ...productForm,
-                              calories: sanitizeDecimalInput(e.target.value),
+                              sizeCaloriesRaw: next,
+                              calories: next,
+                            });
+                          }}
+                          onBlur={() =>
+                            setProductForm((prev) => {
+                              const normalized = normalizeSizeCaloriesInput(
+                                prev.sizeCaloriesRaw || prev.calories
+                              );
+                              return {
+                                ...prev,
+                                sizeCaloriesRaw: normalized,
+                                calories: normalized,
+                              };
                             })
                           }
                         />
+                        <small style={{ display: "block", marginTop: "6px", color: "rgba(255,255,255,0.45)", fontSize: "11px" }}>
+                          Enter three comma-separated calorie values for Small, Medium, and Large. No automatic offsets.
+                        </small>
                       </div>
                     </div>
                     <div className="form-row">
@@ -2996,7 +3076,7 @@ export default function AdminDashboard({
             {filteredCategoriesList.length === 0 ? (
               renderEmptyState("No categories found")
             ) : (
-              <div className="table-responsive glass-effect" style={{ borderRadius: "8px", maxWidth: "920px" }}>
+              <div className="table-responsive glass-effect" style={{ borderRadius: "8px", maxWidth: "1100px" }}>
                 <table className="console-custom-table">
                   <thead>
                     <tr>
@@ -3004,6 +3084,8 @@ export default function AdminDashboard({
                       <th>Category Name</th>
                       <th>Category Title</th>
                       <th>Show Menu</th>
+                      <th>Calories</th>
+                      <th>Grams</th>
                       <th>Actions</th>
                     </tr>
                   </thead>
@@ -3012,6 +3094,8 @@ export default function AdminDashboard({
                       const showInMenu = c.show_in_menu !== false;
                       // Menu OFF ⇒ Title always shows OFF in admin
                       const showSection = showInMenu && Boolean(c.show_section);
+                      const showCalories = c.show_calories !== false;
+                      const showGrams = c.show_grams !== false;
                       return (
                       <tr key={c.id}>
                         <td>{c.id}</td>
@@ -3051,6 +3135,32 @@ export default function AdminDashboard({
                           >
                             <span className="catalog-display-toggle-label">Menu</span>
                             <span className="catalog-display-toggle-state">{showInMenu ? "ON" : "OFF"}</span>
+                          </button>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className={`catalog-display-toggle ${showCalories ? "is-on" : "is-off"}`}
+                            onClick={() => handleCategoryDisplayToggle(c, "show_calories")}
+                            disabled={isActionLoading(`category-visibility-${c.id}-show_calories`)}
+                            aria-pressed={showCalories}
+                            title="ON = show calories for items in this category on the storefront"
+                          >
+                            <span className="catalog-display-toggle-label">Calories</span>
+                            <span className="catalog-display-toggle-state">{showCalories ? "ON" : "OFF"}</span>
+                          </button>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className={`catalog-display-toggle ${showGrams ? "is-on" : "is-off"}`}
+                            onClick={() => handleCategoryDisplayToggle(c, "show_grams")}
+                            disabled={isActionLoading(`category-visibility-${c.id}-show_grams`)}
+                            aria-pressed={showGrams}
+                            title="ON = show grams for items in this category on the storefront"
+                          >
+                            <span className="catalog-display-toggle-label">Grams</span>
+                            <span className="catalog-display-toggle-state">{showGrams ? "ON" : "OFF"}</span>
                           </button>
                         </td>
                         <td>
@@ -3107,7 +3217,6 @@ export default function AdminDashboard({
                     style={{ border: "none", background: "transparent", color: "#fff", outline: "none", width: "100%", fontSize: "13px" }}
                   />
                 </div>
-                {renderCatalogDisplayToggles()}
                 <select
                   value={addonCategoryFilter}
                   onChange={(e) => setAddonCategoryFilter(e.target.value)}
@@ -3192,8 +3301,8 @@ export default function AdminDashboard({
                       <th>Category</th>
                       <th>Addon Name</th>
                       <th>Price Upgrade</th>
-                      {showGrams && <th>Portion</th>}
-                      {showCalories && <th>Calories / 100g</th>}
+                      <th>Portion</th>
+                      <th>Calories / 100g</th>
                       <th>Show</th>
                       <th>Actions</th>
                     </tr>
@@ -3223,8 +3332,8 @@ export default function AdminDashboard({
                           </td>
                           <td><strong>{add.name}</strong></td>
                           <td>+₹{formatPrice(add?.price)}</td>
-                          {showGrams && <td>{add.grams != null ? `${add.grams}g` : "30g"}</td>}
-                          {showCalories && <td>{add.calories != null ? `${parseFloat(add.calories)} kcal` : "—"}</td>}
+                          <td>{add.grams != null ? `${add.grams}g` : "30g"}</td>
+                          <td>{add.calories != null ? `${parseFloat(add.calories)} kcal` : "—"}</td>
                           <td>
                             <button
                               type="button"
@@ -4229,7 +4338,7 @@ export default function AdminDashboard({
               </div>
 
               <h5 style={{ margin: "25px 0 15px 0", color: "#ffffff", fontSize: "14px" }}>Delivery Distance Pricing (INR)</h5>
-              <div className="form-row-four" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "15px", marginBottom: "20px" }}>
+              <div className="form-row-four" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: "15px", marginBottom: "20px" }}>
                 <div className="input-group">
                   <label>Base Distance (km)</label>
                   <input type="text" inputMode="decimal" className="decimal-input" value={settingsState.delivery_base_km} onChange={(e) => updateSettingsField("delivery_base_km", sanitizeDecimalInput(e.target.value))} required />
@@ -4244,6 +4353,11 @@ export default function AdminDashboard({
                   <label>Extra Price per km (₹)</label>
                   <input type="text" inputMode="decimal" className="decimal-input" value={settingsState.delivery_extra_km_price} onChange={(e) => updateSettingsField("delivery_extra_km_price", sanitizeDecimalInput(e.target.value))} required />
                   <p style={{ fontSize: "11px", color: "rgba(255,255,255,0.5)", marginTop: "6px" }}>Added for each km beyond base distance</p>
+                </div>
+                <div className="input-group">
+                  <label>Max Delivery Radius (km)</label>
+                  <input type="text" inputMode="decimal" className="decimal-input" value={settingsState.delivery_max_km} onChange={(e) => updateSettingsField("delivery_max_km", sanitizeDecimalInput(e.target.value))} required />
+                  <p style={{ fontSize: "11px", color: "rgba(255,255,255,0.5)", marginTop: "6px" }}>Orders beyond this distance are blocked</p>
                 </div>
               </div>
 

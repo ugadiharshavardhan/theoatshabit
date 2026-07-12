@@ -24,16 +24,27 @@ async function loadSettingsMap() {
 
 async function resolveDeliveryFeeForAddress(deliveryAddress, settings) {
   if (!deliveryAddress || isTakeawayAddress(deliveryAddress)) {
-    return 0;
+    return { deliveryFee: 0, withinRadius: true, distanceKm: 0, maxKm: null };
   }
 
   const pricing = getDeliveryPricingSettings(settings);
   const coords = await resolveDeliveryCoords(deliveryAddress);
   if (coords) {
-    return (await getDeliveryFeeFromCoordsAsync(coords.lat, coords.lng, pricing)).deliveryFee;
+    const result = await getDeliveryFeeFromCoordsAsync(coords.lat, coords.lng, pricing);
+    return {
+      deliveryFee: result.deliveryFee,
+      withinRadius: result.withinRadius !== false,
+      distanceKm: result.distanceKm,
+      maxKm: result.maxKm ?? pricing.maxKm
+    };
   }
 
-  return pricing.baseFee;
+  return {
+    deliveryFee: pricing.baseFee,
+    withinRadius: true,
+    distanceKm: null,
+    maxKm: pricing.maxKm
+  };
 }
 
 export async function buildCheckoutQuote(body) {
@@ -89,11 +100,20 @@ export async function buildCheckoutQuote(body) {
     }
   }
 
-  const activeDeliveryFee = await resolveDeliveryFeeForAddress(deliveryAddress, settings);
+  const deliveryResult = await resolveDeliveryFeeForAddress(deliveryAddress, settings);
+  if (deliveryResult.withinRadius === false) {
+    const maxKm = deliveryResult.maxKm ?? 50;
+    return {
+      success: false,
+      error: `Delivery is available only within ${maxKm} km of our kitchen. Your location is about ${deliveryResult.distanceKm} km away.`,
+      status: 400
+    };
+  }
+
   const totals = calculateOrderTotals({
     subtotal: validation.calculatedSubtotal,
     settings,
-    deliveryFee: activeDeliveryFee,
+    deliveryFee: deliveryResult.deliveryFee,
     promoDiscountVal,
     coinDiscountVal
   });

@@ -3,10 +3,10 @@
 import { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Plus, Minus, ChevronRight, ChevronLeft, ShoppingBag } from "lucide-react";
-import { DEFAULT_SIZE_LABEL } from "../lib/productSizes";
+import { DEFAULT_SIZE_LABEL, buildCustomizeSizeOptions, getCustomizeAddonUnitPrice, getAddonUnitLabel } from "../lib/productSizes";
 import { getCaloriesForSize, getAddonServingCalories, ADDON_PORTION_GRAMS } from "../lib/productCalories";
 import { lookupAddonCalories } from "../lib/addonCalories";
-import { computeAddonsTotal, getAddonQuantity, groupAddonsByCategory } from "../lib/addonHelpers";
+import { computeAddonsTotal, getAddonQuantity, groupAddonsByCategory, canIncrementAddon, isAddonBlocked, isSingleSelectAddonCategory, getAddonCategoryQuantityLimit, getSelectedQtyInCategory, getAddonCategoryHint } from "../lib/addonHelpers";
 import { resolveProductImage } from "../lib/productImages";
 import SafeImage from "./SafeImage";
 import { useOverlayBack, dismissOverlayHistory } from "../lib/overlayHistory";
@@ -36,16 +36,28 @@ export default function BowlBuilderModal({
   const [quantity, setQuantity] = useState(1);
   const [selectedAddons, setSelectedAddons] = useState([]);
   const [mainImage, setMainImage] = useState(resolveProductImage(item.image, item.category, item.name));
-
-  const sizes = Array.isArray(item.sizes) && item.sizes.length > 0
-    ? item.sizes
-    : [{ label: DEFAULT_SIZE_LABEL, price: parseFloat(item.price) || 0 }];
-  const [selectedSize, setSelectedSize] = useState(sizes[0]);
+  const [selectedSizeLabel, setSelectedSizeLabel] = useState(
+    cartLine?.sizeLabel === "Large" || initialSizeLabel === "Large" ? "Large" : "Medium"
+  );
 
   const isEditing = cartLine != null && typeof onUpdateCartLine === "function";
 
   const addonsList = item.addons || [];
   const addonGroups = useMemo(() => groupAddonsByCategory(addonsList), [addonsList]);
+
+  const sizes = useMemo(() => {
+    const raw =
+      Array.isArray(item.sizes) && item.sizes.length > 0
+        ? item.sizes
+        : [{ label: DEFAULT_SIZE_LABEL, price: parseFloat(item.price) || 0 }];
+    return buildCustomizeSizeOptions(item, raw);
+  }, [item]);
+
+  const selectedSize =
+    sizes.find((s) => s.label === selectedSizeLabel) || sizes[0] || {
+      label: "Medium",
+      price: 0,
+    };
 
   const steps = useMemo(() => {
     return [
@@ -58,34 +70,81 @@ export default function BowlBuilderModal({
   useEffect(() => {
     setQuantity(cartLine?.quantity ?? 1);
     setSelectedAddons(
-      (cartLine?.selectedAddons || []).map((addon) => ({
-        ...resolveAddon(addon),
-        quantity: Math.max(1, getAddonQuantity(addon) || 1)
-      }))
+      (cartLine?.selectedAddons || []).map((addon) => {
+        const resolved = resolveAddon(addon);
+        const basePrice = Number(addon.basePrice ?? addon.price) || 0;
+        const sizeLabel = cartLine?.sizeLabel || initialSizeLabel || "Medium";
+        return {
+          ...resolved,
+          basePrice,
+          price: getCustomizeAddonUnitPrice(
+            { ...resolved, basePrice, category: addon.category || addon.categoryName },
+            sizeLabel
+          ),
+          quantity: Math.max(1, getAddonQuantity(addon) || 1),
+        };
+      })
     );
     setMainImage(resolveProductImage(item.image, item.category, item.name));
-    
-    const sizeOptions = Array.isArray(item.sizes) && item.sizes.length > 0
-      ? item.sizes
-      : [{ label: DEFAULT_SIZE_LABEL, price: parseFloat(item.price) || 0 }];
     const preferredLabel = cartLine?.sizeLabel || initialSizeLabel;
-    const matchedSize = preferredLabel
-      ? sizeOptions.find((s) => s.label === preferredLabel) || sizeOptions[0]
-      : sizeOptions[0];
-    setSelectedSize(matchedSize);
+    setSelectedSizeLabel(preferredLabel === "Large" ? "Large" : "Medium");
   }, [item, cartLine, initialSizeLabel]);
+
+  useEffect(() => {
+    setSelectedAddons((prev) =>
+      prev.map((addon) => {
+        const basePrice = Number(addon.basePrice ?? addon.price) || 0;
+        return {
+          ...addon,
+          basePrice,
+          price: getCustomizeAddonUnitPrice({ ...addon, basePrice }, selectedSizeLabel),
+        };
+      })
+    );
+  }, [selectedSizeLabel]);
 
   const getSelectedQty = (addonName) => {
     const match = selectedAddons.find((entry) => entry.name === addonName);
     return getAddonQuantity(match);
   };
 
-  const setAddonQuantity = (addon, nextQty) => {
-    const resolved = resolveAddon(addon);
-    const qty = Math.max(0, Math.min(99, parseInt(nextQty, 10) || 0));
+  const setAddonQuantity = (addon, nextQty, categoryName = "") => {
+    const cat = categoryName || addon.category || addon.categoryName || "";
+    const catalogPrice = Number(addon.basePrice ?? addon.price) || 0;
+    const resolved = {
+      ...resolveAddon(addon),
+      category: cat,
+      categoryName: cat,
+      basePrice: catalogPrice,
+      price: getCustomizeAddonUnitPrice(
+        { ...addon, basePrice: catalogPrice, category: cat, categoryName: cat },
+        selectedSizeLabel
+      ),
+    };
+    let qty = Math.max(0, Math.min(99, parseInt(nextQty, 10) || 0));
+
     setSelectedAddons((prev) => {
+      const currentQty = prev.find((entry) => entry.name === resolved.name)?.quantity || 0;
       const without = prev.filter((entry) => entry.name !== resolved.name);
+
       if (qty <= 0) return without;
+
+      if (qty > currentQty && !canIncrementAddon(resolved, prev, cat)) {
+        return prev;
+      }
+
+      if (isSingleSelectAddonCategory(cat)) {
+        qty = 1;
+      }
+
+      const limit = getAddonCategoryQuantityLimit(cat);
+      if (limit != null) {
+        const othersTotal = getSelectedQtyInCategory(without, cat);
+        const maxForThis = Math.max(0, limit - othersTotal);
+        qty = Math.min(qty, maxForThis);
+        if (qty <= 0) return without;
+      }
+
       return [...without, { ...resolved, quantity: qty }];
     });
   };
@@ -94,7 +153,9 @@ export default function BowlBuilderModal({
   const finalPrice = (selectedSize.price + addonsTotal) * quantity;
   const availableQty = item.stockQuantity != null ? parseInt(item.stockQuantity, 10) : item.quantity != null ? parseInt(item.quantity, 10) : null;
   const inStock = (availableQty == null || availableQty > 0) && item.inStock !== false && item.in_stock !== false;
-  const selectedCalories = selectedSize.calories ?? getCaloriesForSize(item.calories, selectedSize.label);
+  const selectedCalories =
+    selectedSize.calories ??
+    getCaloriesForSize(item.calories, selectedSize.label, item.sizeCaloriesRaw);
 
   const handleClose = () => {
     onClose();
@@ -200,17 +261,21 @@ export default function BowlBuilderModal({
               {currentStepData.id === "size" && (
                 <div className="builder-size-step">
                   <h3>Choose Your Base Size</h3>
-                  <div className="builder-size-grid">
+                  <p className="details-size-customize-note">
+                    Large adds ₹15 to each oat base price.
+                  </p>
+                  <div className="builder-size-grid details-size-options details-size-options-customize">
                     {sizes.map(sizeOption => {
-                      const cals = sizeOption.calories ?? getCaloriesForSize(item.calories, sizeOption.label);
+                      const cals =
+                        sizeOption.calories ??
+                        getCaloriesForSize(item.calories, sizeOption.label, item.sizeCaloriesRaw);
                       return (
                         <button
                           key={sizeOption.label}
-                          className={`builder-size-card ${selectedSize.label === sizeOption.label ? "active" : ""}`}
-                          onClick={() => setSelectedSize(sizeOption)}
+                          className={`builder-size-card details-size-btn-label-only ${selectedSize.label === sizeOption.label ? "active" : ""}`}
+                          onClick={() => setSelectedSizeLabel(sizeOption.label)}
                         >
                           <span className="size-label">{sizeOption.label}</span>
-                          <span className="size-price">₹{Number(sizeOption.price).toFixed(0)}</span>
                           <span className="size-meta">
                             {sizeOption.grams && `${sizeOption.grams}g`} 
                             {cals && sizeOption.grams && ' · '} 
@@ -226,26 +291,71 @@ export default function BowlBuilderModal({
               {currentStepData.items && (
                 <div className="builder-addon-step">
                   <h3>Add {currentStepData.label}</h3>
+                  {getAddonCategoryHint(currentStepData.label) && (
+                    <p className="addon-group-hint">
+                      {getAddonCategoryHint(currentStepData.label)}
+                      {getAddonCategoryQuantityLimit(currentStepData.label) != null
+                        ? ` (${getSelectedQtyInCategory(selectedAddons, currentStepData.label)}/${getAddonCategoryQuantityLimit(currentStepData.label)} selected)`
+                        : ""}
+                    </p>
+                  )}
                   <div className="builder-addon-grid">
                     {currentStepData.items.map(addon => {
-                      const resolved = resolveAddon(addon);
+                      const catalogPrice = Number(addon.price) || 0;
+                      const resolved = resolveAddon({
+                        ...addon,
+                        category: currentStepData.label,
+                        categoryName: currentStepData.label,
+                        basePrice: catalogPrice,
+                        price: catalogPrice,
+                      });
                       const selectedQty = getSelectedQty(addon.name);
                       const isSelected = selectedQty > 0;
+                      const blocked = isAddonBlocked(resolved, selectedAddons, currentStepData.label);
+                      const canAddMore = canIncrementAddon(resolved, selectedAddons, currentStepData.label);
+                      const displayPrice = getCustomizeAddonUnitPrice(
+                        {
+                          ...resolved,
+                          basePrice: catalogPrice,
+                          category: currentStepData.label,
+                          categoryName: currentStepData.label,
+                        },
+                        selectedSizeLabel
+                      );
+                      const addonUnit = getAddonUnitLabel(addon);
                       return (
-                        <div key={addon.id || addon.name} className={`builder-addon-card ${isSelected ? "selected" : ""}`}>
+                        <div
+                          key={addon.id || addon.name}
+                          className={`builder-addon-card ${isSelected ? "selected" : ""}${
+                            blocked && !isSelected ? " addon-card-blocked" : ""
+                          }`}
+                        >
                           <div className="addon-info">
                             <span className="addon-name">{addon.name}</span>
-                            <span className="addon-price">+₹{Number(addon.price).toFixed(0)}</span>
+                            <span className="addon-price">
+                              {addonUnit
+                                ? `+₹${Number(displayPrice).toFixed(0)} / ${addonUnit}`
+                                : `+₹${Number(displayPrice).toFixed(0)}`}
+                            </span>
                           </div>
                           
                           {isSelected ? (
                             <div className="addon-qty-selector">
-                              <button onClick={() => setAddonQuantity(resolved, selectedQty - 1)}><Minus size={14} /></button>
+                              <button onClick={() => setAddonQuantity({ ...resolved, basePrice: catalogPrice, price: catalogPrice }, selectedQty - 1, currentStepData.label)}><Minus size={14} /></button>
                               <span>{selectedQty}</span>
-                              <button onClick={() => setAddonQuantity(resolved, selectedQty + 1)}><Plus size={14} /></button>
+                              <button
+                                disabled={!canAddMore}
+                                onClick={() => setAddonQuantity({ ...resolved, basePrice: catalogPrice, price: catalogPrice }, selectedQty + 1, currentStepData.label)}
+                              >
+                                <Plus size={14} />
+                              </button>
                             </div>
                           ) : (
-                            <button className="addon-add-btn" onClick={() => setAddonQuantity(resolved, 1)}>
+                            <button
+                              className="addon-add-btn"
+                              disabled={blocked}
+                              onClick={() => setAddonQuantity({ ...resolved, basePrice: catalogPrice, price: catalogPrice }, 1, currentStepData.label)}
+                            >
                               <Plus size={16} /> Add
                             </button>
                           )}

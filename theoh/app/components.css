@@ -629,7 +629,7 @@
     padding: 14px !important;
   }
   .card-description {
-    -webkit-line-clamp: 2;
+    -webkit-line-clamp: 3;
     font-size: 0.78rem;
   }
 }
@@ -773,16 +773,44 @@
   color: var(--text-gray);
 }
 
+.card-description-block {
+  margin-bottom: 20px;
+  flex-grow: 1;
+}
+
 .card-description {
   font-size: 0.85rem;
   color: var(--text-gray);
   line-height: 1.5;
-  margin-bottom: 20px;
-  flex-grow: 1;
+  margin: 0;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+.card-description-more {
+  display: inline-block;
+  margin-top: 4px;
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--primary-brand);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.card-description-more:hover {
+  opacity: 0.8;
+}
+
+.details-size-btn-label-only {
+  justify-content: center;
+  min-height: 52px;
 }
 
 .card-footer {
@@ -1627,6 +1655,20 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 24px;
+  width: 100%;
+}
+
+.details-size-options-count-1 {
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+}
+
+.details-size-options-count-2,
+.details-size-options-customize {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.details-size-options-count-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .details-size-btn {
@@ -1640,6 +1682,7 @@
   background: rgba(255, 255, 255, 0.6);
   cursor: pointer;
   transition: all 0.2s ease;
+  min-width: 0;
 }
 
 .details-size-btn span {
@@ -1654,6 +1697,19 @@
   font-family: var(--font-price);
   font-size: 1rem;
   color: var(--primary-brand);
+}
+
+.details-size-btn strong.details-size-extra {
+  font-size: 0.78rem;
+  text-align: center;
+  line-height: 1.25;
+}
+
+.details-size-customize-note {
+  margin: -12px 0 20px;
+  font-size: 0.72rem;
+  color: var(--text-gray);
+  line-height: 1.4;
 }
 
 .details-size-options-price-only {
@@ -1886,10 +1942,17 @@
     font-size: 0.65rem !important;
     margin-bottom: 4px !important;
   }
+  .menu-card-wrapper .card-description-block {
+    margin-bottom: 6px !important;
+  }
   .menu-card-wrapper .card-description {
     font-size: 0.68rem !important;
-    margin-bottom: 6px !important;
-    -webkit-line-clamp: 1 !important;
+    margin-bottom: 0 !important;
+    -webkit-line-clamp: 3 !important;
+  }
+  .menu-card-wrapper .card-description-more {
+    font-size: 0.65rem !important;
+    margin-top: 2px !important;
   }
   .menu-card-wrapper .card-footer {
     padding-top: 6px !important;
@@ -2036,6 +2099,36 @@
   text-transform: uppercase;
   color: rgba(1, 30, 2, 0.65);
   font-weight: 700;
+}
+
+.addon-group-limit {
+  letter-spacing: 0.02em;
+  text-transform: none;
+  font-weight: 600;
+  color: rgba(1, 30, 2, 0.45);
+  font-size: 0.72rem;
+}
+
+.addon-group-hint {
+  margin: -4px 0 10px;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: rgba(1, 30, 2, 0.55);
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.addon-card.addon-card-blocked,
+.builder-addon-card.addon-card-blocked {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.addon-qty-btn:disabled,
+.addon-add-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .addon-qty-selector {
@@ -2352,6 +2445,30 @@
     margin-bottom: 8px;
     width: 100%;
     max-width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .product-details-overlay .details-size-options-count-1 {
+    grid-template-columns: repeat(1, minmax(0, 1fr));
+  }
+
+  .product-details-overlay .details-size-options-count-2,
+  .product-details-overlay .details-size-options-customize {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .product-details-overlay .details-size-options-count-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .product-details-overlay .details-size-customize-note {
+    margin: -4px 0 10px;
+    font-size: 0.58rem;
+  }
+
+  .product-details-overlay .details-size-btn strong.details-size-extra {
+    font-size: 0.55rem;
   }
 
   .product-details-overlay .customization-section,

@@ -183,7 +183,7 @@ export default function CartPage() {
       price: parseFloat(unitPrice),
       sizeLabel,
       portionGrams,
-      calories: overrides.calories ?? matchedSize?.calories ?? getCaloriesForSize(item.calories, sizeLabel),
+      calories: overrides.calories ?? matchedSize?.calories ?? getCaloriesForSize(item.calories, sizeLabel, item.sizeCaloriesRaw),
       selectedAddons,
       addonsTotal: computeAddonsTotal(selectedAddons),
       image: resolveProductImage(
