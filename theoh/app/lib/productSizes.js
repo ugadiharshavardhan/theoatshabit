@@ -4,6 +4,8 @@ export const DEFAULT_SIZE_LABEL = "Small";
 
 /** Cookies / Bread & Butter / single-price items — hide Small/Medium/Large labels. */
 export function shouldHideSizeQuantityLabel(item) {
+  // Customize bowls always show Medium + Large chooser labels.
+  if (isCustomizeBowlItem(item)) return false;
   if (isCookiesCategory(item) || isBreadsCategory(item)) return true;
   if (item?.hideSizeLabel) return true;
   const sizes = Array.isArray(item?.sizes) ? item.sizes : null;
@@ -326,6 +328,51 @@ export function buildCustomizeSizeOptions(item, sizes = []) {
     source.find((s) => String(s.label).toLowerCase() === "large") ||
     mediumSource;
 
+  // When priced sizes were stripped (customize bowls have no bowl price),
+  // still resolve Medium/Large grams + calories from admin size meta.
+  const gramsRaw = item?.sizeGramsRaw || "";
+  const caloriesRaw = item?.sizeCaloriesRaw || item?.calories || "";
+  const mediumGrams =
+    mediumSource.grams ??
+    (gramsRaw
+      ? (() => {
+          const parts = String(gramsRaw).split(",").map((p) => parseInt(String(p).trim(), 10));
+          return Number.isFinite(parts[1]) && parts[1] > 0
+            ? parts[1]
+            : Number.isFinite(parts[0]) && parts[0] > 0
+              ? parts[0]
+              : undefined;
+        })()
+      : undefined);
+  const largeGrams =
+    largeSource.grams ??
+    (gramsRaw
+      ? (() => {
+          const parts = String(gramsRaw).split(",").map((p) => parseInt(String(p).trim(), 10));
+          return Number.isFinite(parts[2]) && parts[2] > 0
+            ? parts[2]
+            : mediumGrams;
+        })()
+      : undefined);
+  const mediumCalories =
+    mediumSource.calories ??
+    (caloriesRaw
+      ? (() => {
+          const parts = String(caloriesRaw).split(",").map((p) => parseFloat(String(p).trim()));
+          const pick = Number.isFinite(parts[1]) ? parts[1] : parts[0];
+          return Number.isFinite(pick) ? Math.round(pick) : undefined;
+        })()
+      : undefined);
+  const largeCalories =
+    largeSource.calories ??
+    (caloriesRaw
+      ? (() => {
+          const parts = String(caloriesRaw).split(",").map((p) => parseFloat(String(p).trim()));
+          const pick = Number.isFinite(parts[2]) ? parts[2] : mediumCalories;
+          return Number.isFinite(pick) ? Math.round(pick) : undefined;
+        })()
+      : undefined);
+
   return [
     {
       ...mediumSource,
@@ -333,6 +380,8 @@ export function buildCustomizeSizeOptions(item, sizes = []) {
       price: 0,
       hidePrice: true,
       priceMode: "label-only",
+      ...(mediumGrams != null ? { grams: mediumGrams } : {}),
+      ...(mediumCalories != null ? { calories: mediumCalories } : {}),
     },
     {
       ...largeSource,
@@ -342,6 +391,8 @@ export function buildCustomizeSizeOptions(item, sizes = []) {
       priceMode: "label-only",
       appliesOatBaseExtra: true,
       oatBaseExtraEach: CUSTOMIZE_LARGE_OAT_BASE_EXTRA,
+      ...(largeGrams != null ? { grams: largeGrams } : {}),
+      ...(largeCalories != null ? { calories: largeCalories } : {}),
     },
   ];
 }

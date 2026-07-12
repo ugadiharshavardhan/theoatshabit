@@ -332,7 +332,9 @@ export default function ProductDetailsModal({
                       sizes.length,
                       1
                     )}${
-                      shouldHideSizeQuantityLabel(item) || sizes.length <= 1 ? " details-size-options-price-only" : ""
+                      !isCustomize && (shouldHideSizeQuantityLabel(item) || sizes.length <= 1)
+                        ? " details-size-options-price-only"
+                        : ""
                     }${isCustomize ? " details-size-options-customize" : ""}`}
                   >
                     {sizes.map((sizeOption) => {

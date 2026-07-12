@@ -105,11 +105,13 @@ export default function MenuCard({
       <div key={sizeOption.label} className="menu-card-carted-size-row">
         <div className="menu-card-carted-size-info">
           {!hideSizeLabel && <span className="menu-size-label">{sizeOption.label}</span>}
-          <span className="menu-size-price">
-            {unitLabel
-              ? `₹${Number(sizeOption.price || 0).toFixed(0)} / ${unitLabel}`
-              : `₹${Number(sizeOption.price || 0).toFixed(0)}`}
-          </span>
+          {!isCustomize && (
+            <span className="menu-size-price">
+              {unitLabel
+                ? `₹${Number(sizeOption.price || 0).toFixed(0)} / ${unitLabel}`
+                : `₹${Number(sizeOption.price || 0).toFixed(0)}`}
+            </span>
+          )}
         </div>
         <div className="card-qty-selector card-qty-selector-compact">
           <button
