@@ -2416,9 +2416,6 @@ a.footer-contact-location:hover {
   overflow: hidden;
   opacity: 1;
   visibility: visible;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  user-select: none;
   transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -2594,22 +2591,6 @@ a.footer-contact-location:hover {
 .splash-brand-telugu.active {
   opacity: 1;
   transform: translateY(0);
-}
-
-.splash-tap-enter {
-  margin: 18px 0 0;
-  font-family: var(--font-action, var(--font-body));
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.92);
-  animation: splash-tap-pulse 1.4s ease-in-out infinite;
-}
-
-@keyframes splash-tap-pulse {
-  0%, 100% { opacity: 0.55; transform: translateY(0); }
-  50% { opacity: 1; transform: translateY(-2px); }
 }
 
 @keyframes splash-spin {

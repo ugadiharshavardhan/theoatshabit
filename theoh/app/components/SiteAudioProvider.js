@@ -5,9 +5,9 @@ import { usePathname } from "next/navigation";
 import { getHeroAudioUrl } from "../lib/heroMedia";
 import { parseJsonResponse } from "../lib/fetchJson";
 
-const MUTE_SESSION_KEY = "theoh_hero_audio_muted_session";
+/** User mute via navbar only. Default unmuted so music autoplays. */
+const MUTE_STORAGE_KEY = "theoh_hero_audio_muted_v5";
 const AUDIO_URL_CACHE_KEY = "theoh_hero_audio_url_v1";
-const UNLOCK_EVENT = "theoh-unlock-audio";
 
 const SiteAudioContext = createContext({
   audioUrl: "",
@@ -16,7 +16,6 @@ const SiteAudioContext = createContext({
   isPlaying: false,
   toggleMute: () => {},
   setMuted: () => {},
-  unlockAndPlay: async () => false,
   bootstrapped: false,
 });
 
@@ -24,31 +23,19 @@ export function useSiteAudio() {
   return useContext(SiteAudioContext);
 }
 
-/** Call from splash / any first user gesture to start music. */
-export function requestSiteAudioUnlock() {
-  if (typeof window === "undefined") return;
-  window.dispatchEvent(new CustomEvent(UNLOCK_EVENT));
-}
-
-function readSessionMuted() {
+function readStoredMuted() {
   try {
-    return sessionStorage.getItem(MUTE_SESSION_KEY) === "1";
+    const raw = localStorage.getItem(MUTE_STORAGE_KEY);
+    if (raw == null) return false;
+    return raw === "1";
   } catch (_) {
     return false;
   }
 }
 
-function writeSessionMuted(muted) {
+function writeStoredMuted(muted) {
   try {
-    sessionStorage.setItem(MUTE_SESSION_KEY, muted ? "1" : "0");
-  } catch (_) {}
-}
-
-function clearLegacyMuteFlags() {
-  try {
-    localStorage.removeItem("theoh_hero_audio_muted");
-    localStorage.removeItem("theoh_hero_audio_muted_v2");
-    localStorage.removeItem("theoh_hero_audio_muted_v3");
+    localStorage.setItem(MUTE_STORAGE_KEY, muted ? "1" : "0");
   } catch (_) {}
 }
 
@@ -70,24 +57,20 @@ function isAdminPath(pathname) {
   return typeof pathname === "string" && (pathname === "/admin" || pathname.startsWith("/admin/"));
 }
 
-function isAudible(audio) {
-  return Boolean(audio && !audio.paused && !audio.muted);
-}
-
 export default function SiteAudioProvider({ children }) {
   const pathname = usePathname();
   const adminRoute = isAdminPath(pathname);
 
   const audioRef = useRef(null);
   const wantSoundRef = useRef(true);
+  const tabAwayRef = useRef(false);
   const adminRouteRef = useRef(adminRoute);
   const audioUrlRef = useRef("");
   const playInFlightRef = useRef(null);
-  const unlockCleanupRef = useRef(null);
-  const pendingUnlockRef = useRef(false);
 
   const [audioUrl, setAudioUrl] = useState("");
   const [isPlaying, setIsPlaying] = useState(false);
+  const [userMuted, setUserMuted] = useState(false);
   const [bootstrapped, setBootstrapped] = useState(false);
 
   useEffect(() => {
@@ -99,8 +82,9 @@ export default function SiteAudioProvider({ children }) {
   }, [audioUrl]);
 
   useEffect(() => {
-    clearLegacyMuteFlags();
-    wantSoundRef.current = !readSessionMuted();
+    const muted = readStoredMuted();
+    wantSoundRef.current = !muted;
+    setUserMuted(muted);
     const cached = readCachedAudioUrl();
     if (cached) setAudioUrl(cached);
   }, []);
@@ -125,14 +109,6 @@ export default function SiteAudioProvider({ children }) {
     };
   }, []);
 
-  const clearUnlockListeners = useCallback(() => {
-    if (typeof unlockCleanupRef.current === "function") {
-      unlockCleanupRef.current();
-      unlockCleanupRef.current = null;
-    }
-    pendingUnlockRef.current = false;
-  }, []);
-
   const prepareElement = useCallback((audio, url) => {
     if (!audio || !url) return;
     audio.loop = true;
@@ -140,12 +116,29 @@ export default function SiteAudioProvider({ children }) {
     audio.playsInline = true;
     audio.setAttribute("playsinline", "");
     audio.setAttribute("webkit-playsinline", "");
-    if (audio.src !== url && audio.getAttribute("src") !== url) {
+    if (audio.getAttribute("src") !== url) {
       audio.src = url;
     }
   }, []);
 
+  const hardStop = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio) {
+      setIsPlaying(false);
+      return;
+    }
+    try {
+      audio.pause();
+    } catch (_) {}
+    audio.muted = true;
+    setIsPlaying(false);
+  }, []);
+
   const playAudible = useCallback(async () => {
+    if (tabAwayRef.current || !wantSoundRef.current || adminRouteRef.current) {
+      return false;
+    }
+
     if (playInFlightRef.current) {
       try {
         return await playInFlightRef.current;
@@ -155,23 +148,27 @@ export default function SiteAudioProvider({ children }) {
     }
 
     const run = (async () => {
+      if (tabAwayRef.current || !wantSoundRef.current || adminRouteRef.current) {
+        return false;
+      }
+
       const audio = audioRef.current;
       const url = audioUrlRef.current;
-      if (!audio || !url || adminRouteRef.current) return false;
-      if (typeof document !== "undefined" && document.visibilityState === "hidden") return false;
+      if (!audio || !url) return false;
 
       prepareElement(audio, url);
       audio.volume = 0.55;
       audio.muted = false;
 
       try {
-        const maybePromise = audio.play();
-        if (maybePromise && typeof maybePromise.then === "function") {
-          await maybePromise;
+        const maybe = audio.play();
+        if (maybe && typeof maybe.then === "function") await maybe;
+        if (tabAwayRef.current || !wantSoundRef.current) {
+          hardStop();
+          return false;
         }
-        clearUnlockListeners();
         setIsPlaying(true);
-        writeSessionMuted(false);
+        setUserMuted(false);
         return true;
       } catch (_) {
         setIsPlaying(false);
@@ -185,194 +182,111 @@ export default function SiteAudioProvider({ children }) {
     } finally {
       if (playInFlightRef.current === run) playInFlightRef.current = null;
     }
-  }, [clearUnlockListeners, prepareElement]);
+  }, [prepareElement, hardStop]);
 
-  const playMutedBridge = useCallback(async () => {
-    const audio = audioRef.current;
-    const url = audioUrlRef.current;
-    if (!audio || !url || adminRouteRef.current) return false;
-    prepareElement(audio, url);
-    audio.volume = 0.55;
-    audio.muted = true;
-    try {
-      const maybePromise = audio.play();
-      if (maybePromise && typeof maybePromise.then === "function") {
-        await maybePromise;
-      }
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }, [prepareElement]);
-
-  const unlockAndPlay = useCallback(async () => {
-    if (adminRouteRef.current) return false;
-    if (!wantSoundRef.current) return false;
-    const audio = audioRef.current;
-    if (!audio || !audioUrlRef.current) return false;
-
-    // Prefer unmute-in-place if muted autoplay already started.
-    if (!audio.paused && audio.muted) {
-      audio.muted = false;
-      audio.volume = 0.55;
-      if (!audio.paused && !audio.muted) {
-        clearUnlockListeners();
-        setIsPlaying(true);
-        writeSessionMuted(false);
-        return true;
-      }
-    }
-
-    const played = await playAudible();
-    if (played) return true;
-
-    await playMutedBridge();
-    return playAudible();
-  }, [clearUnlockListeners, playAudible, playMutedBridge]);
-
-  const armGestureUnlock = useCallback(() => {
-    if (pendingUnlockRef.current || typeof window === "undefined") return;
-    if (adminRouteRef.current || !wantSoundRef.current) return;
-    pendingUnlockRef.current = true;
-
-    let busy = false;
-    const onGesture = async () => {
-      if (!pendingUnlockRef.current || !wantSoundRef.current || adminRouteRef.current) return;
-      if (busy) return;
-      busy = true;
-      try {
-        await unlockAndPlay();
-      } finally {
-        busy = false;
-      }
-    };
-
-    const opts = { capture: true, passive: true };
-    const events = [
-      "pointerdown",
-      "touchstart",
-      "touchend",
-      "mousedown",
-      "mouseup",
-      "click",
-      "keydown",
-      "scroll",
-      "wheel",
-    ];
-    events.forEach((evt) => window.addEventListener(evt, onGesture, opts));
-    unlockCleanupRef.current = () => {
-      events.forEach((evt) => window.removeEventListener(evt, onGesture, opts));
-    };
-  }, [unlockAndPlay]);
-
-  const startPipeline = useCallback(async () => {
-    if (adminRouteRef.current || !audioUrlRef.current || !audioRef.current) return;
-    if (!wantSoundRef.current) {
-      try {
-        audioRef.current.pause();
-      } catch (_) {}
-      setIsPlaying(false);
-      return;
-    }
-
-    const played = await playAudible();
-    if (played) return;
-
-    await playMutedBridge();
-    armGestureUnlock();
-  }, [playAudible, playMutedBridge, armGestureUnlock]);
-
-  // Admin: silence
+  // Autoplay when track is ready; silent gesture unlock if browser blocks unmuted play.
   useEffect(() => {
-    if (!adminRoute) return undefined;
-    clearUnlockListeners();
-    const audio = audioRef.current;
-    if (audio) {
-      audio.muted = true;
-      try {
-        audio.pause();
-      } catch (_) {}
+    if (!audioUrl || adminRoute) {
+      hardStop();
+      return undefined;
     }
-    setIsPlaying(false);
-    return undefined;
-  }, [adminRoute, clearUnlockListeners]);
 
-  // When URL is ready, start immediately.
-  useEffect(() => {
-    if (!audioUrl || adminRoute) return undefined;
     const audio = audioRef.current;
     if (!audio) return undefined;
 
-    wantSoundRef.current = !readSessionMuted();
     prepareElement(audio, audioUrl);
 
     const onPlaying = () => {
-      if (audio && !audio.muted) setIsPlaying(true);
+      if (!tabAwayRef.current && wantSoundRef.current && audio && !audio.muted) {
+        setIsPlaying(true);
+      }
     };
     const onPause = () => setIsPlaying(false);
     audio.addEventListener("playing", onPlaying);
     audio.addEventListener("pause", onPause);
 
-    let cancelled = false;
-    const kick = () => {
-      if (!cancelled) void startPipeline();
-    };
-
-    if (audio.readyState >= 2) kick();
-    else {
-      audio.addEventListener("canplay", kick, { once: true });
-      audio.addEventListener("loadeddata", kick, { once: true });
-      try {
-        audio.load();
-      } catch (_) {}
+    if (wantSoundRef.current && !tabAwayRef.current) {
+      void playAudible();
+    } else {
+      hardStop();
     }
 
-    const t1 = window.setTimeout(kick, 50);
-    const t2 = window.setTimeout(kick, 300);
-    const t3 = window.setTimeout(kick, 1000);
+    const unlockEvents = ["pointerdown", "touchstart", "keydown", "click", "scroll"];
+    const tryUnlock = () => {
+      if (!wantSoundRef.current || tabAwayRef.current || adminRouteRef.current) return;
+      void playAudible().then((ok) => {
+        if (ok) {
+          unlockEvents.forEach((evt) => {
+            window.removeEventListener(evt, tryUnlock, true);
+          });
+        }
+      });
+    };
+    unlockEvents.forEach((evt) => {
+      window.addEventListener(evt, tryUnlock, { capture: true, passive: true });
+    });
 
     return () => {
-      cancelled = true;
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-      window.clearTimeout(t3);
       audio.removeEventListener("playing", onPlaying);
       audio.removeEventListener("pause", onPause);
+      unlockEvents.forEach((evt) => {
+        window.removeEventListener(evt, tryUnlock, true);
+      });
     };
-  }, [audioUrl, adminRoute, prepareElement, startPipeline]);
+  }, [audioUrl, adminRoute, prepareElement, playAudible, hardStop]);
 
-  // Splash / explicit unlock event
   useEffect(() => {
-    const onUnlock = async () => {
-      wantSoundRef.current = true;
-      writeSessionMuted(false);
-      const ok = await unlockAndPlay();
-      if (!ok) armGestureUnlock();
+    if (!adminRoute) return undefined;
+    hardStop();
+    return undefined;
+  }, [adminRoute, hardStop]);
+
+  // Stop immediately when user leaves this tab (switch / swipe away / app background).
+  useEffect(() => {
+    const leaveTab = () => {
+      tabAwayRef.current = true;
+      hardStop();
     };
-    window.addEventListener(UNLOCK_EVENT, onUnlock);
-    return () => window.removeEventListener(UNLOCK_EVENT, onUnlock);
-  }, [unlockAndPlay, armGestureUnlock]);
 
-  // Resume when tab becomes visible again
-  useEffect(() => {
-    const onVisible = () => {
-      if (document.visibilityState !== "visible") return;
-      if (adminRouteRef.current || !wantSoundRef.current) return;
-      if (isAudible(audioRef.current)) {
-        setIsPlaying(true);
+    const returnTab = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        leaveTab();
         return;
       }
-      void startPipeline();
+      tabAwayRef.current = false;
+      if (wantSoundRef.current && !adminRouteRef.current) {
+        void playAudible();
+      }
     };
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("pageshow", onVisible);
-    window.addEventListener("focus", onVisible);
+
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") leaveTab();
+      else returnTab();
+    };
+
+    const onPageHide = () => leaveTab();
+    const onPageShow = () => returnTab();
+    const onFreeze = () => leaveTab();
+    const onResume = () => returnTab();
+
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onPageShow);
+    document.addEventListener("freeze", onFreeze);
+    document.addEventListener("resume", onResume);
+
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+      leaveTab();
+    }
+
     return () => {
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("pageshow", onVisible);
-      window.removeEventListener("focus", onVisible);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onPageShow);
+      document.removeEventListener("freeze", onFreeze);
+      document.removeEventListener("resume", onResume);
     };
-  }, [startPipeline]);
+  }, [hardStop, playAudible]);
 
   const setMuted = useCallback(
     async (nextMuted) => {
@@ -381,41 +295,37 @@ export default function SiteAudioProvider({ children }) {
 
       if (!nextMuted) {
         wantSoundRef.current = true;
-        writeSessionMuted(false);
-        return unlockAndPlay();
+        writeStoredMuted(false);
+        setUserMuted(false);
+        if (tabAwayRef.current) return true;
+        return playAudible();
       }
 
       wantSoundRef.current = false;
-      clearUnlockListeners();
-      audio.muted = true;
-      try {
-        audio.pause();
-      } catch (_) {}
-      setIsPlaying(false);
-      writeSessionMuted(true);
+      writeStoredMuted(true);
+      setUserMuted(true);
+      hardStop();
       return true;
     },
-    [unlockAndPlay, clearUnlockListeners]
+    [playAudible, hardStop]
   );
 
   const toggleMute = useCallback(async () => {
     if (!audioRef.current || !audioUrlRef.current || adminRouteRef.current) return;
-    await setMuted(isAudible(audioRef.current));
+    await setMuted(wantSoundRef.current);
   }, [setMuted]);
 
   const hasAudio = Boolean(audioUrl) && !adminRoute;
-  const muted = adminRoute ? true : !isPlaying;
 
   return (
     <SiteAudioContext.Provider
       value={{
         audioUrl: adminRoute ? "" : audioUrl,
         hasAudio,
-        muted,
+        muted: adminRoute ? true : userMuted,
         isPlaying: adminRoute ? false : isPlaying,
         toggleMute,
         setMuted,
-        unlockAndPlay,
         bootstrapped,
       }}
     >

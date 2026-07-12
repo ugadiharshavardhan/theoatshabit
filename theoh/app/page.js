@@ -33,7 +33,6 @@ import SplashBrandTitle from "./components/SplashBrandTitle";
 import { parseJsonResponse } from "./lib/fetchJson";
 import { consumeOverlayPopStateSuppression } from "./lib/appBoot";
 import { shouldRenderSplash, suppressSplashPermanently } from "./lib/splashSession";
-import { requestSiteAudioUnlock } from "./components/SiteAudioProvider";
 import { notifyCartUpdate } from "./components/CartFloatingBar";
 import { readUserCart, writeUserCart } from "./lib/userSessionStorage";
 import {
@@ -136,7 +135,6 @@ export default function Home() {
   const [splashFade, setSplashFade] = useState(false);
   const [showTelugu, setShowTelugu] = useState(false);
   const [splashAnimationComplete, setSplashAnimationComplete] = useState(false);
-  const [splashReadyToEnter, setSplashReadyToEnter] = useState(false);
   const [enableMouseEffects, setEnableMouseEffects] = useState(false);
   const [appBootComplete, setAppBootComplete] = useState(false);
   const [sectionLoadersReady, setSectionLoadersReady] = useState(false);
@@ -715,46 +713,25 @@ export default function Home() {
     };
   }, [menuBootReady, menuSkeletonCount, menuItems.length, clientLayoutReady]);
 
-  const dismissSplashAndStartMusic = useCallback(() => {
-    requestSiteAudioUnlock();
-    suppressSplashPermanently();
-    setSplashFade(true);
-    window.setTimeout(() => {
-      setBootVisible(false);
-      setAppBootComplete(true);
-    }, SPLASH_FADE_OUT_MS);
-  }, []);
-
   const handleSplashTypingComplete = useCallback(() => {
     setShowTelugu(true);
     window.setTimeout(() => {
       setSplashAnimationComplete(true);
-      setSplashReadyToEnter(true);
     }, SPLASH_TELUGU_DELAY_MS + SPLASH_HOLD_AFTER_ANIMATION_MS);
   }, []);
 
-  // Splash waits for a tap to enter — that gesture unlocks music on iOS/Android/desktop.
   useEffect(() => {
     if (!pageBootReady || !bootVisible || !splashAnimationComplete) return;
-    setSplashReadyToEnter(true);
-  }, [pageBootReady, bootVisible, splashAnimationComplete]);
 
-  // If splash is skipped (return visit), still try to unlock music on first interaction.
-  useEffect(() => {
-    if (bootVisible) return undefined;
-    if (!appBootComplete) return undefined;
-    requestSiteAudioUnlock();
-    const unlock = () => requestSiteAudioUnlock();
-    const opts = { capture: true, passive: true };
-    const events = ["pointerdown", "touchstart", "click", "keydown", "scroll"];
-    events.forEach((evt) => window.addEventListener(evt, unlock, opts));
-    // One delayed auto attempt for browsers that allow unmuted autoplay.
-    const t = window.setTimeout(() => requestSiteAudioUnlock(), 80);
-    return () => {
-      window.clearTimeout(t);
-      events.forEach((evt) => window.removeEventListener(evt, unlock, opts));
-    };
-  }, [bootVisible, appBootComplete]);
+    suppressSplashPermanently();
+    setSplashFade(true);
+    const fadeTimer = setTimeout(() => {
+      setBootVisible(false);
+      setAppBootComplete(true);
+    }, SPLASH_FADE_OUT_MS);
+
+    return () => clearTimeout(fadeTimer);
+  }, [pageBootReady, bootVisible, splashAnimationComplete]);
 
   useEffect(() => {
     const handlePageShow = (event) => {
@@ -1487,28 +1464,7 @@ export default function Home() {
     <div className="app-container">
       {/* Splash Screen Loader */}
       {bootVisible && (
-        <div
-          className={`splash-screen-overlay ${splashFade ? "fade-out" : ""}`}
-          role="button"
-          tabIndex={0}
-          aria-label="Tap to enter and play music"
-          onPointerDown={(e) => {
-            e.preventDefault();
-            requestSiteAudioUnlock();
-            if (splashReadyToEnter || splashAnimationComplete) {
-              dismissSplashAndStartMusic();
-            }
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              requestSiteAudioUnlock();
-              if (splashReadyToEnter || splashAnimationComplete) {
-                dismissSplashAndStartMusic();
-              }
-            }
-          }}
-        >
+        <div className={`splash-screen-overlay ${splashFade ? "fade-out" : ""}`}>
           <img src="/raw_premium_oats.png" alt="" className="splash-sticker splash-sticker-tl" aria-hidden="true" />
           <img src="/raw_dried_berries.png" alt="" className="splash-sticker splash-sticker-tr" aria-hidden="true" />
           <img src="/chocolate_chip_cookie.png" alt="" className="splash-sticker splash-sticker-bl" aria-hidden="true" />
@@ -1523,9 +1479,6 @@ export default function Home() {
             </div>
             <SplashBrandTitle animate onTypingComplete={handleSplashTypingComplete} />
             <p className={`splash-brand-telugu ${showTelugu ? "active" : ""}`}>!!ఓట్స్ హాబిట్!!</p>
-            {splashReadyToEnter && (
-              <p className="splash-tap-enter">Tap to enter</p>
-            )}
           </div>
         </div>
       )}
