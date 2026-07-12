@@ -182,9 +182,9 @@ export default function MenuCard({
 
         {inStock && (
           <div className="card-footer card-footer-with-menu card-footer-stacked" onClick={(e) => e.stopPropagation()}>
-            {totalCartQty > 0 && (
+            {totalCartQty > 0 && sizes.length > 0 && (
               <div className="menu-card-carted-sizes">
-                {(hasMultipleSizes ? cartedSizeOptions : [singleSize]).map((sizeOption) =>
+                {(hasMultipleSizes ? cartedSizeOptions : singleSize ? [singleSize] : []).map((sizeOption) =>
                   renderCartedSizeRow(sizeOption)
                 )}
               </div>
