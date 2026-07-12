@@ -905,6 +905,39 @@ export default function AdminDashboard({
       return;
     }
 
+    const caloriesValue = sanitizeDecimalInput(productForm.calories);
+    const ratingValue = sanitizeDecimalInput(productForm.rating);
+    const proteinValue = sanitizeDecimalInput(productForm.protein);
+    const carbsValue = sanitizeDecimalInput(productForm.carbohydrates);
+    const fatsValue = sanitizeDecimalInput(productForm.fats);
+
+    const caloriesNum = Number(caloriesValue);
+    const ratingNum = Number(ratingValue);
+    const proteinNum = Number(proteinValue);
+    const carbsNum = Number(carbsValue);
+    const fatsNum = Number(fatsValue);
+
+    if (!caloriesValue || Number.isNaN(caloriesNum) || caloriesNum < 0) {
+      alert("Enter a valid calories number.");
+      return;
+    }
+    if (!ratingValue || Number.isNaN(ratingNum) || ratingNum < 1 || ratingNum > 5) {
+      alert("Enter a valid rating between 1.0 and 5.0.");
+      return;
+    }
+    if (proteinValue === "" || Number.isNaN(proteinNum) || proteinNum < 0) {
+      alert("Enter a valid protein number.");
+      return;
+    }
+    if (carbsValue === "" || Number.isNaN(carbsNum) || carbsNum < 0) {
+      alert("Enter a valid carbohydrates number.");
+      return;
+    }
+    if (fatsValue === "" || Number.isNaN(fatsNum) || fatsNum < 0) {
+      alert("Enter a valid fats number.");
+      return;
+    }
+
     const action = productForm.mode === "create" ? "product-create" : "product-update";
     const payload = {
       action,
@@ -914,16 +947,16 @@ export default function AdminDashboard({
         price: parseFloat(String(productForm.sizePricesRaw || productForm.price).split(",")[0]),
         sizePricesRaw: normalizeSizePricesInput(productForm.sizePricesRaw || productForm.price),
         sizeGramsRaw: normalizeSizeGramsInput(productForm.sizeGramsRaw || ""),
-        calories: parseInt(productForm.calories || 350, 10),
-        rating: parseFloat(productForm.rating || 4.8),
+        calories: Math.round(caloriesNum),
+        rating: ratingNum,
         description: productForm.description,
         image: productForm.image,
         in_stock: productForm.in_stock,
         quantity: productForm.in_stock ? 100 : 0,
         subCategory: productForm.subCategory || "regular",
-        protein: parseFloat(productForm.protein || 0),
-        carbohydrates: parseFloat(productForm.carbohydrates || 0),
-        fats: parseFloat(productForm.fats || 0),
+        protein: proteinNum,
+        carbohydrates: carbsNum,
+        fats: fatsNum,
         ingredients: productForm.ingredients || "",
         show_in_menu: productForm.show_in_menu !== false,
       }
@@ -2717,13 +2750,37 @@ export default function AdminDashboard({
                       </div>
                       <div className="input-group">
                         <label>Calories — Small size (Medium +30, Large +45)</label>
-                        <input type="number" value={productForm.calories} onChange={(e)=>setProductForm({...productForm, calories: e.target.value})} required />
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          autoComplete="off"
+                          value={productForm.calories}
+                          onChange={(e) =>
+                            setProductForm({
+                              ...productForm,
+                              calories: sanitizeDecimalInput(e.target.value),
+                            })
+                          }
+                          required
+                        />
                       </div>
                     </div>
                     <div className="form-row">
                       <div className="input-group">
                         <label>Rating (1.0 - 5.0)</label>
-                        <input type="number" step="0.1" value={productForm.rating} onChange={(e)=>setProductForm({...productForm, rating: e.target.value})} required />
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          autoComplete="off"
+                          value={productForm.rating}
+                          onChange={(e) =>
+                            setProductForm({
+                              ...productForm,
+                              rating: sanitizeDecimalInput(e.target.value),
+                            })
+                          }
+                          required
+                        />
                       </div>
                     </div>
                     <div className="form-row form-row-full">
@@ -2736,15 +2793,51 @@ export default function AdminDashboard({
                     <div className="form-row">
                       <div className="input-group">
                         <label>Protein (g)</label>
-                        <input type="number" step="0.1" value={productForm.protein} onChange={(e)=>setProductForm({...productForm, protein: e.target.value})} required />
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          autoComplete="off"
+                          value={productForm.protein}
+                          onChange={(e) =>
+                            setProductForm({
+                              ...productForm,
+                              protein: sanitizeDecimalInput(e.target.value),
+                            })
+                          }
+                          required
+                        />
                       </div>
                       <div className="input-group">
                         <label>Carbohydrates (g)</label>
-                        <input type="number" step="0.1" value={productForm.carbohydrates} onChange={(e)=>setProductForm({...productForm, carbohydrates: e.target.value})} required />
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          autoComplete="off"
+                          value={productForm.carbohydrates}
+                          onChange={(e) =>
+                            setProductForm({
+                              ...productForm,
+                              carbohydrates: sanitizeDecimalInput(e.target.value),
+                            })
+                          }
+                          required
+                        />
                       </div>
                       <div className="input-group">
                         <label>Fats (g)</label>
-                        <input type="number" step="0.1" value={productForm.fats} onChange={(e)=>setProductForm({...productForm, fats: e.target.value})} required />
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          autoComplete="off"
+                          value={productForm.fats}
+                          onChange={(e) =>
+                            setProductForm({
+                              ...productForm,
+                              fats: sanitizeDecimalInput(e.target.value),
+                            })
+                          }
+                          required
+                        />
                       </div>
                     </div>
                      <div className="input-group">

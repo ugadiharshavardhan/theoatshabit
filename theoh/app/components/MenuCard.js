@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_SIZE_LABEL } from "../lib/productSizes";
+import { DEFAULT_SIZE_LABEL, shouldHideSizeQuantityLabel } from "../lib/productSizes";
 import { Eye, Heart, Plus } from "lucide-react";
 import SafeImage from "./SafeImage";
 
@@ -60,6 +60,7 @@ export default function MenuCard({
   };
 
   const singleSize = sizes[0];
+  const hideSizeLabel = shouldHideSizeQuantityLabel(item);
 
   const renderCartedSizeRow = (sizeOption) => {
     const qty = getQtyForSize(sizeOption.label);
@@ -67,7 +68,7 @@ export default function MenuCard({
     return (
       <div key={sizeOption.label} className="menu-card-carted-size-row">
         <div className="menu-card-carted-size-info">
-          <span className="menu-size-label">{sizeOption.label}</span>
+          {!hideSizeLabel && <span className="menu-size-label">{sizeOption.label}</span>}
           <span className="menu-size-price">₹{Number(sizeOption.price || 0).toFixed(0)}</span>
         </div>
         <div className="card-qty-selector card-qty-selector-compact">

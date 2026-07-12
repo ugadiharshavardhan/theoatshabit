@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { DEFAULT_SIZE_LABEL } from "../lib/productSizes";
+import { DEFAULT_SIZE_LABEL, shouldHideSizeQuantityLabel } from "../lib/productSizes";
 import { getCaloriesForSize, getAddonServingCalories, ADDON_PORTION_GRAMS } from "../lib/productCalories";
 import { resolveProductImage } from "../lib/productImages";
 import SafeImage from "./SafeImage";
@@ -208,21 +208,32 @@ export default function ProductDetailsModal({
                 <p className="details-intro-desc">{item.description}</p>
 
                 <div className="details-size-section">
-                  <h4 className="details-size-heading">Choose Size</h4>
-                  <div className="details-size-options">
+                  <h4 className="details-size-heading">
+                    {shouldHideSizeQuantityLabel(item) ? "Price" : "Choose Size"}
+                  </h4>
+                  <div
+                    className={`details-size-options${
+                      shouldHideSizeQuantityLabel(item) ? " details-size-options-price-only" : ""
+                    }`}
+                  >
                     {sizes.map((sizeOption) => {
-                      const customerGets = formatSizeCustomerGets(sizeOption, item.calories, {
-                        showCalories,
-                        showGrams
-                      });
+                      const customerGets = shouldHideSizeQuantityLabel(item)
+                        ? null
+                        : formatSizeCustomerGets(sizeOption, item.calories, {
+                            showCalories,
+                            showGrams
+                          });
+                      const hideLabel = shouldHideSizeQuantityLabel(item);
                       return (
                         <button
                           key={sizeOption.label}
                           type="button"
-                          className={`details-size-btn ${selectedSize.label === sizeOption.label ? "active" : ""}`}
+                          className={`details-size-btn ${selectedSize.label === sizeOption.label ? "active" : ""}${
+                            hideLabel ? " details-size-btn-price-only" : ""
+                          }`}
                           onClick={() => setSelectedSize(sizeOption)}
                         >
-                          <span>{sizeOption.label}</span>
+                          {!hideLabel && <span>{sizeOption.label}</span>}
                           <strong>₹{Number(sizeOption.price).toFixed(0)}</strong>
                           {customerGets && (
                             <span className="details-size-calories">{customerGets}</span>

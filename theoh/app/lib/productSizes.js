@@ -2,6 +2,26 @@ export const SIZE_LABELS = ["Small", "Medium", "Large"];
 
 export const DEFAULT_SIZE_LABEL = "Small";
 
+/** Cookies / Bread & Butter sell as a single price — hide Small/Medium/Large labels in the UI. */
+export function shouldHideSizeQuantityLabel(item) {
+  const category = String(item?.category || "").trim().toLowerCase();
+  const categoryRaw = String(item?.categoryRaw || "").trim().toLowerCase();
+
+  const isCookies =
+    category === "cookies" ||
+    categoryRaw === "cookies" ||
+    category.includes("cookie") ||
+    categoryRaw.includes("cookie");
+
+  const isBreadButter =
+    category === "breads" ||
+    category === "bread & butter" ||
+    categoryRaw === "breads" ||
+    categoryRaw === "bread & butter";
+
+  return isCookies || isBreadButter;
+}
+
 export function stripSizePricesFromDescription(description = "") {
   if (!description) return "";
   let result = description.split(" || size_prices:")[0].trim();

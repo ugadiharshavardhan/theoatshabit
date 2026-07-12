@@ -1656,6 +1656,17 @@
   color: var(--primary-brand);
 }
 
+.details-size-options-price-only {
+  grid-template-columns: minmax(0, 140px);
+  justify-content: start;
+}
+
+.details-size-btn-price-only {
+  min-height: 48px;
+  justify-content: center;
+  padding: 14px 16px;
+}
+
 .details-size-calories {
   font-size: 0.68rem;
   font-weight: 600;
