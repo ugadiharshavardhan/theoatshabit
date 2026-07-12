@@ -247,6 +247,7 @@ export default function AdminDashboard({
   const [upcomingImageUploading, setUpcomingImageUploading] = useState(false);
   const [selectedEventRegs, setSelectedEventRegs] = useState(null); // null or { eventTitle, list: [] }
   const [actionLoading, setActionLoading] = useState(null);
+  const deepLinkOrderHandledRef = useRef(false);
 
   const closeAllAdminOverlays = useCallback(() => {
     setProductImageUploading(false);
@@ -606,6 +607,23 @@ export default function AdminDashboard({
     };
     checkSession();
   }, [onAuthChange]);
+
+  // Open order detail from /admin?order=<id> (e.g. email "View Details")
+  useEffect(() => {
+    if (!isAuthenticated || deepLinkOrderHandledRef.current) return;
+    if (typeof window === "undefined") return;
+    const orderId = new URLSearchParams(window.location.search).get("order");
+    if (!orderId) {
+      deepLinkOrderHandledRef.current = true;
+      return;
+    }
+    if (!Array.isArray(activeOrders) || activeOrders.length === 0) return;
+    const match = activeOrders.find((o) => String(o.id) === String(orderId));
+    if (!match) return;
+    deepLinkOrderHandledRef.current = true;
+    setActiveTab("orders");
+    setSelectedOrder(match);
+  }, [isAuthenticated, activeOrders]);
 
   // Sync settings from server only before the admin edits the form
   useEffect(() => {

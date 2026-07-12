@@ -15,6 +15,7 @@ import { enrichSizesWithCalories } from "./productCalories";
 import { enrichSizesWithPortions } from "./productPortions";
 import { BOWL_TOPPING_CATEGORIES, normalizeMenuCategory, isBreadSpreadCategory } from "./addonHelpers";
 import { hasMapLinkInAddress, isTakeawayAddress } from "./delivery";
+import { sendNewOrderAdminEmail } from "./mailSender";
 
 function shapeAddon(addon, categoryName) {
   const resolvedCategory = categoryName || null;
@@ -814,10 +815,37 @@ export async function createOrder(orderData, items) {
     }
   }
 
+  const displayOrderId = formatOrderNumber(orderNumber);
+  try {
+    await sendNewOrderAdminEmail(
+      {
+        id,
+        orderNumber,
+        displayOrderId,
+        customer_name,
+        customer_phone: normalizedCustomerPhone,
+        receiver_name,
+        receiver_phone: normalizedReceiverPhone,
+        delivery_address,
+        landmark,
+        pincode,
+        special_instructions: mergedInstructions,
+        subtotal,
+        coin_discount: coin_discount || 0,
+        promo_discount: promo_discount || 0,
+        tax,
+        grand_total,
+      },
+      items
+    );
+  } catch (err) {
+    console.error("Failsafe warning: failed to send new-order admin email:", err);
+  }
+
   return {
     orderId: id,
     orderNumber,
-    displayOrderId: formatOrderNumber(orderNumber),
+    displayOrderId,
     generatedCoupon
   };
 }
