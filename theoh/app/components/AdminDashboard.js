@@ -8,7 +8,7 @@ import { ADDON_GROUP_CATEGORIES, isAddonGroupCategory } from "../lib/addonHelper
 import { BRAND_LOGO, resolveProductImage } from "../lib/productImages";
 import BrandName from "./BrandName";
 import { getCaloriesForSize } from "../lib/productCalories";
-import { normalizeSizePricesInput, extractSizePricesRaw, sanitizeSizePricesInput, extractSizeGramsRaw } from "../lib/productSizes";
+import { normalizeSizePricesInput, extractSizePricesRaw, sanitizeSizePricesInput, extractSizeGramsRaw, isCookiesCategory } from "../lib/productSizes";
 import { normalizeSizeGramsInput, sanitizeSizeGramsInput } from "../lib/productPortions";
 import { getItemBaseName } from "../lib/cartDisplay";
 import { formatOrderNumber } from "../lib/orderNumber";
@@ -900,64 +900,47 @@ export default function AdminDashboard({
       return;
     }
 
-    if (!productForm.image) {
-      alert("Please upload a product image before saving.");
-      return;
-    }
+    const parseOptionalDecimal = (raw, { integer = false } = {}) => {
+      const cleaned = sanitizeDecimalInput(raw);
+      if (!cleaned || cleaned === ".") return null;
+      const num = Number(cleaned);
+      if (Number.isNaN(num)) return null;
+      return integer ? Math.round(num) : num;
+    };
 
-    const caloriesValue = sanitizeDecimalInput(productForm.calories);
-    const ratingValue = sanitizeDecimalInput(productForm.rating);
-    const proteinValue = sanitizeDecimalInput(productForm.protein);
-    const carbsValue = sanitizeDecimalInput(productForm.carbohydrates);
-    const fatsValue = sanitizeDecimalInput(productForm.fats);
+    const selectedCategoryName =
+      categories.find((c) => String(c.id) === String(productForm.category_id))?.name || "";
+    const isCookieItem = isCookiesCategory(selectedCategoryName);
 
-    const caloriesNum = Number(caloriesValue);
-    const ratingNum = Number(ratingValue);
-    const proteinNum = Number(proteinValue);
-    const carbsNum = Number(carbsValue);
-    const fatsNum = Number(fatsValue);
-
-    if (!caloriesValue || Number.isNaN(caloriesNum) || caloriesNum < 0) {
-      alert("Enter a valid calories number.");
-      return;
-    }
-    if (!ratingValue || Number.isNaN(ratingNum) || ratingNum < 1 || ratingNum > 5) {
-      alert("Enter a valid rating between 1.0 and 5.0.");
-      return;
-    }
-    if (proteinValue === "" || Number.isNaN(proteinNum) || proteinNum < 0) {
-      alert("Enter a valid protein number.");
-      return;
-    }
-    if (carbsValue === "" || Number.isNaN(carbsNum) || carbsNum < 0) {
-      alert("Enter a valid carbohydrates number.");
-      return;
-    }
-    if (fatsValue === "" || Number.isNaN(fatsNum) || fatsNum < 0) {
-      alert("Enter a valid fats number.");
-      return;
-    }
+    const priceRaw = String(productForm.sizePricesRaw || productForm.price || "").split(",")[0];
+    const priceNum = parseFloat(sanitizeDecimalInput(priceRaw));
 
     const action = productForm.mode === "create" ? "product-create" : "product-update";
     const payload = {
       action,
       product: {
         category_id: parseInt(productForm.category_id, 10),
-        name: productForm.name,
-        price: parseFloat(String(productForm.sizePricesRaw || productForm.price).split(",")[0]),
-        sizePricesRaw: normalizeSizePricesInput(productForm.sizePricesRaw || productForm.price),
+        name: productForm.name || "",
+        price: Number.isFinite(priceNum) ? priceNum : 0,
+        sizePricesRaw: normalizeSizePricesInput(productForm.sizePricesRaw || productForm.price || ""),
         sizeGramsRaw: normalizeSizeGramsInput(productForm.sizeGramsRaw || ""),
-        calories: Math.round(caloriesNum),
-        rating: ratingNum,
-        description: productForm.description,
-        image: productForm.image,
+        calories: parseOptionalDecimal(productForm.calories, { integer: true }),
+        rating: parseOptionalDecimal(productForm.rating),
+        description: productForm.description || "",
+        image: productForm.image || "",
         in_stock: productForm.in_stock,
         quantity: productForm.in_stock ? 100 : 0,
         subCategory: productForm.subCategory || "regular",
-        protein: proteinNum,
-        carbohydrates: carbsNum,
-        fats: fatsNum,
+        protein: parseOptionalDecimal(productForm.protein),
+        carbohydrates: parseOptionalDecimal(productForm.carbohydrates),
+        fats: parseOptionalDecimal(productForm.fats),
         ingredients: productForm.ingredients || "",
+        serving_size: isCookieItem ? parseOptionalDecimal(productForm.serving_size) : null,
+        serving_weight_g: isCookieItem ? parseOptionalDecimal(productForm.serving_weight_g) : null,
+        saturated_fat: isCookieItem ? parseOptionalDecimal(productForm.saturated_fat) : null,
+        sugar: isCookieItem ? parseOptionalDecimal(productForm.sugar) : null,
+        dietary_fibre: isCookieItem ? parseOptionalDecimal(productForm.dietary_fibre) : null,
+        sodium_mg: isCookieItem ? parseOptionalDecimal(productForm.sodium_mg) : null,
         show_in_menu: productForm.show_in_menu !== false,
       }
     };
@@ -2589,7 +2572,7 @@ export default function AdminDashboard({
                 </div>
                 {renderCatalogDisplayToggles()}
               </div>
-              <button className="btn-primary" onClick={() => { setProductImageUploading(false); setProductForm({ mode: "create", name: "", price: "", sizePricesRaw: "", sizeGramsRaw: "120,180,210", category_id: productCategories[0]?.id || categories.find((c) => !isAddonGroupCategory(c.name))?.id || 1, calories: "", rating: "4.8", description: "", image: "", in_stock: true, quantity: 100, subCategory: "regular", protein: "", carbohydrates: "", fats: "", ingredients: "" }); }}>
+              <button className="btn-primary" onClick={() => { setProductImageUploading(false); setProductForm({ mode: "create", name: "", price: "", sizePricesRaw: "", sizeGramsRaw: "120,180,210", category_id: productCategories[0]?.id || categories.find((c) => !isAddonGroupCategory(c.name))?.id || 1, calories: "", rating: "4.8", description: "", image: "", in_stock: true, quantity: 100, subCategory: "regular", protein: "", carbohydrates: "", fats: "", ingredients: "", serving_size: "", serving_weight_g: "", saturated_fat: "", sugar: "", dietary_fibre: "", sodium_mg: "" }); }}>
                 <Plus size={16} /> Add Item
               </button>
             </div>
@@ -2673,7 +2656,13 @@ export default function AdminDashboard({
                               protein: prod.protein ?? "",
                               carbohydrates: prod.carbohydrates ?? "",
                               fats: prod.fats ?? "",
-                              ingredients: prod.ingredients ?? ""
+                              ingredients: prod.ingredients ?? "",
+                              serving_size: prod.serving_size ?? "",
+                              serving_weight_g: prod.serving_weight_g ?? "",
+                              saturated_fat: prod.saturated_fat ?? "",
+                              sugar: prod.sugar ?? "",
+                              dietary_fibre: prod.dietary_fibre ?? "",
+                              sodium_mg: prod.sodium_mg ?? ""
                             }); }}>Edit</button>
                             <button className="icon-action-btn delete" onClick={() => handleProductDelete(prod.id)}><Trash2 size={12} /></button>
                           </div>
@@ -2692,11 +2681,11 @@ export default function AdminDashboard({
                 <div className="form-modal-box admin-form-modal admin-form-modal--wide glass-dark-effect" onClick={(e) => e.stopPropagation()}>
                   <FormModalCloseButton onClick={dismissAdminOverlay} />
                   <h4>{productForm.mode === "create" ? "Create Item" : "Modify Item"}</h4>
-                  <form onSubmit={handleProductSubmit}>
+                  <form onSubmit={handleProductSubmit} noValidate>
                     <div className="form-row">
                       <div className="input-group">
                         <label>Item Name</label>
-                        <input type="text" value={productForm.name} onChange={(e)=>setProductForm({...productForm, name: e.target.value})} required />
+                        <input type="text" value={productForm.name} onChange={(e)=>setProductForm({...productForm, name: e.target.value})} />
                       </div>
                       <div className="input-group">
                         <label>Size Prices — Small, Medium, Large (₹)</label>
@@ -2712,7 +2701,6 @@ export default function AdminDashboard({
                               sizePricesRaw: normalizeSizePricesInput(prev.sizePricesRaw)
                             }))
                           }
-                          required
                         />
                         <small style={{ display: "block", marginTop: "6px", color: "rgba(255,255,255,0.45)", fontSize: "11px" }}>
                           Enter three comma-separated prices for Small, Medium, and Large.
@@ -2732,7 +2720,6 @@ export default function AdminDashboard({
                               sizeGramsRaw: normalizeSizeGramsInput(prev.sizeGramsRaw)
                             }))
                           }
-                          required
                         />
                         <small style={{ display: "block", marginTop: "6px", color: "rgba(255,255,255,0.45)", fontSize: "11px" }}>
                           Food weight per size shown to customers (e.g. Small 200g, Medium 300g, Large 400g).
@@ -2761,7 +2748,6 @@ export default function AdminDashboard({
                               calories: sanitizeDecimalInput(e.target.value),
                             })
                           }
-                          required
                         />
                       </div>
                     </div>
@@ -2779,7 +2765,6 @@ export default function AdminDashboard({
                               rating: sanitizeDecimalInput(e.target.value),
                             })
                           }
-                          required
                         />
                       </div>
                     </div>
@@ -2804,7 +2789,6 @@ export default function AdminDashboard({
                               protein: sanitizeDecimalInput(e.target.value),
                             })
                           }
-                          required
                         />
                       </div>
                       <div className="input-group">
@@ -2820,11 +2804,16 @@ export default function AdminDashboard({
                               carbohydrates: sanitizeDecimalInput(e.target.value),
                             })
                           }
-                          required
                         />
                       </div>
                       <div className="input-group">
-                        <label>Fats (g)</label>
+                        <label>
+                          {isCookiesCategory(
+                            categories.find((c) => String(c.id) === String(productForm.category_id))?.name
+                          )
+                            ? "Total Fat (g)"
+                            : "Fats (g)"}
+                        </label>
                         <input
                           type="text"
                           inputMode="decimal"
@@ -2836,13 +2825,114 @@ export default function AdminDashboard({
                               fats: sanitizeDecimalInput(e.target.value),
                             })
                           }
-                          required
                         />
                       </div>
                     </div>
+                    {isCookiesCategory(
+                      categories.find((c) => String(c.id) === String(productForm.category_id))?.name
+                    ) && (
+                      <>
+                        <div className="form-row">
+                          <div className="input-group">
+                            <label>Serving Size</label>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              autoComplete="off"
+                              placeholder="e.g. 2"
+                              value={productForm.serving_size ?? ""}
+                              onChange={(e) =>
+                                setProductForm({
+                                  ...productForm,
+                                  serving_size: sanitizeDecimalInput(e.target.value),
+                                })
+                              }
+                            />
+                          </div>
+                          <div className="input-group">
+                            <label>Serving Weight (g)</label>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              autoComplete="off"
+                              placeholder="e.g. 40"
+                              value={productForm.serving_weight_g ?? ""}
+                              onChange={(e) =>
+                                setProductForm({
+                                  ...productForm,
+                                  serving_weight_g: sanitizeDecimalInput(e.target.value),
+                                })
+                              }
+                            />
+                          </div>
+                          <div className="input-group">
+                            <label>Saturated Fat (g)</label>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              autoComplete="off"
+                              value={productForm.saturated_fat ?? ""}
+                              onChange={(e) =>
+                                setProductForm({
+                                  ...productForm,
+                                  saturated_fat: sanitizeDecimalInput(e.target.value),
+                                })
+                              }
+                            />
+                          </div>
+                        </div>
+                        <div className="form-row">
+                          <div className="input-group">
+                            <label>Sugar (g)</label>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              autoComplete="off"
+                              value={productForm.sugar ?? ""}
+                              onChange={(e) =>
+                                setProductForm({
+                                  ...productForm,
+                                  sugar: sanitizeDecimalInput(e.target.value),
+                                })
+                              }
+                            />
+                          </div>
+                          <div className="input-group">
+                            <label>Dietary Fibre (g)</label>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              autoComplete="off"
+                              value={productForm.dietary_fibre ?? ""}
+                              onChange={(e) =>
+                                setProductForm({
+                                  ...productForm,
+                                  dietary_fibre: sanitizeDecimalInput(e.target.value),
+                                })
+                              }
+                            />
+                          </div>
+                          <div className="input-group">
+                            <label>Sodium (mg)</label>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              autoComplete="off"
+                              value={productForm.sodium_mg ?? ""}
+                              onChange={(e) =>
+                                setProductForm({
+                                  ...productForm,
+                                  sodium_mg: sanitizeDecimalInput(e.target.value),
+                                })
+                              }
+                            />
+                          </div>
+                        </div>
+                      </>
+                    )}
                      <div className="input-group">
                       <label>Dietary Description</label>
-                      <textarea rows="3" value={productForm.description} onChange={(e)=>setProductForm({...productForm, description: e.target.value})} required />
+                      <textarea rows="3" value={productForm.description} onChange={(e)=>setProductForm({...productForm, description: e.target.value})} />
                     </div>
                      <div className="input-group">
                       <label>Ingredients (comma separated)</label>
@@ -3168,7 +3258,7 @@ export default function AdminDashboard({
                 <div className="form-modal-box admin-form-modal glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "450px" }}>
                   <FormModalCloseButton onClick={dismissAdminOverlay} />
                   <h4>{addonForm.mode === "create" ? "Add Addon upgrade" : "Modify Addon upgrade"}</h4>
-                  <form onSubmit={handleAddonSubmit}>
+                  <form onSubmit={handleAddonSubmit} noValidate>
                     <div className="input-group">
                       <label>Addon Category</label>
                       <select value={addonForm.category_id} onChange={(e)=>setAddonForm({...addonForm, category_id: e.target.value})}>
@@ -3194,12 +3284,11 @@ export default function AdminDashboard({
                                 : addonForm.calories
                             });
                           }}
-                          required
                         />
                       </div>
                       <div className="input-group">
                         <label>Upgrade Price (₹)</label>
-                        <input type="number" step="0.01" value={addonForm.price} onChange={(e)=>setAddonForm({...addonForm, price: e.target.value})} required />
+                        <input type="number" step="0.01" value={addonForm.price} onChange={(e)=>setAddonForm({...addonForm, price: e.target.value})} />
                       </div>
                     </div>
                     <div className="form-row" style={{ marginTop: "15px" }}>
@@ -3211,7 +3300,6 @@ export default function AdminDashboard({
                           step="1"
                           value={addonForm.grams ?? 30}
                           onChange={(e)=>setAddonForm({...addonForm, grams: e.target.value})}
-                          required
                         />
                       </div>
                       <div className="input-group">

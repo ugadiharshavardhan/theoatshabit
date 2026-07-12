@@ -191,6 +191,12 @@ export async function getMenu() {
       carbohydrates: item.carbohydrates,
       fats: item.fats,
       ingredients: item.ingredients,
+      serving_size: item.serving_size,
+      serving_weight_g: item.serving_weight_g,
+      saturated_fat: item.saturated_fat,
+      sugar: item.sugar,
+      dietary_fibre: item.dietary_fibre,
+      sodium_mg: item.sodium_mg,
       addons,
       showInMenu,
       showSection,
@@ -844,6 +850,12 @@ export async function createProduct(product) {
     carbohydrates,
     fats,
     ingredients,
+    serving_size,
+    serving_weight_g,
+    saturated_fat,
+    sugar,
+    dietary_fibre,
+    sodium_mg,
     show_in_menu,
   } = product;
 
@@ -871,6 +883,13 @@ export async function createProduct(product) {
       carbohydrates,
       fats,
       ingredients,
+      serving_size: serving_size === "" || serving_size == null ? null : Number(serving_size),
+      serving_weight_g:
+        serving_weight_g === "" || serving_weight_g == null ? null : Number(serving_weight_g),
+      saturated_fat: saturated_fat === "" || saturated_fat == null ? null : Number(saturated_fat),
+      sugar: sugar === "" || sugar == null ? null : Number(sugar),
+      dietary_fibre: dietary_fibre === "" || dietary_fibre == null ? null : Number(dietary_fibre),
+      sodium_mg: sodium_mg === "" || sodium_mg == null ? null : Number(sodium_mg),
       show_in_menu: show_in_menu !== false,
     })
     .select()
@@ -901,6 +920,12 @@ export async function updateProduct(id, product) {
     carbohydrates,
     fats,
     ingredients,
+    serving_size,
+    serving_weight_g,
+    saturated_fat,
+    sugar,
+    dietary_fibre,
+    sodium_mg,
     show_in_menu,
   } = product;
 
@@ -945,7 +970,14 @@ export async function updateProduct(id, product) {
     protein,
     carbohydrates,
     fats,
-    ingredients
+    ingredients,
+    serving_size: serving_size === "" || serving_size == null ? null : Number(serving_size),
+    serving_weight_g:
+      serving_weight_g === "" || serving_weight_g == null ? null : Number(serving_weight_g),
+    saturated_fat: saturated_fat === "" || saturated_fat == null ? null : Number(saturated_fat),
+    sugar: sugar === "" || sugar == null ? null : Number(sugar),
+    dietary_fibre: dietary_fibre === "" || dietary_fibre == null ? null : Number(dietary_fibre),
+    sodium_mg: sodium_mg === "" || sodium_mg == null ? null : Number(sodium_mg),
   };
 
   if (quantity != null && quantity !== "") {

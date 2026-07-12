@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { DEFAULT_SIZE_LABEL, shouldHideSizeQuantityLabel } from "../lib/productSizes";
+import { DEFAULT_SIZE_LABEL, shouldHideSizeQuantityLabel, isCookiesCategory } from "../lib/productSizes";
 import { getCaloriesForSize, getAddonServingCalories, ADDON_PORTION_GRAMS } from "../lib/productCalories";
 import { resolveProductImage } from "../lib/productImages";
 import SafeImage from "./SafeImage";
@@ -335,22 +335,82 @@ export default function ProductDetailsModal({
                   {activeTab === "nutrition" && (
                     <table className="nutrition-table">
                       <tbody>
-                        <tr>
-                          <td>Protein</td>
-                          <td>{item.protein ?? Math.round(item.price * 1.5)}g/100g</td>
-                        </tr>
-                        <tr>
-                          <td>Carbohydrates</td>
-                          <td>{item.carbohydrates ?? Math.round(item.price * 2.2)}g/100g</td>
-                        </tr>
-                        <tr>
-                          <td>Healthy Fats</td>
-                          <td>{item.fats ?? Math.round(item.price * 0.8)}g/100g</td>
-                        </tr>
-                        <tr>
-                          <td>Dietary Fiber</td>
-                          <td>4.5g/100g</td>
-                        </tr>
+                        {isCookiesCategory(item) ? (
+                          <>
+                            <tr>
+                              <td>Serving Size</td>
+                              <td>
+                                {item.serving_size != null ? Number(item.serving_size) : "—"}
+                                {item.serving_weight_g != null
+                                  ? ` (${Number(item.serving_weight_g)} g)`
+                                  : ""}
+                              </td>
+                            </tr>
+                            <tr>
+                              <td>Total Fat</td>
+                              <td>{item.fats != null ? `${Number(item.fats)}g` : "—"}</td>
+                            </tr>
+                            <tr>
+                              <td>Saturated Fat</td>
+                              <td>
+                                {item.saturated_fat != null
+                                  ? `${Number(item.saturated_fat)}g`
+                                  : "—"}
+                              </td>
+                            </tr>
+                            <tr>
+                              <td>Protein</td>
+                              <td>{item.protein != null ? `${Number(item.protein)}g` : "—"}</td>
+                            </tr>
+                            <tr>
+                              <td>Carbohydrate</td>
+                              <td>
+                                {item.carbohydrates != null
+                                  ? `${Number(item.carbohydrates)}g`
+                                  : "—"}
+                              </td>
+                            </tr>
+                            <tr>
+                              <td>Sugar</td>
+                              <td>{item.sugar != null ? `${Number(item.sugar)}g` : "—"}</td>
+                            </tr>
+                            <tr>
+                              <td>Dietary Fibre</td>
+                              <td>
+                                {item.dietary_fibre != null
+                                  ? `${Number(item.dietary_fibre)}g`
+                                  : "—"}
+                              </td>
+                            </tr>
+                            <tr>
+                              <td>Sodium</td>
+                              <td>
+                                {item.sodium_mg != null
+                                  ? `${Number(item.sodium_mg)}mg`
+                                  : "—"}
+                              </td>
+                            </tr>
+                          </>
+                        ) : (
+                          <>
+                            <tr>
+                              <td>Protein</td>
+                              <td>{item.protein ?? Math.round(item.price * 1.5)}g/100g</td>
+                            </tr>
+                            <tr>
+                              <td>Carbohydrates</td>
+                              <td>{item.carbohydrates ?? Math.round(item.price * 2.2)}g/100g</td>
+                            </tr>
+                            <tr>
+                              <td>Healthy Fats</td>
+                              <td>{item.fats ?? Math.round(item.price * 0.8)}g/100g</td>
+                            </tr>
+                            <tr>
+                              <td>Dietary Fiber</td>
+                              <td>4.5g/100g</td>
+                            </tr>
+                          </>
+                        )}
                       </tbody>
                     </table>
                   )}

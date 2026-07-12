@@ -22,6 +22,30 @@ export function shouldHideSizeQuantityLabel(item) {
   return isCookies || isBreadButter;
 }
 
+export function isCookiesCategory(itemOrName) {
+  if (itemOrName && typeof itemOrName === "object") {
+    const category = String(itemOrName.category || "").trim().toLowerCase();
+    const categoryRaw = String(itemOrName.categoryRaw || "").trim().toLowerCase();
+    return (
+      category === "cookies" ||
+      categoryRaw === "cookies" ||
+      category.includes("cookie") ||
+      categoryRaw.includes("cookie")
+    );
+  }
+  const value = String(itemOrName || "").trim().toLowerCase();
+  return value === "cookies" || value.includes("cookie");
+}
+
+export const COOKIE_NUTRITION_DEFAULTS = {
+  serving_size: "",
+  serving_weight_g: "",
+  saturated_fat: "",
+  sugar: "",
+  dietary_fibre: "",
+  sodium_mg: "",
+};
+
 export function stripSizePricesFromDescription(description = "") {
   if (!description) return "";
   let result = description.split(" || size_prices:")[0].trim();
