@@ -13,7 +13,7 @@ export default function SafeImage({
   alt = "",
   category = "",
   name = "",
-  fallback,
+  fallback = null,
   hideOnError = false,
   className = "",
   ...props
