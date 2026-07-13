@@ -72,6 +72,7 @@ export default function SiteAudioProvider({ children }) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [userMuted, setUserMuted] = useState(false);
   const [bootstrapped, setBootstrapped] = useState(false);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
 
   useEffect(() => {
     adminRouteRef.current = adminRoute;
@@ -169,9 +170,13 @@ export default function SiteAudioProvider({ children }) {
         }
         setIsPlaying(true);
         setUserMuted(false);
+        setAutoplayBlocked(false);
         return true;
-      } catch (_) {
+      } catch (err) {
         setIsPlaying(false);
+        if (err && (err.name === 'NotAllowedError' || String(err.message).includes('play()'))) {
+          setAutoplayBlocked(true);
+        }
         return false;
       }
     })();
@@ -216,6 +221,7 @@ export default function SiteAudioProvider({ children }) {
       if (!wantSoundRef.current || tabAwayRef.current || adminRouteRef.current) return;
       void playAudible().then((ok) => {
         if (ok) {
+          setAutoplayBlocked(false);
           unlockEvents.forEach((evt) => {
             window.removeEventListener(evt, tryUnlock, true);
           });
@@ -322,7 +328,7 @@ export default function SiteAudioProvider({ children }) {
       value={{
         audioUrl: adminRoute ? "" : audioUrl,
         hasAudio,
-        muted: adminRoute ? true : userMuted,
+        muted: adminRoute ? true : (userMuted || autoplayBlocked),
         isPlaying: adminRoute ? false : isPlaying,
         toggleMute,
         setMuted,
@@ -330,6 +336,47 @@ export default function SiteAudioProvider({ children }) {
       }}
     >
       {children}
+      {autoplayBlocked && (
+        <div className="audio-permission-popup glass-effect" style={{
+          position: "fixed",
+          bottom: "20px",
+          right: "20px",
+          zIndex: 9999,
+          padding: "16px",
+          borderRadius: "8px",
+          display: "flex",
+          flexDirection: "column",
+          gap: "10px",
+          boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
+          border: "1px solid rgba(255,255,255,0.1)"
+        }}>
+          <p style={{ margin: 0, fontSize: "14px", fontWeight: "500", color: "#fff" }}>
+            Allow background music?
+          </p>
+          <div style={{ display: "flex", gap: "10px" }}>
+            <button 
+              className="btn-primary" 
+              style={{ padding: "6px 12px", minWidth: "0", minHeight: "0", fontSize: "13px" }}
+              onClick={() => {
+                setAutoplayBlocked(false);
+                playAudible();
+              }}
+            >
+              Allow
+            </button>
+            <button 
+              className="btn-secondary" 
+              style={{ padding: "6px 12px", minWidth: "0", minHeight: "0", fontSize: "13px" }}
+              onClick={() => {
+                setAutoplayBlocked(false);
+                setMuted(true);
+              }}
+            >
+              Mute
+            </button>
+          </div>
+        </div>
+      )}
       <audio
         ref={audioRef}
         className="site-background-audio"

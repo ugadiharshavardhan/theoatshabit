@@ -1,9 +1,9 @@
-export const SIZE_LABELS = ["Small", "Medium", "Large"];
+export const SIZE_LABELS: string[] = ["Small", "Medium", "Large"];
 
-export const DEFAULT_SIZE_LABEL = "Small";
+export const DEFAULT_SIZE_LABEL: string = "Small";
 
 /** Cookies / Bread & Butter / single-price items — hide Small/Medium/Large labels. */
-export function shouldHideSizeQuantityLabel(item) {
+export function shouldHideSizeQuantityLabel(item: any): boolean {
   // Customize bowls always show Medium + Large chooser labels.
   if (isCustomizeBowlItem(item)) return false;
   if (isCookiesCategory(item) || isBreadsCategory(item)) return true;
@@ -16,7 +16,7 @@ export function shouldHideSizeQuantityLabel(item) {
   return false;
 }
 
-export function isBreadsCategory(itemOrName) {
+export function isBreadsCategory(itemOrName: any): boolean {
   if (itemOrName && typeof itemOrName === "object") {
     const category = String(itemOrName.category || "").trim().toLowerCase();
     const categoryRaw = String(itemOrName.categoryRaw || "").trim().toLowerCase();
@@ -33,11 +33,11 @@ export function isBreadsCategory(itemOrName) {
   return value === "breads" || value === "bread" || value === "bread & butter";
 }
 
-function isBananaItemName(name) {
+function isBananaItemName(name: string | any): boolean {
   return /^bananas?$/i.test(String(name || "").trim());
 }
 
-export function isCookiesCategory(itemOrName) {
+export function isCookiesCategory(itemOrName: any): boolean {
   if (itemOrName && typeof itemOrName === "object") {
     const category = String(itemOrName.category || "").trim().toLowerCase();
     const categoryRaw = String(itemOrName.categoryRaw || "").trim().toLowerCase();
@@ -53,7 +53,7 @@ export function isCookiesCategory(itemOrName) {
 }
 
 /** Selling unit label for single-serve items (shown in price + description). */
-export function getProductUnitLabel(item) {
+export function getProductUnitLabel(item: any): string | null {
   if (isBreadsCategory(item)) return "slice";
   if (isBananaItemName(item?.name)) return "slice";
   return null;

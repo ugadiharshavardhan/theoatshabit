@@ -15,6 +15,8 @@ import UserDashboard from "./components/UserDashboard";
 import LoginRequiredModal from "./components/LoginRequiredModal";
 import PhoneRequiredModal from "./components/PhoneRequiredModal";
 import { useAuth } from "./hooks/useAuth";
+import { useCartManager } from "./hooks/useCartManager";
+import SplashScreen from "./components/SplashScreen";
 import { isValidPhone, getStoredPhone, getPhoneLast10 } from "./lib/phone";
 import { DEFAULT_SIZE_LABEL } from "./lib/productSizes";
 import { getCaloriesForSize } from "./lib/productCalories";
@@ -105,8 +107,29 @@ export default function Home() {
   const [favorites, setFavorites] = useState([]);
 
   // Cart & checkout state
-  const [cart, setCart] = useState([]);
-  const [cartOpen, setCartOpen] = useState(false);
+  const requireLoginForAction = useCallback(() => {
+    if (isProfileComplete) return true;
+    if (!(isLoggedIn && needsPhone)) {
+      setShowLoginModal(true);
+    }
+    return false;
+  }, [isProfileComplete, isLoggedIn, needsPhone]);
+
+  const {
+    cart,
+    setCart,
+    cartOpen,
+    setCartOpen,
+    handleAddToCart,
+    handleReplaceCartItem,
+    handleUpdateQty,
+    handleIncrementQty,
+    handleDecrementQty,
+    handleRemoveCartItem,
+    buildCartLine,
+    cartLineKey
+  } = useCartManager({ isProfileComplete, requireLoginForAction });
+
   const [checkoutSummary, setCheckoutSummary] = useState(null); // null when not in checkout
   const [checkoutResumeDraft, setCheckoutResumeDraft] = useState(null);
   const [coinDiscountApplied, setCoinDiscountApplied] = useState(false);
@@ -982,242 +1005,7 @@ export default function Home() {
     };
   }, [enableMouseEffects]);
 
-  // Cart operations
-  const normalizeAddonKey = (addons = []) =>
-    [...addons]
-      .map((a) => `${a.name}::${Number(a.price)}::${Math.max(1, parseInt(a.quantity, 10) || 1)}`)
-      .sort()
-      .join("|");
-
-  const computeAddonsTotal = (addons = []) =>
-    addons.reduce((sum, a) => {
-      const qty = Math.max(1, parseInt(a.quantity, 10) || 1);
-      return sum + parseFloat(a.price || 0) * qty;
-    }, 0);
-
-  const buildCartLine = (item, overrides = {}) => {
-    const selectedAddons = Array.isArray(overrides.selectedAddons)
-      ? overrides.selectedAddons
-      : Array.isArray(item.selectedAddons)
-      ? item.selectedAddons
-      : [];
-    const cartQuantity = overrides.quantity != null ? parseInt(overrides.quantity, 10) || 1 : 1;
-    const sizeLabel = overrides.sizeLabel ?? item.sizeLabel ?? DEFAULT_SIZE_LABEL;
-    const unitPrice = overrides.price ?? item.price;
-    const matchedSize = item.sizes?.find((size) => size.label === sizeLabel);
-    const portionGrams =
-      overrides.portionGrams ??
-      matchedSize?.grams ??
-      getGramsForSize(item.sizeGramsRaw, sizeLabel);
-    const stockQuantity = item.stockQuantity ?? item.quantity ?? null;
-    return {
-      ...item,
-      ...overrides,
-      id: Number(item.id),
-      price: parseFloat(unitPrice),
-      sizeLabel,
-      portionGrams,
-      calories: overrides.calories ?? matchedSize?.calories ?? getCaloriesForSize(item.calories, sizeLabel, item.sizeCaloriesRaw),
-      selectedAddons,
-      addonsTotal: computeAddonsTotal(selectedAddons),
-      stockQuantity: stockQuantity != null ? parseInt(stockQuantity, 10) : null,
-      image: resolveProductImage(
-        overrides.image ?? item.image,
-        overrides.category ?? item.category,
-        overrides.name ?? item.name
-      ),
-      category: overrides.category ?? item.category,
-      quantity: cartQuantity
-    };
-  };
-
-  const cartLineKey = (line) =>
-    `${Number(line.id)}|${line.sizeLabel || DEFAULT_SIZE_LABEL}|${normalizeAddonKey(line.selectedAddons)}`;
-
-  const findCartLineIndexBySize = (cart, itemId, sizeLabel, selectedAddons = []) => {
-    const normalizedSize = sizeLabel || DEFAULT_SIZE_LABEL;
-    const probe = {
-      id: Number(itemId),
-      sizeLabel: normalizedSize,
-      selectedAddons: selectedAddons ?? []
-    };
-    const exactIdx = cart.findIndex((line) => cartLineKey(line) === cartLineKey(probe));
-    if (exactIdx > -1) return exactIdx;
-
-    const plainIdx = cart.findIndex(
-      (line) =>
-        Number(line.id) === Number(itemId) &&
-        (line.sizeLabel || DEFAULT_SIZE_LABEL) === normalizedSize &&
-        (!line.selectedAddons || line.selectedAddons.length === 0)
-    );
-    if (plainIdx > -1) return plainIdx;
-
-    return cart.findIndex(
-      (line) =>
-        Number(line.id) === Number(itemId) &&
-        (line.sizeLabel || DEFAULT_SIZE_LABEL) === normalizedSize
-    );
-  };
-
-  const addItemToCart = (item, details = null) => {
-    const source = details || item;
-    if (source.inStock === false || source.in_stock === false) return;
-
-    const newItem = buildCartLine(item, {
-      selectedAddons: source.selectedAddons,
-      quantity: details ? (source.quantity || 1) : 1,
-      price: source.price ?? item.price,
-      sizeLabel: source.sizeLabel || item.sizeLabel || DEFAULT_SIZE_LABEL,
-      portionGrams: source.portionGrams,
-      calories: source.calories
-    });
-
-    setCart((prevCart) => {
-      const matchIdx = prevCart.findIndex((i) => cartLineKey(i) === cartLineKey(newItem));
-
-      if (matchIdx > -1) {
-        const updated = [...prevCart];
-        updated[matchIdx] = {
-          ...updated[matchIdx],
-          quantity: updated[matchIdx].quantity + newItem.quantity,
-          selectedAddons: newItem.selectedAddons,
-          addonsTotal: newItem.addonsTotal,
-          price: newItem.price,
-          sizeLabel: newItem.sizeLabel,
-          portionGrams: newItem.portionGrams ?? updated[matchIdx].portionGrams,
-          calories: newItem.calories ?? updated[matchIdx].calories
-        };
-        return updated;
-      }
-      return [...prevCart, newItem];
-    });
-  };
-
-  const requireLoginForAction = () => {
-    if (isProfileComplete) return true;
-    if (!(isLoggedIn && needsPhone)) {
-      setShowLoginModal(true);
-    }
-    return false;
-  };
-
-  const handleAddToCart = (item, details = null) => {
-    if (!isProfileComplete) {
-      const source = details || item;
-      if (source.inStock === false || source.in_stock === false) return;
-      const line = buildCartLine(item, {
-        selectedAddons: source.selectedAddons,
-        quantity: details ? (source.quantity || 1) : 1,
-        price: source.price ?? item.price,
-        sizeLabel: source.sizeLabel || item.sizeLabel || DEFAULT_SIZE_LABEL,
-        portionGrams: source.portionGrams,
-        calories: source.calories
-      });
-      upsertGuestCartLine(line, cartLineKey);
-      requireLoginForAction();
-      return;
-    }
-    addItemToCart(item, details);
-  };
-
-  const handleReplaceCartItem = (index, item) => {
-    const newItem = buildCartLine(item, {
-      selectedAddons: item.selectedAddons,
-      quantity: item.quantity || 1
-    });
-    setCart((prevCart) => {
-      const updated = [...prevCart];
-      updated[index] = newItem;
-      return updated;
-    });
-  };
-
-  const handleUpdateQty = (index, newQty) => {
-    if (newQty <= 0) {
-      setCart((prevCart) => prevCart.filter((_, idx) => idx !== index));
-      return;
-    }
-    setCart((prevCart) => {
-      const updated = [...prevCart];
-      updated[index] = {
-        ...updated[index],
-        quantity: newQty
-      };
-      return updated;
-    });
-  };
-
-  const incrementItemInCart = (item, sizeLabel = DEFAULT_SIZE_LABEL, price = null, selectedAddons = []) => {
-    if (item.inStock === false || item.in_stock === false) return;
-    const stockCap = item.stockQuantity != null
-      ? parseInt(item.stockQuantity, 10)
-      : item.quantity != null
-      ? parseInt(item.quantity, 10)
-      : null;
-
-    setCart((prevCart) => {
-      const currentTotal = prevCart
-        .filter((line) => line.id === item.id)
-        .reduce((sum, line) => sum + (line.quantity || 0), 0);
-      if (stockCap != null && currentTotal >= stockCap) return prevCart;
-
-      const idx = findCartLineIndexBySize(prevCart, item.id, sizeLabel, selectedAddons);
-      if (idx > -1) {
-        const updated = [...prevCart];
-        updated[idx] = {
-          ...updated[idx],
-          quantity: updated[idx].quantity + 1
-        };
-        return updated;
-      }
-
-      const line = buildCartLine(item, {
-        sizeLabel,
-        price: price ?? item.price,
-        selectedAddons: selectedAddons ?? [],
-        quantity: 1
-      });
-      return [...prevCart, line];
-    });
-  };
-
-  const handleIncrementQty = (item, sizeLabel = DEFAULT_SIZE_LABEL, price = null, selectedAddons = []) => {
-    if (!isProfileComplete) {
-      if (item.inStock === false || item.in_stock === false) return;
-      const line = buildCartLine(item, {
-        sizeLabel,
-        price: price ?? item.price,
-        selectedAddons: selectedAddons ?? [],
-        quantity: 1
-      });
-      upsertGuestCartLine(line, cartLineKey);
-      requireLoginForAction();
-      return;
-    }
-    incrementItemInCart(item, sizeLabel, price, selectedAddons);
-  };
-
-  const handleDecrementQty = (item, sizeLabel = DEFAULT_SIZE_LABEL, price = null, selectedAddons = []) => {
-    setCart((prevCart) => {
-      const idx = findCartLineIndexBySize(prevCart, item.id, sizeLabel, selectedAddons);
-      if (idx > -1) {
-        const updated = [...prevCart];
-        if (updated[idx].quantity > 1) {
-          updated[idx] = {
-            ...updated[idx],
-            quantity: updated[idx].quantity - 1
-          };
-          return updated;
-        }
-        return updated.filter((_, i) => i !== idx);
-      }
-      return prevCart;
-    });
-  };
-
-  const handleRemoveCartItem = (index) => {
-    setCart((prevCart) => prevCart.filter((_, idx) => idx !== index));
-  };
+  // Cart operations handled by useCartManager
 
   // Favorites toggle
   const handleToggleFavorite = (id) => {
@@ -1463,25 +1251,12 @@ export default function Home() {
   return (
     <div className="app-container">
       {/* Splash Screen Loader */}
-      {bootVisible && (
-        <div className={`splash-screen-overlay ${splashFade ? "fade-out" : ""}`}>
-          <img src="/raw_premium_oats.png" alt="" className="splash-sticker splash-sticker-tl" aria-hidden="true" />
-          <img src="/raw_dried_berries.png" alt="" className="splash-sticker splash-sticker-tr" aria-hidden="true" />
-          <img src="/chocolate_chip_cookie.png" alt="" className="splash-sticker splash-sticker-bl" aria-hidden="true" />
-          <img src="/raw_mixed_nuts.png" alt="" className="splash-sticker splash-sticker-br" aria-hidden="true" />
-          <img src="/raw_organic_honey.png" alt="" className="splash-sticker splash-sticker-ml" aria-hidden="true" />
-          <img src="/oatmeal_raisin_cookie.png" alt="" className="splash-sticker splash-sticker-mr" aria-hidden="true" />
-
-          <div className="splash-center-loader">
-            <div className="splash-loader-orbit">
-              <div className="splash-loader-ring" />
-              <SafeImage src={BRAND_LOGO} alt="THE OH !" className="splash-center-logo" hideOnError />
-            </div>
-            <SplashBrandTitle animate onTypingComplete={handleSplashTypingComplete} />
-            <p className={`splash-brand-telugu ${showTelugu ? "active" : ""}`}>!!ఓట్స్ హాబిట్!!</p>
-          </div>
-        </div>
-      )}
+      <SplashScreen
+        bootVisible={bootVisible}
+        splashFade={splashFade}
+        showTelugu={showTelugu}
+        onTypingComplete={handleSplashTypingComplete}
+      />
 
       {enableMouseEffects && (
         <>
@@ -1727,42 +1502,53 @@ export default function Home() {
             </div>
           </section>
 
-          {/* SECTION 4: ABOUT THE CRAFT */}
-          <section id="about" className="about-section section-padding landing-section-shell landing-section-shell--about">
+          {/* SECTION 4: OUR STORY */}
+          <section id="about" className="our-story-section section-padding landing-section-shell landing-section-shell--about">
             <div className="landing-section-content">
-            <div className="about-grid">
-              <div className="about-left">
-                <SafeImage
-                  src="/about_oats.png"
-                  alt="THE OH ! Oats Preparation"
-                  category="Oats"
-                  name="About Oats"
-                  className="about-main-img"
-                />
-                <div className="about-img-tag glass-effect">
-                  <Award size={18} className="icon-gold" /> Premium Ingredients
+              <div className="our-story-grid">
+                <div className="story-image-container reveal-fade-up">
+                  <SafeImage
+                    src="/our_craft_image.jpg"
+                    alt="THE OH! Oats Bowl"
+                    category="Our Story"
+                    name="Our Craft"
+                    className="story-image"
+                  />
                 </div>
-              </div>
 
-              <div className="about-right">
-                <span className="section-subtitle">THE OH ! PHILOSOPHY</span>
-                <h2 className="about-title">Crafted for nourishment. Served with pride.</h2>
-                <div className="about-divider"></div>
-                <p className="about-desc">
-                  Every bowl is built fresh to order with premium oats, fruit, nuts, and clean add-ons layered with care. At THE OH !, we believe food should taste as good as it makes you feel.
-                </p>
-                <p className="about-desc">
-                  We thoughtfully combine premium quality selections, including fresh fruits and seasonal items. Building an oats habit supports steady energy, better digestion, and wholesome nourishment in every bite.
-                </p>
+                <div className="story-content reveal-fade-up" style={{ animationDelay: "100ms" }}>
+                  <span className="story-subtitle">
+                    <span style={{ fontFamily: 'var(--font-dream-avenue), "Dream Avenue", serif', fontSize: '1.2em', fontWeight: 'bold' }}>THE OH !</span> • OUR STORY
+                  </span>
+                  <h2 className="story-title">Two Brothers. One Mission. A Healthier Habit.</h2>
+                  <div className="story-divider"></div>
+                  
+                  <p className="story-desc">
+                    <span style={{ fontFamily: 'var(--font-dream-avenue), "Dream Avenue", serif', fontSize: '1.1em', fontWeight: 'bold', color: 'var(--primary-brand)' }}>THE OH !</span> began with a simple belief from two brothers, Sai Chandu and Sai Nandhu — healthy food should never feel boring.
+                  </p>
+                  <p className="story-desc">
+                    Growing up, they saw how difficult it was for people to maintain nutritious eating habits in today's fast-paced lifestyle. They envisioned a brand that transforms oats into something people genuinely look forward to every day.
+                  </p>
+                  <p className="story-desc">
+                    Every bowl at <span style={{ fontFamily: 'var(--font-dream-avenue), "Dream Avenue", serif', fontSize: '1.1em', fontWeight: 'bold', color: 'var(--primary-brand)' }}>THE OH !</span> is thoughtfully crafted using premium oats, fresh fruits, wholesome ingredients, and carefully selected toppings that deliver both exceptional taste and balanced nutrition.
+                  </p>
+                  <p className="story-desc">
+                    For us, this is more than breakfast. It is about inspiring a healthier lifestyle, one bowl at a time.
+                  </p>
 
-                <div className="manifesto-badges-row">
-                  <div className="manifesto-badge">
-                    <Flame size={14} className="icon-gold" />
-                    <span>Premium Quality</span>
+                  <div className="founder-quote-card glass-effect">
+                    <p className="quote-text">"We didn't just create an oats brand. We created a healthier habit people can fall in love with."</p>
+                    <span className="quote-author">— Sai Chandu & Sai Nandhu</span>
                   </div>
                 </div>
               </div>
-            </div>
+
+              <div className="story-stats-grid reveal-fade-up" style={{ animationDelay: "200ms" }}>
+                <div className="stat-card glass-effect">Premium Ingredients</div>
+                <div className="stat-card glass-effect">Freshly Made Every Order</div>
+                <div className="stat-card glass-effect">Healthy Lifestyle First</div>
+                <div className="stat-card glass-effect">Crafted With Care</div>
+              </div>
             </div>
           </section>
 

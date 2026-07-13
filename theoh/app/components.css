@@ -41,7 +41,7 @@
 
 .navbar-container {
   width: 100%;
-  max-width: 1440px;
+  max-width: 1920px;
   margin: 0 auto;
   padding: 0 8%;
   display: flex;
@@ -94,7 +94,7 @@
 }
 
 .navbar-logo-text .logo-main-text {
-  font-size: 1.42rem;
+  font-size: 1.75rem;
   letter-spacing: 0.04em;
 }
 
@@ -109,7 +109,7 @@
 
 .logo-telugu-text {
   font-family: var(--font-peddana), 'Peddana', serif;
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   color: var(--accent-gold);
   letter-spacing: 0.01em;
   line-height: 1.05;
@@ -238,12 +238,12 @@
 .desktop-nav {
   display: flex;
   align-items: center;
-  gap: 36px;
+  gap: 48px;
 }
 
 .nav-link {
   font-family: var(--font-cinzel), 'Cinzel', serif;
-  font-size: 0.8rem;
+  font-size: 0.9rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;

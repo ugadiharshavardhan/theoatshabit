@@ -376,9 +376,7 @@ export default function ProductDetailsModal({
                           {!hideLabel && <span>{sizeOption.label}</span>}
                           {!hidePrice && (
                             <strong>
-                              {unitLabel
-                                ? `₹${Number(sizeOption.price).toFixed(0)} / ${unitLabel}`
-                                : `₹${Number(sizeOption.price).toFixed(0)}`}
+                              {`₹${Number(sizeOption.price).toFixed(0)}`}
                             </strong>
                           )}
                           {customerGets && (
@@ -463,9 +461,7 @@ export default function ProductDetailsModal({
                               <div className="addon-info">
                                 <span className="addon-name">{addon.name}</span>
                                 <span className="addon-price">
-                                  {addonUnit
-                                    ? `+₹${Number(displayPrice).toFixed(0)} / ${addonUnit}`
-                                    : `+₹${Number(displayPrice).toFixed(0)}`}
+                                  {`+₹${Number(displayPrice).toFixed(0)}`}
                                 </span>
                                 {(gramsVisible || (caloriesVisible && resolved.calories != null)) && (
                                   <span className="addon-calories">

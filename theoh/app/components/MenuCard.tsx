@@ -4,20 +4,32 @@ import { DEFAULT_SIZE_LABEL, shouldHideSizeQuantityLabel, filterPricedSizes, isC
 import { isSingleSelectAddonCategory } from "../lib/addonHelpers";
 import { Eye, Heart, Plus } from "lucide-react";
 import SafeImage from "./SafeImage";
+import React from "react";
 
-function isItemInStock(item) {
+interface MenuCardProps {
+  item: any;
+  onQuickView: (item: any, options?: any) => void;
+  onAddToCart: (item: any, details?: any) => void;
+  isFavorite: boolean;
+  onToggleFavorite: (id: number) => void;
+  cartLines?: any[];
+  onIncrement: (item: any, sizeLabel: string, price: number) => void;
+  onDecrement: (item: any, sizeLabel: string, price: number) => void;
+}
+
+function isItemInStock(item: any) {
   const available = getAvailableQuantity(item);
   const hasQuantity = available == null || available > 0;
   return hasQuantity && item.inStock !== false && item.in_stock !== false;
 }
 
-function getAvailableQuantity(item) {
+function getAvailableQuantity(item: any) {
   const stock = item.stockQuantity ?? item.quantity;
   if (stock == null) return null;
   return Math.max(0, parseInt(stock, 10) || 0);
 }
 
-function CardDescription({ text, onMore }) {
+function CardDescription({ text, onMore }: { text: string; onMore?: (e: React.MouseEvent) => void }) {
   const description = String(text || "").trim();
   if (!description) return null;
 
@@ -47,7 +59,7 @@ export default function MenuCard({
   cartLines = [],
   onIncrement,
   onDecrement
-}) {
+}: MenuCardProps) {
   const inStock = isItemInStock(item);
   const availableQty = getAvailableQuantity(item);
   const rawSizes = Array.isArray(item.sizes) ? item.sizes : [];
@@ -70,25 +82,25 @@ export default function MenuCard({
 
   const totalCartQty = cartLines.reduce((sum, line) => sum + (line.quantity || 0), 0);
 
-  const getQtyForSize = (label) =>
+  const getQtyForSize = (label: string) =>
     cartLines
       .filter((line) => (line.sizeLabel || DEFAULT_SIZE_LABEL) === label)
       .reduce((sum, line) => sum + (line.quantity || 0), 0);
 
-  const cartedSizeOptions = sizes.filter((sizeOption) => getQtyForSize(sizeOption.label) > 0);
+  const cartedSizeOptions = sizes.filter((sizeOption: any) => getQtyForSize(sizeOption.label) > 0);
 
-  const handleOpenDetails = (e, sizeOption = null) => {
+  const handleOpenDetails = (e: React.MouseEvent, sizeOption: any = null) => {
     e?.stopPropagation();
     onQuickView(item, sizeOption ? { sizeLabel: sizeOption.label } : {});
   };
 
-  const handleIncrementSize = (sizeOption, e) => {
+  const handleIncrementSize = (sizeOption: any, e: React.MouseEvent) => {
     e.stopPropagation();
     if (availableQty != null && totalCartQty >= availableQty) return;
     onIncrement(item, sizeOption.label, sizeOption.price);
   };
 
-  const handleDecrementSize = (sizeOption, e) => {
+  const handleDecrementSize = (sizeOption: any, e: React.MouseEvent) => {
     e.stopPropagation();
     onDecrement(item, sizeOption.label, sizeOption.price);
   };
@@ -98,7 +110,7 @@ export default function MenuCard({
   const unitLabel = getProductUnitLabel(item);
   const displayDescription = formatProductDescription(item);
 
-  const renderCartedSizeRow = (sizeOption) => {
+  const renderCartedSizeRow = (sizeOption: any) => {
     const qty = getQtyForSize(sizeOption.label);
 
     return (
@@ -107,9 +119,7 @@ export default function MenuCard({
           {!hideSizeLabel && <span className="menu-size-label">{sizeOption.label}</span>}
           {!isCustomize && (
             <span className="menu-size-price">
-              {unitLabel
-                ? `₹${Number(sizeOption.price || 0).toFixed(0)} / ${unitLabel}`
-                : `₹${Number(sizeOption.price || 0).toFixed(0)}`}
+              {`₹${Number(sizeOption.price || 0).toFixed(0)}`}
             </span>
           )}
         </div>
@@ -200,12 +210,8 @@ export default function MenuCard({
                     : sizes.length === 0
                       ? "—"
                     : hasMultipleSizes
-                      ? unitLabel
-                        ? `From ₹${minPrice.toFixed(0)} / ${unitLabel}`
-                        : `From ₹${minPrice.toFixed(0)}`
-                      : unitLabel
-                        ? `₹${Number(singleSize?.price || 0).toFixed(0)} / ${unitLabel}`
-                        : `₹${Number(singleSize?.price || 0).toFixed(2)}`}
+                      ? `From ₹${minPrice.toFixed(0)}`
+                      : `₹${Number(singleSize?.price || 0).toFixed(0)}`}
                 </span>
                 {totalCartQty > 0 && (
                   <span className="card-cart-badge">{totalCartQty} in cart</span>
