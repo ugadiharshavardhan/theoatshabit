@@ -15,6 +15,7 @@ const dreamAvenue = localFont({
   style: "normal",
 });
 
+
 const playfair = Playfair_Display({
   subsets: ["latin"],
   variable: "--font-playfair",
