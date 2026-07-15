@@ -56,7 +56,7 @@ import {
   upsertGuestCartLine,
   consumePendingCartAction,
 } from "./lib/pendingCartAction";
-import { cacheMenuAllCount, cacheMenuPayload, readCachedMenuPayload, getMostOrderedMenuItems, getCachedMenuSkeletonCount, getCachedUpcomingMarqueeVisible, cacheUpcomingMarqueeVisible, DEFAULT_MENU_SKELETON_COUNT } from "./lib/menuCatalogSkeleton";
+import { cacheMenuAllCount, cacheMenuPayload, readCachedMenuPayload, getMostOrderedMenuItems, getCachedMenuSkeletonCount, getCachedUpcomingMarqueeVisible, cacheUpcomingMarqueeVisible, getMenuCacheBustKey, DEFAULT_MENU_SKELETON_COUNT } from "./lib/menuCatalogSkeleton";
 import { normalizeMenuCategory } from "./lib/addonHelpers";
 import { isCaloriesDisplayEnabled, isGramsDisplayEnabled } from "./lib/settings";
 import { resolveProductImage } from "./lib/productImages";
@@ -419,18 +419,48 @@ export default function Home() {
       fetchMenuOnly();
     };
 
+    const forceRefreshMenu = () => {
+      // Clear this tab's menu cache only — do not re-broadcast localStorage bust
+      // (that would ping-pong other tabs).
+      try {
+        sessionStorage.removeItem("theoh_menu_payload_v20");
+        sessionStorage.removeItem("theoh_menu_payload_v19");
+        sessionStorage.removeItem("theoh_menu_payload_v18");
+        sessionStorage.removeItem("theoh_menu_payload_v17");
+      } catch {
+        // Ignore storage failures.
+      }
+      lastMenuRefreshAtRef.current = 0;
+      fetchMenuOnly();
+    };
+
     const handleMenuRefresh = () => {
       if (document.visibilityState === "visible") {
         window.setTimeout(refreshMenuIfStale, 250);
       }
     };
+
+    const handleStorage = (event) => {
+      if (event.key === getMenuCacheBustKey() && event.newValue) {
+        forceRefreshMenu();
+      }
+    };
+
+    const handleSameTabBust = () => {
+      forceRefreshMenu();
+    };
+
     document.addEventListener("visibilitychange", handleMenuRefresh);
     window.addEventListener("focus", refreshMenuIfStale);
+    window.addEventListener("storage", handleStorage);
+    window.addEventListener("theoh-menu-cache-bust", handleSameTabBust);
 
     return () => {
       cancelled = true;
       document.removeEventListener("visibilitychange", handleMenuRefresh);
       window.removeEventListener("focus", refreshMenuIfStale);
+      window.removeEventListener("storage", handleStorage);
+      window.removeEventListener("theoh-menu-cache-bust", handleSameTabBust);
     };
   }, []);
 

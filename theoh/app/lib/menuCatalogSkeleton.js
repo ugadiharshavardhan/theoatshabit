@@ -1,6 +1,28 @@
 export const DEFAULT_MENU_SKELETON_COUNT = 8;
 const UPCOMING_MARQUEE_CACHE_KEY = "theoh_has_upcoming_marquee";
-const MENU_PAYLOAD_CACHE_KEY = "theoh_menu_payload_v19";
+const MENU_PAYLOAD_CACHE_KEY = "theoh_menu_payload_v20";
+const MENU_CACHE_BUST_KEY = "theoh_menu_cache_bust";
+
+/** Clear local menu cache so storefront picks up admin edits immediately. */
+export function clearMenuPayloadCache() {
+  if (typeof window === "undefined") return;
+  try {
+    sessionStorage.removeItem(MENU_PAYLOAD_CACHE_KEY);
+    sessionStorage.removeItem("theoh_menu_payload_v19");
+    sessionStorage.removeItem("theoh_menu_payload_v18");
+    sessionStorage.removeItem("theoh_menu_payload_v17");
+    // Broadcast to other tabs/windows on the same origin.
+    localStorage.setItem(MENU_CACHE_BUST_KEY, String(Date.now()));
+    // Same-tab listeners (storefront already open) also refresh.
+    window.dispatchEvent(new CustomEvent("theoh-menu-cache-bust"));
+  } catch {
+    // Ignore storage failures.
+  }
+}
+
+export function getMenuCacheBustKey() {
+  return MENU_CACHE_BUST_KEY;
+}
 
 export function getMostOrderedMenuItems(menuItems, mostOrderedProductIds = []) {
   const rankById = new Map(

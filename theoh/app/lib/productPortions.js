@@ -4,12 +4,10 @@ import { getCaloriesForSize, getCartLineCalories } from "./productCalories";
 /** Default serving grams when admin has not configured per-size portions (oats S/M/L) */
 export const DEFAULT_SIZE_GRAMS = [120, 180, 210];
 
+/** Parse configured portion grams. Empty config → no invented grams. */
 export function parseSizeGrams(sizeGramsRaw) {
   if (!sizeGramsRaw || !String(sizeGramsRaw).trim()) {
-    return DEFAULT_SIZE_GRAMS.map((grams, index) => ({
-      label: SIZE_LABELS[index] || `Size ${index + 1}`,
-      grams
-    }));
+    return [];
   }
 
   const values = String(sizeGramsRaw)
@@ -18,10 +16,7 @@ export function parseSizeGrams(sizeGramsRaw) {
     .filter((num) => Number.isFinite(num) && num > 0);
 
   if (values.length === 0) {
-    return DEFAULT_SIZE_GRAMS.map((grams, index) => ({
-      label: SIZE_LABELS[index] || `Size ${index + 1}`,
-      grams
-    }));
+    return [];
   }
 
   if (values.length === 2) {
@@ -37,22 +32,26 @@ export function parseSizeGrams(sizeGramsRaw) {
 
 export function getGramsForSize(sizeGramsRaw, sizeLabel = DEFAULT_SIZE_LABEL) {
   const portions = parseSizeGrams(sizeGramsRaw);
+  if (portions.length === 0) return null;
   const match =
     portions.find((entry) => entry.label === sizeLabel) ||
     portions.find((entry) => entry.label.toLowerCase() === String(sizeLabel).toLowerCase()) ||
     portions[0];
-  return match?.grams ?? DEFAULT_SIZE_GRAMS[0];
+  return match?.grams ?? null;
 }
 
 export function enrichSizesWithPortions(sizes = [], baseCalories, sizeGramsRaw) {
   const gramPortions = parseSizeGrams(sizeGramsRaw);
+  const hasConfiguredGrams = gramPortions.length > 0;
 
   return sizes.map((size, index) => {
     const gramsEntry =
       gramPortions.find((entry) => entry.label === size.label) || gramPortions[index];
     return {
       ...size,
-      grams: gramsEntry?.grams ?? DEFAULT_SIZE_GRAMS[index] ?? DEFAULT_SIZE_GRAMS[0],
+      grams: hasConfiguredGrams
+        ? gramsEntry?.grams ?? null
+        : size.grams ?? null,
       // Prefer calories already set by enrichSizesWithCalories (comma-separated).
       calories: size.calories ?? getCaloriesForSize(baseCalories, size.label, "")
     };
@@ -61,8 +60,12 @@ export function enrichSizesWithPortions(sizes = [], baseCalories, sizeGramsRaw) 
 
 export function formatSizePortionLabel(sizeOption) {
   const parts = [`₹${Number(sizeOption.price).toFixed(0)}`];
-  if (sizeOption.grams != null) parts.push(`${sizeOption.grams}g`);
-  if (sizeOption.calories != null) parts.push(`${sizeOption.calories} kcal`);
+  if (sizeOption.grams != null && Number(sizeOption.grams) > 0) {
+    parts.push(`${sizeOption.grams}g`);
+  }
+  if (sizeOption.calories != null && Number(sizeOption.calories) > 0) {
+    parts.push(`${sizeOption.calories} kcal`);
+  }
   return parts.join(" · ");
 }
 
@@ -72,7 +75,7 @@ export function formatGramsRange(sizeGramsRaw, sizes = []) {
       ? sizes
       : parseSizeGrams(sizeGramsRaw).map((entry) => ({ label: entry.label, grams: entry.grams }));
 
-  const values = enriched.map((size) => size.grams).filter((v) => v != null);
+  const values = enriched.map((size) => size.grams).filter((v) => v != null && Number(v) > 0);
   if (values.length === 0) return null;
 
   const min = Math.min(...values);

@@ -24,6 +24,7 @@ import {
   getAdminLogs,
   createProduct,
   updateProduct,
+  updateProductStock,
   updateProductVisibility,
   deleteProduct,
   createCategory,
@@ -504,6 +505,14 @@ export async function POST(request) {
       }
       case "product-update": {
         result = await updateProduct(body.id, body.product);
+        break;
+      }
+      case "product-stock": {
+        result = await updateProductStock(
+          body.id,
+          Boolean(body.in_stock),
+          body.quantity
+        );
         break;
       }
       case "product-delete": {

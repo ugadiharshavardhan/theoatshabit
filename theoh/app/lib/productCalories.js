@@ -8,11 +8,11 @@ export function parseSizeCalories(sizeCaloriesRaw, baseCalories) {
   const values = String(sizeCaloriesRaw || "")
     .split(",")
     .map((part) => parseFloat(part.trim()))
-    .filter((num) => Number.isFinite(num) && num >= 0);
+    .filter((num) => Number.isFinite(num) && num > 0);
 
   if (values.length === 0) {
     const base = parseFloat(baseCalories);
-    if (!Number.isFinite(base)) return [];
+    if (!Number.isFinite(base) || base <= 0) return [];
     const rounded = Math.round(base);
     return SIZE_LABELS.map((label) => ({ label, calories: rounded }));
   }
@@ -36,7 +36,7 @@ export function getCaloriesForSize(
   const portions = parseSizeCalories(sizeCaloriesRaw, baseCalories);
   if (portions.length === 0) {
     const base = parseFloat(baseCalories);
-    return Number.isFinite(base) ? Math.round(base) : null;
+    return Number.isFinite(base) && base > 0 ? Math.round(base) : null;
   }
 
   const normalized = String(sizeLabel || DEFAULT_SIZE_LABEL).trim();
@@ -58,7 +58,9 @@ export function enrichSizesWithCalories(sizes = [], baseCalories, sizeCaloriesRa
       ...size,
       calories:
         entry?.calories ??
-        (Number.isFinite(fallback) ? Math.round(fallback) : size.calories ?? null),
+        (Number.isFinite(fallback) && fallback > 0
+          ? Math.round(fallback)
+          : size.calories ?? null),
     };
   });
 }
@@ -71,7 +73,7 @@ export function formatCaloriesRange(baseCalories, sizes = [], sizeCaloriesRaw = 
     baseCalories,
     sizeCaloriesRaw
   );
-  const values = enriched.map((s) => s.calories).filter((v) => v != null);
+  const values = enriched.map((s) => s.calories).filter((v) => v != null && Number(v) > 0);
 
   if (values.length === 0) {
     const single = getCaloriesForSize(baseCalories, DEFAULT_SIZE_LABEL, sizeCaloriesRaw);

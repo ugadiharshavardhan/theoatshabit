@@ -26,6 +26,7 @@ import {
 import { normalizeSizeGramsInput, sanitizeSizeGramsInput } from "../lib/productPortions";
 import { getItemBaseName } from "../lib/cartDisplay";
 import { formatOrderNumber } from "../lib/orderNumber";
+import { clearMenuPayloadCache } from "../lib/menuCatalogSkeleton";
 import {
   DEFAULT_DELIVERY_TIME_SLOTS,
   generateDeliveryTimeSlotsFromTimings,
@@ -1066,6 +1067,19 @@ export default function AdminDashboard({
       });
       const data = await parseJsonResponse(res);
       if (data.success) {
+        const actionName = String(payload?.action || "");
+        if (
+          actionName.startsWith("product-") ||
+          actionName.startsWith("category-") ||
+          actionName.startsWith("addon-") ||
+          actionName.startsWith("coupon-") ||
+          actionName.startsWith("settings-") ||
+          actionName.startsWith("upcoming-") ||
+          actionName.startsWith("update-") ||
+          actionName.startsWith("event-")
+        ) {
+          clearMenuPayloadCache();
+        }
         if (onRefreshData) onRefreshData(activeTab);
         return { success: true, data: data.data };
       } else {
@@ -1327,53 +1341,50 @@ export default function AdminDashboard({
     const stockKey = `stock-${prod.id}`;
     if (isActionLoading(stockKey)) return;
     const newStockState = !prod.in_stock;
+    const prevQty = parseInt(prod.quantity, 10);
+    const nextQuantity = newStockState
+      ? Number.isFinite(prevQty) && prevQty > 0
+        ? prevQty
+        : 100
+      : 0;
     // 1. Flip immediately in local state (zero-latency)
-    setLocalProducts(prev =>
-      prev.map(p => p.id === prod.id ? { ...p, in_stock: newStockState } : p)
+    setLocalProducts((prev) =>
+      prev.map((p) =>
+        p.id === prod.id ? { ...p, in_stock: newStockState, quantity: nextQuantity } : p
+      )
     );
-    // 2. Persist to DB in background
+    // 2. Persist stock only — never wipe nutrition / prices / description.
     setActionLoading(stockKey);
     try {
       const res = await fetch("/api/admin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: "product-update",
+          action: "product-stock",
           id: prod.id,
-          product: {
-            category_id: prod.category_id,
-            name: prod.name,
-            price: prod.price,
-            calories: prod.calories,
-            rating: prod.rating,
-            description: prod.description,
-            image: prod.image,
-            in_stock: newStockState,
-            quantity: prod.quantity ?? 100,
-            subCategory: prod.subCategory || "regular",
-            sizePricesRaw: prod.sizePricesRaw || "",
-            protein: prod.protein,
-            carbohydrates: prod.carbohydrates,
-            fats: prod.fats,
-            ingredients: prod.ingredients,
-            show_in_menu: prod.show_in_menu !== false,
-          }
-        })
+          in_stock: newStockState,
+          quantity: nextQuantity,
+        }),
       });
       const data = await parseJsonResponse(res);
       if (!data.success) {
-        // Revert on failure
-        setLocalProducts(prev =>
-          prev.map(p => p.id === prod.id ? { ...p, in_stock: prod.in_stock } : p)
+        setLocalProducts((prev) =>
+          prev.map((p) =>
+            p.id === prod.id ? { ...p, in_stock: prod.in_stock, quantity: prod.quantity } : p
+          )
         );
         alert("Stock update failed: " + data.error);
+      } else {
+        clearMenuPayloadCache();
       }
     } catch (err) {
-      // Revert on network error
-      setLocalProducts(prev =>
-        prev.map(p => p.id === prod.id ? { ...p, in_stock: prod.in_stock } : p)
-      );
       console.error("Stock toggle error:", err);
+      setLocalProducts((prev) =>
+        prev.map((p) =>
+          p.id === prod.id ? { ...p, in_stock: prod.in_stock, quantity: prod.quantity } : p
+        )
+      );
+      alert("Stock update failed.");
     } finally {
       setActionLoading(null);
     }
@@ -1405,6 +1416,7 @@ export default function AdminDashboard({
         );
         alert(data?.error || "Failed to update item menu visibility.");
       } else {
+        clearMenuPayloadCache();
         const updated = data.data || data.product;
         if (updated) {
           setLocalProducts((prev) =>
@@ -1506,6 +1518,7 @@ export default function AdminDashboard({
         );
         alert(data?.error || "Failed to update category visibility.");
       } else {
+        clearMenuPayloadCache();
         const updated = data.data || data.category;
         if (updated) {
           const nextMenu = updated.show_in_menu !== false;
@@ -1581,6 +1594,7 @@ export default function AdminDashboard({
         );
         alert(data?.error || "Failed to update addon visibility.");
       } else {
+        clearMenuPayloadCache();
         const updated = data.data || data.addon;
         if (updated) {
           setLocalAddons((prev) =>

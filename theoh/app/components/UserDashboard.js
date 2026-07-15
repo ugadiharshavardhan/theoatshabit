@@ -48,21 +48,48 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
   const [phoneModalOpen, setPhoneModalOpen] = useState(false);
 
   useEffect(() => {
-    fetch("/api/menu", { cache: "no-store" })
-      .then((res) => parseJsonResponse(res))
-      .then((data) => {
-        if (data.success && data.settings) {
-          setDeskSettings(data.settings);
-        }
-        if (data.success && Array.isArray(data.menu)) {
-          setMenuItems(data.menu);
-        }
-      })
-      .catch((err) => console.error("Failed to load desk settings:", err))
-      .finally(() => {
-        setDeskSettingsLoading(false);
-        setMenuReady(true);
-      });
+    let cancelled = false;
+
+    const loadMenuDesk = () => {
+      fetch("/api/menu", { cache: "no-store" })
+        .then((res) => parseJsonResponse(res))
+        .then((data) => {
+          if (cancelled) return;
+          if (data.success && data.settings) {
+            setDeskSettings(data.settings);
+          }
+          if (data.success && Array.isArray(data.menu)) {
+            setMenuItems(data.menu);
+          }
+        })
+        .catch((err) => console.error("Failed to load desk settings:", err))
+        .finally(() => {
+          if (!cancelled) {
+            setDeskSettingsLoading(false);
+            setMenuReady(true);
+          }
+        });
+    };
+
+    loadMenuDesk();
+
+    const handleMenuBust = () => {
+      loadMenuDesk();
+    };
+    const handleStorage = (event) => {
+      if (event.key === "theoh_menu_cache_bust" && event.newValue) {
+        loadMenuDesk();
+      }
+    };
+
+    window.addEventListener("theoh-menu-cache-bust", handleMenuBust);
+    window.addEventListener("storage", handleStorage);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener("theoh-menu-cache-bust", handleMenuBust);
+      window.removeEventListener("storage", handleStorage);
+    };
   }, []);
 
   const onFetchProfileRef = useRef(onFetchProfile);

@@ -1028,18 +1028,18 @@ export async function updateProduct(id, product) {
     show_in_menu,
   } = product;
 
-  // Empty string means admin cleared prices — do not restore old size_prices.
+  // Empty string clears size_prices. null/undefined → keep existing on update.
+  // Same for grams/calories: only restore when the field was omitted (undefined),
+  // not when admin intentionally sent "".
   let resolvedSizeRaw = sizePricesRaw == null ? undefined : String(sizePricesRaw);
-  let resolvedGramsRaw = sizeGramsRaw;
-  let resolvedCaloriesRaw = sizeCaloriesRaw;
+  let resolvedGramsRaw = sizeGramsRaw === undefined ? undefined : sizeGramsRaw;
+  let resolvedCaloriesRaw = sizeCaloriesRaw === undefined ? undefined : sizeCaloriesRaw;
   let resolvedSubCategory = subCategory;
 
   const needsMetaLookup =
     resolvedSizeRaw === undefined ||
-    resolvedGramsRaw == null ||
-    resolvedGramsRaw === "" ||
-    resolvedCaloriesRaw == null ||
-    resolvedCaloriesRaw === "" ||
+    resolvedGramsRaw === undefined ||
+    resolvedCaloriesRaw === undefined ||
     !resolvedSubCategory;
 
   if (needsMetaLookup) {
@@ -1051,22 +1051,20 @@ export async function updateProduct(id, product) {
     if (existingError) throw existingError;
     const parsed = parseDescriptionParts(existing?.description || "");
     if (resolvedSizeRaw === undefined) resolvedSizeRaw = parsed.sizePricesRaw;
-    if (resolvedGramsRaw == null || resolvedGramsRaw === "") {
-      resolvedGramsRaw = parsed.sizeGramsRaw;
-    }
-    if (resolvedCaloriesRaw == null || resolvedCaloriesRaw === "") {
-      resolvedCaloriesRaw = parsed.sizeCaloriesRaw;
-    }
+    if (resolvedGramsRaw === undefined) resolvedGramsRaw = parsed.sizeGramsRaw;
+    if (resolvedCaloriesRaw === undefined) resolvedCaloriesRaw = parsed.sizeCaloriesRaw;
     if (!resolvedSubCategory) {
       resolvedSubCategory = parsed.subCategory || "regular";
     }
   }
 
   resolvedSizeRaw = resolvedSizeRaw || "";
+  resolvedGramsRaw = resolvedGramsRaw || "";
+  resolvedCaloriesRaw = resolvedCaloriesRaw || "";
   const sizes = parseSizePrices(resolvedSizeRaw, price);
   const safeCalories =
     calories === "" || calories == null || Number.isNaN(Number(calories))
-      ? 0
+      ? null
       : Math.round(Number(calories));
   const finalDescription = buildDescriptionWithMeta(
     description,
@@ -1085,24 +1083,78 @@ export async function updateProduct(id, product) {
     description: finalDescription,
     image,
     in_stock,
-    protein: protein === "" || protein == null ? null : Number(protein),
-    carbohydrates: carbohydrates === "" || carbohydrates == null ? null : Number(carbohydrates),
-    fats: fats === "" || fats == null ? null : Number(fats),
-    ingredients: ingredients || null,
-    serving_size: serving_size === "" || serving_size == null ? null : Number(serving_size),
-    serving_weight_g:
-      serving_weight_g === "" || serving_weight_g == null ? null : Number(serving_weight_g),
-    saturated_fat: saturated_fat === "" || saturated_fat == null ? null : Number(saturated_fat),
-    sugar: sugar === "" || sugar == null ? null : Number(sugar),
-    dietary_fibre: dietary_fibre === "" || dietary_fibre == null ? null : Number(dietary_fibre),
-    sodium_mg: sodium_mg === "" || sodium_mg == null ? null : Number(sodium_mg),
   };
+
+  // Patch-style optional fields: only write when the caller provided them.
+  if (protein !== undefined) {
+    updatePayload.protein = protein === "" || protein == null ? null : Number(protein);
+  }
+  if (carbohydrates !== undefined) {
+    updatePayload.carbohydrates =
+      carbohydrates === "" || carbohydrates == null ? null : Number(carbohydrates);
+  }
+  if (fats !== undefined) {
+    updatePayload.fats = fats === "" || fats == null ? null : Number(fats);
+  }
+  if (ingredients !== undefined) {
+    updatePayload.ingredients = ingredients || null;
+  }
+  if (serving_size !== undefined) {
+    updatePayload.serving_size =
+      serving_size === "" || serving_size == null ? null : Number(serving_size);
+  }
+  if (serving_weight_g !== undefined) {
+    updatePayload.serving_weight_g =
+      serving_weight_g === "" || serving_weight_g == null ? null : Number(serving_weight_g);
+  }
+  if (saturated_fat !== undefined) {
+    updatePayload.saturated_fat =
+      saturated_fat === "" || saturated_fat == null ? null : Number(saturated_fat);
+  }
+  if (sugar !== undefined) {
+    updatePayload.sugar = sugar === "" || sugar == null ? null : Number(sugar);
+  }
+  if (dietary_fibre !== undefined) {
+    updatePayload.dietary_fibre =
+      dietary_fibre === "" || dietary_fibre == null ? null : Number(dietary_fibre);
+  }
+  if (sodium_mg !== undefined) {
+    updatePayload.sodium_mg = sodium_mg === "" || sodium_mg == null ? null : Number(sodium_mg);
+  }
 
   if (quantity != null && quantity !== "") {
     updatePayload.quantity = parseInt(quantity, 10);
   }
   if (typeof show_in_menu === "boolean") {
     updatePayload.show_in_menu = show_in_menu;
+  }
+
+  const { data, error } = await supabase
+    .from("products")
+    .update(updatePayload)
+    .eq("id", id)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Stock-only update — never touches nutrition / description / prices.
+ */
+export async function updateProductStock(id, in_stock, quantity) {
+  const updatePayload = {
+    in_stock: Boolean(in_stock),
+  };
+
+  if (quantity != null && quantity !== "") {
+    updatePayload.quantity = parseInt(quantity, 10);
+  } else if (in_stock) {
+    // Restocking: ensure storefront inStock (qty must be null or > 0).
+    updatePayload.quantity = 100;
+  } else {
+    updatePayload.quantity = 0;
   }
 
   const { data, error } = await supabase
