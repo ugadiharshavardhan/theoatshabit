@@ -5,8 +5,8 @@ import { useEffect, useRef, useState } from "react";
 export const SPLASH_BRAND_PARTS = ["THE", "OH", "!"];
 
 const TYPING_START_DELAY_MS = 0;
-const TYPING_CHAR_MS = 180;
-const TYPING_WORD_PAUSE_MS = 220;
+const TYPING_CHAR_MS = 85;
+const TYPING_WORD_PAUSE_MS = 70;
 
 export default function SplashBrandTitle({
   animate = false,

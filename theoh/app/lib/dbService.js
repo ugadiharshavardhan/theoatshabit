@@ -189,6 +189,14 @@ export async function getMenu() {
     );
     sizes = filterPricedSizes(sizes);
 
+    // If no size slots were configured but the base price exists, show that single price.
+    if (sizes.length === 0) {
+      const basePrice = Number(item.price);
+      if (Number.isFinite(basePrice) && basePrice >= 1) {
+        sizes = [{ label: "Regular", price: basePrice, hideSizeLabel: true }];
+      }
+    }
+
     // Cookies / single-serve items: prefer serving_weight_g when set
     const servingWeight = Number(item.serving_weight_g);
     if (Number.isFinite(servingWeight) && servingWeight > 0 && (isCookies || sizes.length === 1)) {
@@ -945,6 +953,10 @@ export async function createProduct(product) {
   } = product;
 
   const sizes = parseSizePrices(sizePricesRaw, price);
+  const safeCalories =
+    calories === "" || calories == null || Number.isNaN(Number(calories))
+      ? 0
+      : Math.round(Number(calories));
   const finalDescription = buildDescriptionWithMeta(
     description,
     subCategory,
@@ -958,17 +970,17 @@ export async function createProduct(product) {
     .insert({
       category_id,
       name,
-      price: sizes[0]?.price ?? 0,
-      calories,
-      rating: rating || 4.8,
+      price: sizes[0]?.price ?? (Number.isFinite(Number(price)) ? Number(price) : 0),
+      calories: safeCalories,
+      rating: rating == null || rating === "" ? 4.8 : rating,
       description: finalDescription,
       image,
       in_stock: in_stock !== false,
       quantity: quantity != null && quantity !== "" ? parseInt(quantity, 10) : 100,
-      protein,
-      carbohydrates,
-      fats,
-      ingredients,
+      protein: protein === "" || protein == null ? null : Number(protein),
+      carbohydrates: carbohydrates === "" || carbohydrates == null ? null : Number(carbohydrates),
+      fats: fats === "" || fats == null ? null : Number(fats),
+      ingredients: ingredients || null,
       serving_size: serving_size === "" || serving_size == null ? null : Number(serving_size),
       serving_weight_g:
         serving_weight_g === "" || serving_weight_g == null ? null : Number(serving_weight_g),
@@ -1052,6 +1064,10 @@ export async function updateProduct(id, product) {
 
   resolvedSizeRaw = resolvedSizeRaw || "";
   const sizes = parseSizePrices(resolvedSizeRaw, price);
+  const safeCalories =
+    calories === "" || calories == null || Number.isNaN(Number(calories))
+      ? 0
+      : Math.round(Number(calories));
   const finalDescription = buildDescriptionWithMeta(
     description,
     resolvedSubCategory || "regular",
@@ -1063,16 +1079,16 @@ export async function updateProduct(id, product) {
   const updatePayload = {
     category_id,
     name,
-    price: sizes[0]?.price ?? 0,
-    calories,
-    rating,
+    price: sizes[0]?.price ?? (Number.isFinite(Number(price)) ? Number(price) : 0),
+    calories: safeCalories,
+    rating: rating == null || rating === "" ? 4.8 : rating,
     description: finalDescription,
     image,
     in_stock,
-    protein,
-    carbohydrates,
-    fats,
-    ingredients,
+    protein: protein === "" || protein == null ? null : Number(protein),
+    carbohydrates: carbohydrates === "" || carbohydrates == null ? null : Number(carbohydrates),
+    fats: fats === "" || fats == null ? null : Number(fats),
+    ingredients: ingredients || null,
     serving_size: serving_size === "" || serving_size == null ? null : Number(serving_size),
     serving_weight_g:
       serving_weight_g === "" || serving_weight_g == null ? null : Number(serving_weight_g),

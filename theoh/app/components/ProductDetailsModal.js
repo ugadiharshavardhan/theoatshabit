@@ -540,44 +540,70 @@ export default function ProductDetailsModal({
                             <tr>
                               <td>Serving Size</td>
                               <td>
-                                {item.serving_size != null ? Number(item.serving_size) : "—"}
-                                {item.serving_weight_g != null
+                                {item.serving_size != null && item.serving_size !== ""
+                                  ? Number(item.serving_size)
+                                  : "—"}
+                                {item.serving_weight_g != null && item.serving_weight_g !== ""
                                   ? ` (${Number(item.serving_weight_g)} g)`
                                   : ""}
                               </td>
                             </tr>
+                            {(item.calories != null && Number(item.calories) > 0) ||
+                            (Array.isArray(item.sizes) &&
+                              item.sizes.some((s) => s?.calories != null)) ? (
+                              <tr>
+                                <td>Calories</td>
+                                <td>
+                                  {item.sizes?.[0]?.calories != null
+                                    ? `${Number(item.sizes[0].calories)} kcal`
+                                    : `${Number(item.calories)} kcal`}
+                                </td>
+                              </tr>
+                            ) : null}
                             <tr>
                               <td>Total Fat</td>
-                              <td>{item.fats != null ? `${Number(item.fats)}g` : "—"}</td>
+                              <td>
+                                {item.fats != null && item.fats !== ""
+                                  ? `${Number(item.fats)}g`
+                                  : "—"}
+                              </td>
                             </tr>
                             <tr>
                               <td>Saturated Fat</td>
                               <td>
-                                {item.saturated_fat != null
+                                {item.saturated_fat != null && item.saturated_fat !== ""
                                   ? `${Number(item.saturated_fat)}g`
                                   : "—"}
                               </td>
                             </tr>
                             <tr>
                               <td>Protein</td>
-                              <td>{item.protein != null ? `${Number(item.protein)}g` : "—"}</td>
+                              <td>
+                                {item.protein != null && item.protein !== ""
+                                  ? `${Number(item.protein)}g`
+                                  : "—"}
+                              </td>
                             </tr>
                             <tr>
                               <td>Carbohydrate</td>
                               <td>
-                                {item.carbohydrates != null
+                                {item.carbohydrates != null && item.carbohydrates !== ""
                                   ? `${Number(item.carbohydrates)}g`
                                   : "—"}
                               </td>
                             </tr>
                             <tr>
                               <td>Sugar</td>
-                              <td>{item.sugar != null ? `${Number(item.sugar)}g` : "—"}</td>
+                              <td>
+                                {item.sugar != null && item.sugar !== ""
+                                  ? `${Number(item.sugar)}g`
+                                  : "—"}
+                              </td>
                             </tr>
                             <tr>
                               <td>Dietary Fibre</td>
                               <td>
-                                {item.dietary_fibre != null
+                                {item.dietary_fibre != null && item.dietary_fibre !== ""
                                   ? `${Number(item.dietary_fibre)}g`
                                   : "—"}
                               </td>
@@ -585,7 +611,7 @@ export default function ProductDetailsModal({
                             <tr>
                               <td>Sodium</td>
                               <td>
-                                {item.sodium_mg != null
+                                {item.sodium_mg != null && item.sodium_mg !== ""
                                   ? `${Number(item.sodium_mg)}mg`
                                   : "—"}
                               </td>

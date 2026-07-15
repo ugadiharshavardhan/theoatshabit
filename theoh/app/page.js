@@ -192,9 +192,10 @@ export default function Home() {
   const appBootCompleteRef = useRef(false);
 
   const MIN_SECTION_LOADER_MS = 400;
-  const SPLASH_TELUGU_DELAY_MS = 350;
-  const SPLASH_HOLD_AFTER_ANIMATION_MS = 650;
-  const SPLASH_FADE_OUT_MS = 1000;
+  const SPLASH_TELUGU_DELAY_MS = 180;
+  const SPLASH_HOLD_AFTER_ANIMATION_MS = 220;
+  const SPLASH_FADE_OUT_MS = 420;
+  const SPLASH_MAX_WAIT_MS = 3200;
   const SECTIONS_WITH_LOADER = new Set(["home", "menu"]);
 
   const shouldRetrySectionScroll = useCallback(
@@ -278,8 +279,8 @@ export default function Home() {
     setHeroVideoFailed(true);
     setHeroVideoReady(false);
   }, []);
-  const pageBootReady =
-    menuBootReady && profileBootReady && (heroVideoReady || heroVideoFailed);
+  // Don't block first paint on the hero video — it can finish loading under/after splash.
+  const pageBootReady = menuBootReady && profileBootReady;
 
   const isSectionDataReady = useCallback(
     (sectionId) => {
@@ -381,6 +382,14 @@ export default function Home() {
     }
 
     async function bootstrapApp() {
+      // Paint from cache immediately so splash can dismiss without waiting on the network.
+      const cachedMenu = readCachedMenuPayload();
+      if (cachedMenu && !cancelled) {
+        applyMenuPayload({ success: true, ...cachedMenu });
+        setMenuFetchSettled(true);
+        setProfileBootReady(true);
+      }
+
       try {
         const menuResult = await fetch("/api/menu", { cache: "no-store" }).then((res) =>
           parseJsonResponse(res)
@@ -742,6 +751,19 @@ export default function Home() {
       setSplashAnimationComplete(true);
     }, SPLASH_TELUGU_DELAY_MS + SPLASH_HOLD_AFTER_ANIMATION_MS);
   }, []);
+
+  // Hard cap so a slow network never leaves the first loader on screen too long.
+  useEffect(() => {
+    if (!bootVisible) return undefined;
+    const timer = window.setTimeout(() => {
+      setMenuFetchSettled(true);
+      setProfileBootReady(true);
+      setMenuBootReady(true);
+      setSplashAnimationComplete(true);
+      setShowTelugu(true);
+    }, SPLASH_MAX_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [bootVisible]);
 
   useEffect(() => {
     if (!pageBootReady || !bootVisible || !splashAnimationComplete) return;

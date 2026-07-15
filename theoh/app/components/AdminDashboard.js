@@ -19,6 +19,7 @@ import {
   extractSizeGramsRaw,
   extractSizeCaloriesRaw,
   isCookiesCategory,
+  isBreadsCategory,
   formatVisibleSizePrices,
   firstSizePrice,
 } from "../lib/productSizes";
@@ -1238,10 +1239,29 @@ export default function AdminDashboard({
 
     const selectedCategoryName =
       categories.find((c) => String(c.id) === String(productForm.category_id))?.name || "";
-    const isCookieItem = isCookiesCategory(selectedCategoryName);
+    const isCookieItem =
+      isCookiesCategory(selectedCategoryName) || isCookiesCategory(productForm.name || "");
+    const isBreadItem =
+      isBreadsCategory(selectedCategoryName) || isBreadsCategory(productForm.name || "");
+    const isSinglePriceItem = isCookieItem || isBreadItem;
 
-    const sizePricesRaw = normalizeSizePricesInput(productForm.sizePricesRaw || "");
+    // Cookies / breads use a simple unit price; other items use Small/Medium/Large slots.
+    const sizePricesRaw = isSinglePriceItem
+      ? normalizeSizePricesInput(
+          String(productForm.sizePricesRaw || productForm.price || "")
+            .split(",")[0]
+            ?.trim() || ""
+        )
+      : normalizeSizePricesInput(productForm.sizePricesRaw || "");
     const priceNum = firstSizePrice(sizePricesRaw);
+
+    const sizeCaloriesRaw = isSinglePriceItem
+      ? normalizeSizeCaloriesInput(
+          String(productForm.sizeCaloriesRaw || productForm.calories || "")
+            .split(",")[0]
+            ?.trim() || ""
+        )
+      : normalizeSizeCaloriesInput(productForm.sizeCaloriesRaw || productForm.calories || "");
 
     const action = productForm.mode === "create" ? "product-create" : "product-update";
     const payload = {
@@ -1251,11 +1271,13 @@ export default function AdminDashboard({
         name: productForm.name || "",
         price: priceNum,
         sizePricesRaw,
-        sizeGramsRaw: normalizeSizeGramsInput(productForm.sizeGramsRaw || ""),
-        sizeCaloriesRaw: normalizeSizeCaloriesInput(productForm.sizeCaloriesRaw || productForm.calories || ""),
+        sizeGramsRaw: isSinglePriceItem
+          ? ""
+          : normalizeSizeGramsInput(productForm.sizeGramsRaw || ""),
+        sizeCaloriesRaw,
         calories: firstSizeCalorie(
-          productForm.sizeCaloriesRaw || productForm.calories,
-          parseOptionalDecimal(String(productForm.calories || "").split(",")[0], { integer: true })
+          sizeCaloriesRaw,
+          parseOptionalDecimal(String(sizeCaloriesRaw || "").split(",")[0], { integer: true })
         ),
         rating: parseOptionalDecimal(productForm.rating),
         description: productForm.description || "",
@@ -1267,12 +1289,13 @@ export default function AdminDashboard({
         carbohydrates: parseOptionalDecimal(productForm.carbohydrates),
         fats: parseOptionalDecimal(productForm.fats),
         ingredients: productForm.ingredients || "",
-        serving_size: isCookieItem ? parseOptionalDecimal(productForm.serving_size) : null,
-        serving_weight_g: isCookieItem ? parseOptionalDecimal(productForm.serving_weight_g) : null,
-        saturated_fat: isCookieItem ? parseOptionalDecimal(productForm.saturated_fat) : null,
-        sugar: isCookieItem ? parseOptionalDecimal(productForm.sugar) : null,
-        dietary_fibre: isCookieItem ? parseOptionalDecimal(productForm.dietary_fibre) : null,
-        sodium_mg: isCookieItem ? parseOptionalDecimal(productForm.sodium_mg) : null,
+        // Always persist cookie nutrition fields when present so partial fills save correctly.
+        serving_size: parseOptionalDecimal(productForm.serving_size),
+        serving_weight_g: parseOptionalDecimal(productForm.serving_weight_g),
+        saturated_fat: parseOptionalDecimal(productForm.saturated_fat),
+        sugar: parseOptionalDecimal(productForm.sugar),
+        dietary_fibre: parseOptionalDecimal(productForm.dietary_fibre),
+        sodium_mg: parseOptionalDecimal(productForm.sodium_mg),
         show_in_menu: productForm.show_in_menu !== false,
       }
     };
@@ -1281,6 +1304,11 @@ export default function AdminDashboard({
     }
     const res = await executeAction(payload, "product-submit");
     if (res.success) {
+      try {
+        sessionStorage.removeItem("theoh_menu_payload_v19");
+        sessionStorage.removeItem("theoh_menu_payload_v18");
+        sessionStorage.removeItem("theoh_menu_payload_v17");
+      } catch (_) {}
       dismissAdminOverlay();
     }
   };
@@ -3039,30 +3067,56 @@ export default function AdminDashboard({
                   <FormModalCloseButton onClick={dismissAdminOverlay} />
                   <h4>{productForm.mode === "create" ? "Create Item" : "Modify Item"}</h4>
                   <form onSubmit={handleProductSubmit} noValidate>
+                    {(() => {
+                      const selectedCatName =
+                        categories.find((c) => String(c.id) === String(productForm.category_id))
+                          ?.name || "";
+                      const singlePriceForm =
+                        isCookiesCategory(selectedCatName) || isBreadsCategory(selectedCatName);
+                      return (
+                    <>
                     <div className="form-row">
                       <div className="input-group">
                         <label>Item Name</label>
                         <input type="text" value={productForm.name} onChange={(e)=>setProductForm({...productForm, name: e.target.value})} />
                       </div>
                       <div className="input-group">
-                        <label>Size Prices — Small, Medium, Large (₹)</label>
+                        <label>{singlePriceForm ? "Price (₹)" : "Size Prices — Small, Medium, Large (₹)"}</label>
                         <input
                           type="text"
                           inputMode="decimal"
-                          placeholder="e.g. 90,120,150"
-                          value={productForm.sizePricesRaw ?? ""}
-                          onChange={(e) => setProductForm({ ...productForm, sizePricesRaw: sanitizeSizePricesInput(e.target.value) })}
+                          placeholder={singlePriceForm ? "e.g. 79" : "e.g. 90,120,150"}
+                          value={
+                            singlePriceForm
+                              ? String(productForm.sizePricesRaw || "").split(",")[0] || ""
+                              : productForm.sizePricesRaw ?? ""
+                          }
+                          onChange={(e) =>
+                            setProductForm({
+                              ...productForm,
+                              sizePricesRaw: singlePriceForm
+                                ? sanitizeSizePricesInput(e.target.value).split(",")[0] || ""
+                                : sanitizeSizePricesInput(e.target.value),
+                            })
+                          }
                           onBlur={() =>
                             setProductForm((prev) => ({
                               ...prev,
-                              sizePricesRaw: normalizeSizePricesInput(prev.sizePricesRaw)
+                              sizePricesRaw: singlePriceForm
+                                ? normalizeSizePricesInput(
+                                    String(prev.sizePricesRaw || "").split(",")[0] || ""
+                                  )
+                                : normalizeSizePricesInput(prev.sizePricesRaw),
                             }))
                           }
                         />
                         <small style={{ display: "block", marginTop: "6px", color: "rgba(255,255,255,0.45)", fontSize: "11px" }}>
-                          Leave blank to clear all prices (no Small/Medium/Large shown). Use 0 or empty slots to hide a size (e.g. 90,0,150). Only prices of 1+ are saved and shown.
+                          {singlePriceForm
+                            ? "Optional. Enter one unit price shown to customers."
+                            : "Optional. Leave blank to clear all prices. Use 0 or empty slots to hide a size (e.g. 90,0,150)."}
                         </small>
                       </div>
+                      {!singlePriceForm && (
                       <div className="input-group">
                         <label>Size Portion Grams — Small, Medium, Large (g)</label>
                         <input
@@ -3079,9 +3133,10 @@ export default function AdminDashboard({
                           }
                         />
                         <small style={{ display: "block", marginTop: "6px", color: "rgba(255,255,255,0.45)", fontSize: "11px" }}>
-                          Food weight per size shown to customers (e.g. Small 200g, Medium 300g, Large 400g).
+                          Optional. Food weight per size shown to customers.
                         </small>
                       </div>
+                      )}
                     </div>
                     <div className="form-row">
                       <div className="input-group">
@@ -3093,15 +3148,21 @@ export default function AdminDashboard({
                         </select>
                       </div>
                       <div className="input-group">
-                        <label>Calories — Small, Medium, Large (kcal)</label>
+                        <label>{singlePriceForm ? "Calories (kcal)" : "Calories — Small, Medium, Large (kcal)"}</label>
                         <input
                           type="text"
                           inputMode="decimal"
                           autoComplete="off"
-                          placeholder="e.g. 320,380,420"
-                          value={productForm.sizeCaloriesRaw ?? productForm.calories ?? ""}
+                          placeholder={singlePriceForm ? "e.g. 180" : "e.g. 320,380,420"}
+                          value={
+                            singlePriceForm
+                              ? String(productForm.sizeCaloriesRaw ?? productForm.calories ?? "").split(",")[0] || ""
+                              : productForm.sizeCaloriesRaw ?? productForm.calories ?? ""
+                          }
                           onChange={(e) => {
-                            const next = sanitizeSizeCaloriesInput(e.target.value);
+                            const next = singlePriceForm
+                              ? sanitizeSizeCaloriesInput(e.target.value).split(",")[0] || ""
+                              : sanitizeSizeCaloriesInput(e.target.value);
                             setProductForm({
                               ...productForm,
                               sizeCaloriesRaw: next,
@@ -3110,9 +3171,10 @@ export default function AdminDashboard({
                           }}
                           onBlur={() =>
                             setProductForm((prev) => {
-                              const normalized = normalizeSizeCaloriesInput(
-                                prev.sizeCaloriesRaw || prev.calories
-                              );
+                              const raw = singlePriceForm
+                                ? String(prev.sizeCaloriesRaw || prev.calories || "").split(",")[0] || ""
+                                : prev.sizeCaloriesRaw || prev.calories;
+                              const normalized = normalizeSizeCaloriesInput(raw);
                               return {
                                 ...prev,
                                 sizeCaloriesRaw: normalized,
@@ -3122,10 +3184,13 @@ export default function AdminDashboard({
                           }
                         />
                         <small style={{ display: "block", marginTop: "6px", color: "rgba(255,255,255,0.45)", fontSize: "11px" }}>
-                          Enter three comma-separated calorie values for Small, Medium, and Large. No automatic offsets.
+                          Optional. Leave blank if you do not want calories shown yet.
                         </small>
                       </div>
                     </div>
+                    </>
+                      );
+                    })()}
                     <div className="form-row">
                       <div className="input-group">
                         <label>Rating (1.0 - 5.0)</label>
