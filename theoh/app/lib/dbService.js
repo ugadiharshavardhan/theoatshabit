@@ -197,10 +197,10 @@ export async function getMenu() {
       }
     }
 
-    // Cookies / single-serve items: prefer serving_weight_g when set
-    const servingWeight = Number(item.serving_weight_g);
-    if (Number.isFinite(servingWeight) && servingWeight > 0 && (isCookies || sizes.length === 1)) {
-      sizes = sizes.map((size) => ({ ...size, grams: servingWeight }));
+    // Cookies: package total weight below price (separate from serving_weight_g nutrition).
+    const totalWeight = Number(item.total_weight_g);
+    if (Number.isFinite(totalWeight) && totalWeight > 0 && isCookies) {
+      sizes = sizes.map((size) => ({ ...size, grams: totalWeight }));
     }
 
     // Customize → full Craft Your Bowl (Oat Bases + Fruits + Nuts + Seeds)
@@ -243,6 +243,7 @@ export async function getMenu() {
       ingredients: item.ingredients,
       serving_size: item.serving_size,
       serving_weight_g: item.serving_weight_g,
+      total_weight_g: item.total_weight_g,
       saturated_fat: item.saturated_fat,
       sugar: item.sugar,
       dietary_fibre: item.dietary_fibre,
@@ -945,6 +946,7 @@ export async function createProduct(product) {
     ingredients,
     serving_size,
     serving_weight_g,
+    total_weight_g,
     saturated_fat,
     sugar,
     dietary_fibre,
@@ -984,6 +986,8 @@ export async function createProduct(product) {
       serving_size: serving_size === "" || serving_size == null ? null : Number(serving_size),
       serving_weight_g:
         serving_weight_g === "" || serving_weight_g == null ? null : Number(serving_weight_g),
+      total_weight_g:
+        total_weight_g === "" || total_weight_g == null ? null : Number(total_weight_g),
       saturated_fat: saturated_fat === "" || saturated_fat == null ? null : Number(saturated_fat),
       sugar: sugar === "" || sugar == null ? null : Number(sugar),
       dietary_fibre: dietary_fibre === "" || dietary_fibre == null ? null : Number(dietary_fibre),
@@ -1021,6 +1025,7 @@ export async function updateProduct(id, product) {
     ingredients,
     serving_size,
     serving_weight_g,
+    total_weight_g,
     saturated_fat,
     sugar,
     dietary_fibre,
@@ -1106,6 +1111,10 @@ export async function updateProduct(id, product) {
   if (serving_weight_g !== undefined) {
     updatePayload.serving_weight_g =
       serving_weight_g === "" || serving_weight_g == null ? null : Number(serving_weight_g);
+  }
+  if (total_weight_g !== undefined) {
+    updatePayload.total_weight_g =
+      total_weight_g === "" || total_weight_g == null ? null : Number(total_weight_g);
   }
   if (saturated_fat !== undefined) {
     updatePayload.saturated_fat =

@@ -1303,16 +1303,20 @@ export default function AdminDashboard({
         carbohydrates: parseOptionalDecimal(productForm.carbohydrates),
         fats: parseOptionalDecimal(productForm.fats),
         ingredients: productForm.ingredients || "",
-        // Always persist cookie nutrition fields when present so partial fills save correctly.
+        show_in_menu: productForm.show_in_menu !== false,
+      }
+    };
+    if (isCookieItem) {
+      Object.assign(payload.product, {
         serving_size: parseOptionalDecimal(productForm.serving_size),
         serving_weight_g: parseOptionalDecimal(productForm.serving_weight_g),
+        total_weight_g: parseOptionalDecimal(productForm.total_weight_g),
         saturated_fat: parseOptionalDecimal(productForm.saturated_fat),
         sugar: parseOptionalDecimal(productForm.sugar),
         dietary_fibre: parseOptionalDecimal(productForm.dietary_fibre),
         sodium_mg: parseOptionalDecimal(productForm.sodium_mg),
-        show_in_menu: productForm.show_in_menu !== false,
-      }
-    };
+      });
+    }
     if (productForm.mode === "edit") {
       payload.id = productForm.id;
     }
@@ -2959,7 +2963,7 @@ export default function AdminDashboard({
                   />
                 </div>
               </div>
-              <button className="btn-primary" onClick={() => { setProductImageUploading(false); setProductForm({ mode: "create", name: "", price: "", sizePricesRaw: "", sizeGramsRaw: "120,180,210", sizeCaloriesRaw: "", category_id: productCategories[0]?.id || categories.find((c) => !isAddonGroupCategory(c.name))?.id || 1, calories: "", rating: "4.8", description: "", image: "", in_stock: true, quantity: 100, subCategory: "regular", protein: "", carbohydrates: "", fats: "", ingredients: "", serving_size: "", serving_weight_g: "", saturated_fat: "", sugar: "", dietary_fibre: "", sodium_mg: "" }); }}>
+              <button className="btn-primary" onClick={() => { setProductImageUploading(false); setProductForm({ mode: "create", name: "", price: "", sizePricesRaw: "", sizeGramsRaw: "120,180,210", sizeCaloriesRaw: "", category_id: productCategories[0]?.id || categories.find((c) => !isAddonGroupCategory(c.name))?.id || 1, calories: "", rating: "4.8", description: "", image: "", in_stock: true, quantity: 100, subCategory: "regular", protein: "", carbohydrates: "", fats: "", ingredients: "", serving_size: "", serving_weight_g: "", total_weight_g: "", saturated_fat: "", sugar: "", dietary_fibre: "", sodium_mg: "" }); }}>
                 <Plus size={16} /> Add Item
               </button>
             </div>
@@ -2976,7 +2980,7 @@ export default function AdminDashboard({
                       <th>Category</th>
                       <th>Size Prices (₹)</th>
                       <th>Calories</th>
-                      <th>Grams</th>
+                      <th>Weight (g)</th>
                       <th>Show Menu</th>
                       <th>Stock status</th>
                       <th>Actions</th>
@@ -3006,10 +3010,13 @@ export default function AdminDashboard({
                             : "—"}
                         </td>
                         <td>
-                          {prod.sizeGramsRaw ||
-                            prod.serving_weight_g ||
-                            prod.sizes?.map((s) => s.grams).filter((g) => g != null).join(", ") ||
-                            "—"}
+                          {isCookiesCategory(prod.categoryName)
+                            ? prod.total_weight_g != null && prod.total_weight_g !== ""
+                              ? `${prod.total_weight_g}g`
+                              : "—"
+                            : prod.sizeGramsRaw ||
+                              prod.sizes?.map((s) => s.grams).filter((g) => g != null).join(", ") ||
+                              "—"}
                         </td>
                         <td>
                           <button
@@ -3058,6 +3065,7 @@ export default function AdminDashboard({
                               ingredients: prod.ingredients ?? "",
                               serving_size: prod.serving_size ?? "",
                               serving_weight_g: prod.serving_weight_g ?? "",
+                              total_weight_g: prod.total_weight_g ?? "",
                               saturated_fat: prod.saturated_fat ?? "",
                               sugar: prod.sugar ?? "",
                               dietary_fibre: prod.dietary_fibre ?? "",
@@ -3087,6 +3095,7 @@ export default function AdminDashboard({
                           ?.name || "";
                       const singlePriceForm =
                         isCookiesCategory(selectedCatName) || isBreadsCategory(selectedCatName);
+                      const cookieForm = isCookiesCategory(selectedCatName);
                       return (
                     <>
                     <div className="form-row">
@@ -3130,6 +3139,27 @@ export default function AdminDashboard({
                             : "Optional. Leave blank to clear all prices. Use 0 or empty slots to hide a size (e.g. 90,0,150)."}
                         </small>
                       </div>
+                      {cookieForm && (
+                      <div className="input-group">
+                        <label>Total Weight (g)</label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="off"
+                          placeholder="e.g. 80"
+                          value={productForm.total_weight_g ?? ""}
+                          onChange={(e) =>
+                            setProductForm({
+                              ...productForm,
+                              total_weight_g: sanitizeDecimalInput(e.target.value),
+                            })
+                          }
+                        />
+                        <small style={{ display: "block", marginTop: "6px", color: "rgba(255,255,255,0.45)", fontSize: "11px" }}>
+                          Package weight shown below price on the menu. Not serving size or serving weight.
+                        </small>
+                      </div>
+                      )}
                       {!singlePriceForm && (
                       <div className="input-group">
                         <label>Size Portion Grams — Small, Medium, Large (g)</label>

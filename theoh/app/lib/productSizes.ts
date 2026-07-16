@@ -80,6 +80,7 @@ export function formatProductDescription(item, description = null) {
 export const COOKIE_NUTRITION_DEFAULTS = {
   serving_size: "",
   serving_weight_g: "",
+  total_weight_g: "",
   saturated_fat: "",
   sugar: "",
   dietary_fibre: "",

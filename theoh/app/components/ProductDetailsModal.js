@@ -31,12 +31,16 @@ import {
 import { X, Plus, Minus } from "lucide-react";
 import { useOverlayBack, dismissOverlayHistory } from "../lib/overlayHistory";
 
-function formatSizeCustomerGets(sizeOption, baseCalories, sizeCaloriesRaw = "", { showCalories = true, showGrams = true } = {}) {
+function formatSizeCustomerGets(sizeOption, baseCalories, sizeCaloriesRaw = "", { showCalories = true, showGrams = true, cookiesOnlyGrams = false } = {}) {
   const calories =
     sizeOption.calories ?? getCaloriesForSize(baseCalories, sizeOption.label, sizeCaloriesRaw);
   const parts = [];
-  if (showCalories && calories != null) parts.push(`${calories} kcal`);
-  if (showGrams && sizeOption.grams != null) parts.push(`${sizeOption.grams}g`);
+  if (!cookiesOnlyGrams && showCalories && calories != null && Number(calories) > 0) {
+    parts.push(`${calories} kcal`);
+  }
+  if (showGrams && sizeOption.grams != null && Number(sizeOption.grams) > 0) {
+    parts.push(`${sizeOption.grams}g`);
+  }
   return parts.length ? parts.join(" · ") : null;
 }
 
@@ -359,7 +363,8 @@ export default function ProductDetailsModal({
                         item.sizeCaloriesRaw,
                         {
                           showCalories: caloriesVisible,
-                          showGrams: gramsVisible
+                          showGrams: gramsVisible,
+                          cookiesOnlyGrams: isCookiesCategory(item),
                         }
                       );
                       const hideLabel = shouldHideSizeQuantityLabel(item);
