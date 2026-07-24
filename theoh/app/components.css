@@ -1724,11 +1724,12 @@
 }
 
 .details-size-calories {
-  font-size: 0.68rem;
+  font-size: 0.58rem;
   font-weight: 600;
   color: var(--text-gray);
   letter-spacing: 0;
   text-transform: none;
+  white-space: nowrap;
 }
 
 .details-size-btn.active {
@@ -8686,5 +8687,103 @@ textarea {
     max-width: 220px !important;
     padding: 7px 12px !important;
     font-size: 11px !important;
+  }
+}
+
+/* Responsive overrides for small laptop screens */
+@media (min-width: 1025px) and (max-width: 1366px) {
+  .navbar-logo-img {
+    width: 36px !important;
+    height: 36px !important;
+  }
+  .navbar-logo-text .logo-main-text {
+    font-size: 1.35rem !important;
+  }
+  .navbar-logo-text .logo-telugu-text {
+    font-size: 0.58rem !important;
+  }
+  .navbar-wrapper {
+    height: 70px !important;
+  }
+  .navbar-wrapper.scrolled {
+    height: 60px !important;
+  }
+  .hero-brand-logo-btn {
+    width: 110px !important;
+    height: 110px !important;
+  }
+  .hero-brand-logo {
+    width: 100px !important;
+    height: 100px !important;
+  }
+  .hero-title {
+    font-size: 2.8rem !important;
+  }
+  .hero-subtitle {
+    font-size: 1.6rem !important;
+  }
+  .hero-description {
+    font-size: 0.95rem !important;
+  }
+  .section-title {
+    font-size: 1.8rem !important;
+  }
+  .catalog-title {
+    font-size: 2.2rem !important;
+  }
+  .menu-card-wrapper {
+    padding: 12px !important;
+  }
+  .card-title {
+    font-size: 1.1rem !important;
+  }
+  .card-description {
+    font-size: 0.8rem !important;
+  }
+  .card-price {
+    font-size: 1.1rem !important;
+  }
+}
+
+/* Responsive overrides for tablets */
+@media (min-width: 769px) and (max-width: 1024px) {
+  .navbar-logo-img {
+    width: 32px !important;
+    height: 32px !important;
+  }
+  .navbar-logo-text .logo-main-text {
+    font-size: 1.2rem !important;
+  }
+  .navbar-logo-text .logo-telugu-text {
+    font-size: 0.52rem !important;
+  }
+  .navbar-wrapper {
+    height: 64px !important;
+  }
+  .navbar-wrapper.scrolled {
+    height: 56px !important;
+  }
+  .hero-brand-logo-btn {
+    width: 90px !important;
+    height: 90px !important;
+  }
+  .hero-brand-logo {
+    width: 80px !important;
+    height: 80px !important;
+  }
+  .hero-title {
+    font-size: 2.2rem !important;
+  }
+  .hero-subtitle {
+    font-size: 1.3rem !important;
+  }
+  .hero-description {
+    font-size: 0.85rem !important;
+  }
+  .section-title {
+    font-size: 1.5rem !important;
+  }
+  .catalog-title {
+    font-size: 1.8rem !important;
   }
 }

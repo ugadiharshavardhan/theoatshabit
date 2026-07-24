@@ -1261,13 +1261,20 @@ export default function AdminDashboard({
 
     // Cookies / breads use a simple unit price; other items use Small/Medium/Large slots.
     const sizePricesRaw = isSinglePriceItem
-      ? normalizeSizePricesInput(
-          String(productForm.sizePricesRaw || productForm.price || "")
-            .split(",")[0]
-            ?.trim() || ""
-        )
+      ? isCookieItem
+        ? String(productForm.sizePricesRaw || "").trim()
+        : normalizeSizePricesInput(
+            String(productForm.sizePricesRaw || productForm.price || "")
+              .split(",")[0]
+              ?.trim() || ""
+          )
       : normalizeSizePricesInput(productForm.sizePricesRaw || "");
-    const priceNum = firstSizePrice(sizePricesRaw);
+    const priceNum = isCookieItem
+      ? (() => {
+          const match = String(sizePricesRaw || "").match(/[\d.]+/);
+          return match ? parseFloat(match[0]) : 0;
+        })()
+      : firstSizePrice(sizePricesRaw);
 
     const sizeCaloriesRaw = isSinglePriceItem
       ? normalizeSizeCaloriesInput(
@@ -3011,9 +3018,7 @@ export default function AdminDashboard({
                         </td>
                         <td>
                           {isCookiesCategory(prod.categoryName)
-                            ? prod.total_weight_g != null && prod.total_weight_g !== ""
-                              ? `${prod.total_weight_g}g`
-                              : "—"
+                            ? "approx 180g-200g"
                             : prod.sizeGramsRaw ||
                               prod.sizes?.map((s) => s.grams).filter((g) => g != null).join(", ") ||
                               "—"}
@@ -3107,18 +3112,22 @@ export default function AdminDashboard({
                         <label>{singlePriceForm ? "Price (₹)" : "Size Prices — Small, Medium, Large (₹)"}</label>
                         <input
                           type="text"
-                          inputMode="decimal"
+                          inputMode={cookieForm ? "text" : "decimal"}
                           placeholder={singlePriceForm ? "e.g. 79" : "e.g. 90,120,150"}
                           value={
                             singlePriceForm
-                              ? String(productForm.sizePricesRaw || "").split(",")[0] || ""
+                              ? cookieForm
+                                ? productForm.sizePricesRaw ?? ""
+                                : String(productForm.sizePricesRaw || "").split(",")[0] || ""
                               : productForm.sizePricesRaw ?? ""
                           }
                           onChange={(e) =>
                             setProductForm({
                               ...productForm,
                               sizePricesRaw: singlePriceForm
-                                ? sanitizeSizePricesInput(e.target.value).split(",")[0] || ""
+                                ? cookieForm
+                                  ? e.target.value
+                                  : sanitizeSizePricesInput(e.target.value).split(",")[0] || ""
                                 : sanitizeSizePricesInput(e.target.value),
                             })
                           }
@@ -3126,9 +3135,11 @@ export default function AdminDashboard({
                             setProductForm((prev) => ({
                               ...prev,
                               sizePricesRaw: singlePriceForm
-                                ? normalizeSizePricesInput(
-                                    String(prev.sizePricesRaw || "").split(",")[0] || ""
-                                  )
+                                ? cookieForm
+                                  ? prev.sizePricesRaw
+                                  : normalizeSizePricesInput(
+                                      String(prev.sizePricesRaw || "").split(",")[0] || ""
+                                    )
                                 : normalizeSizePricesInput(prev.sizePricesRaw),
                             }))
                           }

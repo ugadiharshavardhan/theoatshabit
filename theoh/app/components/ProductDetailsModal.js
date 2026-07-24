@@ -39,7 +39,11 @@ function formatSizeCustomerGets(sizeOption, baseCalories, sizeCaloriesRaw = "", 
     parts.push(`${calories} kcal`);
   }
   if (showGrams && sizeOption.grams != null && Number(sizeOption.grams) > 0) {
-    parts.push(`${sizeOption.grams}g`);
+    if (cookiesOnlyGrams) {
+      parts.push("approx 180g-200g");
+    } else {
+      parts.push(`${sizeOption.grams}g`);
+    }
   }
   return parts.length ? parts.join(" · ") : null;
 }
@@ -381,7 +385,9 @@ export default function ProductDetailsModal({
                           {!hideLabel && <span>{sizeOption.label}</span>}
                           {!hidePrice && (
                             <strong>
-                              {`₹${Number(sizeOption.price).toFixed(0)}`}
+                              {isCookiesCategory(item) && item.sizePricesRaw
+                                ? (/^\d+$/.test(String(item.sizePricesRaw).trim()) ? `₹${item.sizePricesRaw}` : item.sizePricesRaw)
+                                : `₹${Number(sizeOption.price).toFixed(0)}`}
                             </strong>
                           )}
                           {customerGets && (

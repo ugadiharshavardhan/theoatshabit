@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_SIZE_LABEL, shouldHideSizeQuantityLabel, filterPricedSizes, isCustomizeBowlItem, formatProductDescription, getProductUnitLabel } from "../lib/productSizes";
+import { DEFAULT_SIZE_LABEL, shouldHideSizeQuantityLabel, filterPricedSizes, isCustomizeBowlItem, formatProductDescription, getProductUnitLabel, isCookiesCategory } from "../lib/productSizes";
 import { isSingleSelectAddonCategory } from "../lib/addonHelpers";
 import { Eye, Heart, Plus } from "lucide-react";
 import SafeImage from "./SafeImage";
@@ -119,7 +119,9 @@ export default function MenuCard({
           {!hideSizeLabel && <span className="menu-size-label">{sizeOption.label}</span>}
           {!isCustomize && (
             <span className="menu-size-price">
-              {`₹${Number(sizeOption.price || 0).toFixed(0)}`}
+              {isCookiesCategory(item) && item.sizePricesRaw
+                ? (/^\d+$/.test(String(item.sizePricesRaw).trim()) ? `₹${item.sizePricesRaw}` : item.sizePricesRaw)
+                : `₹${Number(sizeOption.price || 0).toFixed(0)}`}
             </span>
           )}
         </div>
@@ -207,7 +209,9 @@ export default function MenuCard({
                     ? minPrice > 0
                       ? `From ₹${minPrice.toFixed(0)}`
                       : "Customize"
-                    : sizes.length === 0
+                    : isCookiesCategory(item) && item.sizePricesRaw
+                      ? (/^\d+$/.test(String(item.sizePricesRaw).trim()) ? `₹${item.sizePricesRaw}` : item.sizePricesRaw)
+                      : sizes.length === 0
                       ? "—"
                     : hasMultipleSizes
                       ? `From ₹${minPrice.toFixed(0)}`
