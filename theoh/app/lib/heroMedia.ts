@@ -1,5 +1,5 @@
 export const DEFAULT_HERO_VIDEO_URL =
-  "https://res.cloudinary.com/dcttatiuj/video/upload/v1783494867/Video_Project_7_nwnjee.mp4";
+  "https://res.cloudinary.com/aamg9pin/video/upload/v1785232004/Video_Project_7_lz0fq4.mp4";
 
 export const DEFAULT_HERO_POSTER_URL = "/why_us_premium_oats.png";
 
