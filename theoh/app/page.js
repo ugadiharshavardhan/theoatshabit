@@ -1516,8 +1516,8 @@ export default function Home() {
                 <MenuCatalogSkeleton count={menuSkeletonCount} />
               ) : displayMenuItems.length === 0 ? (
                 <div className="catalog-empty-state">
-                  <p className="catalog-empty-title">That&apos;s out of stock</p>
-                  <p className="catalog-empty-desc">{getCatalogEmptyMessage()}</p>
+                  <p className="catalog-empty-title">No items</p>
+                  <p className="catalog-empty-desc">There are currently no items available in this category.</p>
                 </div>
               ) : (
                 displayMenuItems.map((item) => (
