@@ -8,6 +8,7 @@ import Footer from "./components/Footer";
 import MenuCard from "./components/MenuCard";
 import MenuCatalogSkeleton from "./components/MenuCatalogSkeleton";
 import ProductDetailsModal from "./components/ProductDetailsModal";
+import BowlBuilderModal from "./components/BowlBuilderModal";
 import SectionLoadingOverlay from "./components/SectionLoadingOverlay";
 import CartDrawer from "./components/CartDrawer";
 import CheckoutStepper from "./components/CheckoutStepper";
@@ -1740,7 +1741,26 @@ export default function Home() {
       />
 
       {/* Quick View Item Details Modal */}
-      {selectedItem && (
+      {selectedItem && selectedItem.category_name === "Customize Your Bowl" ? (
+        <BowlBuilderModal
+          item={selectedItem}
+          cartLine={cartEditIndex != null ? cart[cartEditIndex] : null}
+          onClose={() => {
+            suppressSplashPermanently();
+            selectedItemRef.current = null;
+            setSelectedItem(null);
+            setSelectedSizeLabel(null);
+            setCartEditIndex(null);
+            setLoadingSectionId(null);
+          }}
+          onAddToCart={handleAddToCart}
+          onUpdateCartLine={
+            cartEditIndex != null
+              ? (newLine) => handleUpdateCartLine(cartEditIndex, newLine)
+              : null
+          }
+        />
+      ) : selectedItem && (
         <ProductDetailsModal
           item={selectedItem}
           initialSizeLabel={selectedSizeLabel}

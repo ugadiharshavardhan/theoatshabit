@@ -12,7 +12,7 @@ const cspHeader = `
   font-src 'self' data: https://fonts.gstatic.com;
   connect-src 'self' https://kayfumqctqnwjafgxoau.supabase.co https://*.supabase.co wss://*.supabase.co https://api.razorpay.com https://nominatim.openstreetmap.org https://router.project-osrm.org https://valhalla1.openstreetmap.de https://routes.googleapis.com https://maps.googleapis.com;
   frame-src 'self' https://checkout.razorpay.com https://www.google.com;
-  media-src 'self' https://res.cloudinary.com;
+  media-src 'self' https://res.cloudinary.com https://cdn.pixabay.com;
   object-src 'none';
   base-uri 'self';
   form-action 'self';
