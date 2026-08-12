@@ -399,7 +399,7 @@ export default function AdminDashboard({
         [section]: { ...prev[section], ...safeOverride }
       }));
     }
-    onRefreshData(section, range?.preset === "all" ? null : range);
+    onRefreshData(section, range);
   };
 
   const dateRangeSections = useMemo(
@@ -413,8 +413,14 @@ export default function AdminDashboard({
     if (prevTabRef.current === activeTab) return;
     prevTabRef.current = activeTab;
     if (!dateRangeSections.has(activeTab)) return;
-    const range = sectionDateRanges[activeTab];
-    onRefreshData(activeTab, range?.preset === "all" ? null : range);
+    
+    const todayRange = { preset: "today", from: "", to: "" };
+    setSectionDateRanges((prev) => ({
+      ...prev,
+      [activeTab]: todayRange
+    }));
+    
+    onRefreshData(activeTab, todayRange);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch only when switching tabs
   }, [activeTab, isAuthenticated, onRefreshData, dateRangeSections]);
   const [settingsState, setSettingsState] = useState({
@@ -759,7 +765,7 @@ export default function AdminDashboard({
     const range = sectionDateRanges[activeTab];
     await onRefreshData(
       activeTab,
-      range?.preset === "all" ? null : range
+      range
     );
   };
 
@@ -2705,16 +2711,6 @@ export default function AdminDashboard({
             </div>
           </div>
           <div className="header-actions">
-            <LoadingButton
-              type="button"
-              className={`refresh-sync-btn${isSyncing ? " syncing" : ""}`}
-              onClick={handleSyncLiveData}
-              loading={isSyncing}
-              loadingText="Syncing…"
-              title="Refresh database indices"
-            >
-              <RefreshCw size={16} className="refresh-sync-icon" /> Sync Live Data
-            </LoadingButton>
           </div>
         </header>
 

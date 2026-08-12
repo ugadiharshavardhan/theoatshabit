@@ -25,7 +25,13 @@ export default function AdminDateRangeFilter({
       <Calendar size={14} style={{ color: "var(--accent-gold)", flexShrink: 0 }} />
       <select
         value={preset}
-        onChange={(e) => onChange({ ...value, preset: e.target.value })}
+        onChange={(e) => {
+          const next = { ...value, preset: e.target.value };
+          onChange(next);
+          if (e.target.value !== "custom") {
+            onApply(next);
+          }
+        }}
         style={{
           background: "rgba(10, 15, 12, 0.6)",
           border: "1px solid rgba(255,255,255,0.12)",
@@ -49,7 +55,11 @@ export default function AdminDateRangeFilter({
           <input
             type="date"
             value={value?.from || ""}
-            onChange={(e) => onChange({ ...value, from: e.target.value })}
+            onChange={(e) => {
+              const next = { ...value, from: e.target.value };
+              onChange(next);
+              if (next.from && next.to) onApply(next);
+            }}
             style={{
               background: "rgba(10, 15, 12, 0.6)",
               border: "1px solid rgba(255,255,255,0.12)",
@@ -65,7 +75,11 @@ export default function AdminDateRangeFilter({
             type="date"
             value={value?.to || ""}
             min={value?.from || undefined}
-            onChange={(e) => onChange({ ...value, to: e.target.value })}
+            onChange={(e) => {
+              const next = { ...value, to: e.target.value };
+              onChange(next);
+              if (next.from && next.to) onApply(next);
+            }}
             style={{
               background: "rgba(10, 15, 12, 0.6)",
               border: "1px solid rgba(255,255,255,0.12)",
@@ -79,15 +93,7 @@ export default function AdminDateRangeFilter({
         </>
       )}
 
-      <button
-        type="button"
-        className="btn-secondary btn-compact"
-        onClick={() => onApply()}
-        disabled={isSyncing || (isCustom && (!value?.from || !value?.to))}
-        style={{ padding: "6px 12px", fontSize: "11px" }}
-      >
-        {isSyncing ? "Loading…" : "Apply"}
-      </button>
+
 
       {preset !== "all" && (
         <button

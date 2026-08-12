@@ -105,6 +105,7 @@ export default function Home() {
   const [upcomingItems, setUpcomingItems] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [selectedOatsSub, setSelectedOatsSub] = useState("regular");
+  const [menuSearchQuery, setMenuSearchQuery] = useState("");
   const [favorites, setFavorites] = useState([]);
 
   // Cart & checkout state
@@ -1253,13 +1254,22 @@ export default function Home() {
       ? menuCatalogItems
       : itemsForCategoryLabel(selectedCategory);
 
-  const displayMenuItems =
+  const displayMenuItemsTemp =
     selectedCategory === "Oats"
       ? filteredMenuItems.filter((item) => {
           const sub = item.subCategory || "regular";
           return sub === selectedOatsSub;
         })
       : filteredMenuItems;
+
+  const displayMenuItems = displayMenuItemsTemp.filter((item) => {
+    if (!menuSearchQuery.trim()) return true;
+    const q = menuSearchQuery.toLowerCase();
+    return (
+      (item.name && item.name.toLowerCase().includes(q)) ||
+      (item.description && item.description.toLowerCase().includes(q))
+    );
+  });
 
   const getCatalogEmptyMessage = () => {
     if (menuBootReady && menuItems.length === 0) {
@@ -1471,8 +1481,18 @@ export default function Home() {
           >
             <SectionLoadingOverlay loading={isSectionLoading("menu")} label="Loading menu" />
             <div className="landing-section-content">
-            <div className="section-header catalog-section-header" style={{ textAlign: "left", alignItems: "flex-start", marginBottom: "30px" }}>
+            <div className="section-header catalog-section-header" style={{ textAlign: "left", alignItems: "flex-start", marginBottom: "30px", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "15px" }}>
               <h2 className="catalog-title">Menu</h2>
+              <div className="search-box-wrapper" style={{ display: "flex", alignItems: "center", background: "#fff", border: "1px solid rgba(0,0,0,0.1)", borderRadius: "30px", padding: "10px 20px", minWidth: "280px", boxShadow: "0 4px 12px rgba(0,0,0,0.03)" }}>
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-muted" style={{ marginRight: "10px", color: "#999" }}><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                <input 
+                  type="text" 
+                  placeholder="Search our menu..." 
+                  value={menuSearchQuery}
+                  onChange={(e) => setMenuSearchQuery(e.target.value)}
+                  style={{ border: "none", background: "transparent", color: "#1a1a1a", outline: "none", width: "100%", fontSize: "15px", fontWeight: "500" }}
+                />
+              </div>
             </div>
 
             {/* Category selection tabs */}
