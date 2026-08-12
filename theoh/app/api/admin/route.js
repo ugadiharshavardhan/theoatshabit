@@ -102,12 +102,6 @@ export async function GET(request) {
         .not("id", "ilike", "PROFILE-%")
         .order("created_at", { ascending: false });
 
-      if (queryTimestamps) {
-        query = query
-          .gte("created_at", queryTimestamps.from)
-          .lte("created_at", queryTimestamps.to);
-      }
-
       return query;
     };
 
@@ -225,19 +219,26 @@ export async function GET(request) {
     const todayKey = getTodayDateKey(ADMIN_TIMEZONE);
     const startOfToday = new Date(`${todayKey}T00:00:00.000+05:30`).getTime();
 
-    const todayOrders = hasDateRange
-      ? orders
-      : orders.filter((o) => new Date(o.created_at).getTime() >= startOfToday);
+    // Filter orders for the selected date range to calculate range-specific stats
+    let rangeOrders = orders;
+    if (queryTimestamps) {
+      const fromTime = new Date(queryTimestamps.from).getTime();
+      const toTime = new Date(queryTimestamps.to).getTime();
+      rangeOrders = orders.filter((o) => {
+        const t = new Date(o.created_at).getTime();
+        return t >= fromTime && t <= toTime;
+      });
+    }
 
     const isCancelledOrderStatus = (status) => (status || "").toLowerCase() === "cancelled";
 
+    const rangeRevenueOrders = rangeOrders.filter((o) => !isCancelledOrderStatus(o.status));
+
+    const todayRevenue = rangeRevenueOrders.reduce((sum, o) => sum + parseFloat(o.grand_total || 0), 0);
+    const todayCoinsIssued = rangeRevenueOrders.reduce((sum, o) => sum + (o.coins_earned || 0), 0);
+    const todayCustomers = new Set(rangeRevenueOrders.map((o) => o.customer_phone)).size;
+
     const revenueOrders = orders.filter((o) => !isCancelledOrderStatus(o.status));
-    const todayRevenueOrders = todayOrders.filter((o) => !isCancelledOrderStatus(o.status));
-
-    const todayRevenue = todayRevenueOrders.reduce((sum, o) => sum + parseFloat(o.grand_total || 0), 0);
-    const todayCoinsIssued = todayRevenueOrders.reduce((sum, o) => sum + (o.coins_earned || 0), 0);
-    const todayCustomers = new Set(todayRevenueOrders.map((o) => o.customer_phone)).size;
-
     const totalOrders = revenueOrders.length;
     const totalRevenue = revenueOrders.reduce((sum, o) => sum + parseFloat(o.grand_total || 0), 0);
     const avgOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
@@ -248,18 +249,18 @@ export async function GET(request) {
       return s !== "delivered & plated" && s !== "delivered" && s !== "cancelled";
     };
 
-    const pendingOrdersCount = orders.filter((o) => isPendingOrderStatus(o.status)).length;
-    const preparingOrdersCount = orders.filter(
+    const pendingOrdersCount = rangeOrders.filter((o) => isPendingOrderStatus(o.status)).length;
+    const preparingOrdersCount = rangeOrders.filter(
       (o) => o.status === "Culinary Preparation" || o.status === "Preparing"
     ).length;
-    const deliveredOrdersCount = orders.filter(
+    const deliveredOrdersCount = rangeOrders.filter(
       (o) => o.status === "Delivered & Plated" || o.status === "Delivered"
     ).length;
-    const cancelledOrdersCount = orders.filter((o) => isCancelledOrderStatus(o.status)).length;
+    const cancelledOrdersCount = rangeOrders.filter((o) => isCancelledOrderStatus(o.status)).length;
 
     const stats = {
       todayRevenue: parseFloat(todayRevenue.toFixed(2)),
-      todayOrdersCount: todayRevenueOrders.length,
+      todayOrdersCount: rangeRevenueOrders.length,
       pendingOrdersCount,
       preparingOrdersCount,
       deliveredOrdersCount,
@@ -267,16 +268,15 @@ export async function GET(request) {
       todayCustomersCount: todayCustomers,
       todayCoinsIssued,
       isRangeFiltered: hasDateRange,
-      dateRange: hasDateRange
-        ? {
-            from: dateBounds.from,
-            to: dateBounds.to,
-            label:
-              dateBounds.from === dateBounds.to
-                ? formatAdminDateLabel(dateBounds.from)
-                : `${formatAdminDateLabel(dateBounds.from)} → ${formatAdminDateLabel(dateBounds.to)}`
-          }
-        : null,
+      dateRange: {
+        from: dateBounds.from,
+        to: dateBounds.to,
+        label: !dateBounds.from
+          ? "All Time"
+          : dateBounds.from === dateBounds.to
+            ? formatAdminDateLabel(dateBounds.from)
+            : `${formatAdminDateLabel(dateBounds.from)} → ${formatAdminDateLabel(dateBounds.to)}`
+      },
 
       // Total metrics (within fetched scope)
       totalRevenue: parseFloat(totalRevenue.toFixed(2)),
@@ -321,7 +321,7 @@ export async function GET(request) {
     // PROFILE- stubs are no longer used; customers come from user_details + real orders only.
 
     // Regular orders: only update stats — never touch name/address
-    orders.forEach((ord) => {
+    rangeOrders.forEach((ord) => {
       const phone = ord.customer_phone;
       if (!customerMap[phone]) {
         const ud = userDetailsMap[phone];
@@ -355,7 +355,7 @@ export async function GET(request) {
       }));
 
     // 4. Consolidated Payments Table
-    const payments = orders.map((ord) => ({
+    const payments = rangeOrders.map((ord) => ({
       paymentId: ord.razorpay_payment_id || `MOCK_PAY_${ord.id}`,
       orderId: formatOrderNumber(ord.order_number) || ord.id,
       amount: parseFloat(ord.grand_total || 0),
@@ -367,7 +367,7 @@ export async function GET(request) {
     }));
 
     // 5. Format kitchen orders queue list (include items array as well)
-    const formattedOrders = orders.map((order) => {
+    let formattedOrders = rangeOrders.map((order) => {
       const itemsString = order.order_items
         ? order.order_items.map((item) => formatOrderItemSummary(item)).join(", ")
         : "No items";

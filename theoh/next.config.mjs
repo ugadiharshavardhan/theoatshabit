@@ -8,9 +8,9 @@ const cspHeader = `
   default-src 'self';
   script-src 'self' 'unsafe-eval' 'unsafe-inline' https://checkout.razorpay.com https://unpkg.com;
   style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com;
-  img-src 'self' blob: data: https://res.cloudinary.com https://*.supabase.co https://*.tile.openstreetmap.org https://maps.gstatic.com https://maps.googleapis.com;
+  img-src 'self' blob: data: https://res.cloudinary.com https://*.supabase.co https://*.tile.openstreetmap.org https://tile.openstreetmap.org https://maps.gstatic.com https://maps.googleapis.com https://unpkg.com;
   font-src 'self' data: https://fonts.gstatic.com;
-  connect-src 'self' https://kayfumqctqnwjafgxoau.supabase.co https://*.supabase.co wss://*.supabase.co https://api.razorpay.com https://nominatim.openstreetmap.org https://router.project-osrm.org https://valhalla1.openstreetmap.de https://routes.googleapis.com https://maps.googleapis.com;
+  connect-src 'self' https://kayfumqctqnwjafgxoau.supabase.co https://*.supabase.co wss://*.supabase.co https://api.razorpay.com https://nominatim.openstreetmap.org https://router.project-osrm.org https://valhalla1.openstreetmap.de https://routes.googleapis.com https://maps.googleapis.com https://unpkg.com;
   frame-src 'self' https://checkout.razorpay.com https://www.google.com https://maps.google.com;
   media-src 'self' https://res.cloudinary.com https://cdn.pixabay.com;
   object-src 'none';

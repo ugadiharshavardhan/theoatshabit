@@ -115,7 +115,7 @@ export function getDateRangeLabel(range, stats) {
   const preset = range?.preset || bounds.preset || "today";
 
   if (preset === "all" || !bounds.from) {
-    return formatAdminDateLabel(getTodayDateKey(ADMIN_TIMEZONE));
+    return "All Time";
   }
 
   if (bounds.from === bounds.to) {

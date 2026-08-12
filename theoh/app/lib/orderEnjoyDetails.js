@@ -52,7 +52,7 @@ export function parseAdditionalRequests(instructions = "") {
   return String(instructions || "")
     .split("\n")
     .map((line) => line.trim())
-    .filter((line) => line && !/^Scheduled delivery\/pickup:/i.test(line))
+    .filter((line) => line && !/^Scheduled (delivery|pickup):/i.test(line))
     .join("\n")
     .trim();
 }

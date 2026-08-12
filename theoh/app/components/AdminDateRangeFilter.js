@@ -1,6 +1,6 @@
 "use client";
 
-import { Calendar } from "lucide-react";
+import { Calendar, RefreshCw } from "lucide-react";
 
 export default function AdminDateRangeFilter({
   value,
@@ -23,6 +23,12 @@ export default function AdminDateRangeFilter({
       }}
     >
       <Calendar size={14} style={{ color: "var(--accent-gold)", flexShrink: 0 }} />
+      {isSyncing && (
+        <RefreshCw size={14} style={{ color: "var(--accent-gold)", flexShrink: 0, animation: "spin 1s linear infinite" }} />
+      )}
+      <style>{`
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+      `}</style>
       <select
         value={preset}
         onChange={(e) => {

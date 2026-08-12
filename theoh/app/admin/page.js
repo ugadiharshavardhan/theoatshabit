@@ -11,7 +11,9 @@ const DATE_FILTERED_SECTIONS = new Set(["dashboard", "orders", "customers", "pay
 
 export default function AdminPage() {
   const [activeOrders, setActiveOrders] = useState([]);
+  const [dashboardOrders, setDashboardOrders] = useState([]);
   const [adminStats, setAdminStats] = useState(null);
+  const [ordersStats, setOrdersStats] = useState(null);
   const [adminLogs, setAdminLogs] = useState([]);
   const [adminCategories, setAdminCategories] = useState([]);
   const [adminProducts, setAdminProducts] = useState([]);
@@ -28,7 +30,10 @@ export default function AdminPage() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [adminBootReady, setAdminBootReady] = useState(false);
   const initialLoadDoneRef = useRef(false);
-  const activeDateRangeRef = useRef(DEFAULT_TODAY_RANGE);
+  const sectionDateRangesRef = useRef({
+    dashboard: DEFAULT_TODAY_RANGE,
+    orders: DEFAULT_TODAY_RANGE
+  });
   const knownOrderIdsRef = useRef(null);
   const adminAudioContextRef = useRef(null);
 
@@ -89,24 +94,34 @@ export default function AdminPage() {
       ? ADMIN_SECTION_KEYS[section]
       : Object.keys(data).filter((k) => k !== "success" && k !== "section");
 
-    if (keys.includes("stats") && data.stats !== undefined) {
-      setAdminStats(data.stats);
-    }
-
-    if (keys.includes("orders") && data.orders !== undefined) {
-      const nextOrders = data.orders;
-
-      if (playChime && knownOrderIdsRef.current !== null) {
-        const newOrders = nextOrders.filter((order) => !knownOrderIdsRef.current.has(order.id));
-        newOrders.forEach((order, index) => {
-          setTimeout(() => {
-            triggerOrderChime(order);
-          }, index * 280);
-        });
+    if (section === "dashboard") {
+      if (keys.includes("stats") && data.stats !== undefined) setAdminStats(data.stats);
+      if (keys.includes("orders") && data.orders !== undefined) setDashboardOrders(data.orders);
+    } else if (section === "orders") {
+      if (keys.includes("stats") && data.stats !== undefined) setOrdersStats(data.stats);
+      if (keys.includes("orders") && data.orders !== undefined) {
+        const nextOrders = data.orders;
+        if (playChime && knownOrderIdsRef.current !== null) {
+          const newOrders = nextOrders.filter((order) => !knownOrderIdsRef.current.has(order.id));
+          newOrders.forEach((order, index) => {
+            setTimeout(() => {
+              triggerOrderChime(order);
+            }, index * 280);
+          });
+        }
+        knownOrderIdsRef.current = new Set(nextOrders.map((order) => order.id));
+        setActiveOrders(nextOrders);
       }
-
-      knownOrderIdsRef.current = new Set(nextOrders.map((order) => order.id));
-      setActiveOrders(nextOrders);
+    } else {
+      if (keys.includes("stats") && data.stats !== undefined) {
+        setAdminStats(data.stats);
+        setOrdersStats(data.stats);
+      }
+      if (keys.includes("orders") && data.orders !== undefined) {
+        setDashboardOrders(data.orders);
+        setActiveOrders(data.orders);
+        knownOrderIdsRef.current = new Set(data.orders.map((order) => order.id));
+      }
     }
 
     if (keys.includes("logs") && data.logs !== undefined) setAdminLogs(data.logs);
@@ -131,10 +146,10 @@ export default function AdminPage() {
       let effectiveDateRange = dateRange;
 
       if (dateRange !== undefined && dateRange !== null) {
-        activeDateRangeRef.current = dateRange;
+        sectionDateRangesRef.current[section] = dateRange;
       } else if (dateRange === undefined && DATE_FILTERED_SECTIONS.has(section)) {
-        effectiveDateRange =
-          activeDateRangeRef.current?.preset === "all" ? null : activeDateRangeRef.current;
+        const secRange = sectionDateRangesRef.current[section] || DEFAULT_TODAY_RANGE;
+        effectiveDateRange = secRange?.preset === "all" ? null : secRange;
       } else if (dateRange === undefined && (section === "all" || !section)) {
         effectiveDateRange = DEFAULT_TODAY_RANGE;
       }
@@ -182,7 +197,7 @@ export default function AdminPage() {
     window.addEventListener("keydown", primeAudio, { once: true });
 
     const pollOrders = () => {
-      const range = activeDateRangeRef.current;
+      const range = sectionDateRangesRef.current.orders || DEFAULT_TODAY_RANGE;
       fetchAdminData({
         section: "orders",
         playChime: true,
@@ -207,7 +222,10 @@ export default function AdminPage() {
     }
     if (initialLoadDoneRef.current) return;
     initialLoadDoneRef.current = true;
-    activeDateRangeRef.current = DEFAULT_TODAY_RANGE;
+    sectionDateRangesRef.current = {
+      dashboard: DEFAULT_TODAY_RANGE,
+      orders: DEFAULT_TODAY_RANGE
+    };
     setAdminBootReady(false);
     fetchAdminData({ section: "all", playChime: false, dateRange: DEFAULT_TODAY_RANGE }).finally(() => {
       setAdminBootReady(true);
@@ -217,7 +235,10 @@ export default function AdminPage() {
   useEffect(() => {
     if (!isAdminAuthed) {
       initialLoadDoneRef.current = false;
-      activeDateRangeRef.current = DEFAULT_TODAY_RANGE;
+      sectionDateRangesRef.current = {
+        dashboard: DEFAULT_TODAY_RANGE,
+        orders: DEFAULT_TODAY_RANGE
+      };
       knownOrderIdsRef.current = null;
       adminAudioContextRef.current = null;
       setAdminBootReady(false);
@@ -249,7 +270,9 @@ export default function AdminPage() {
     <div style={{ background: "#0A0B09", minHeight: "100vh", padding: "0" }}>
       <AdminDashboard
         activeOrders={activeOrders}
+        dashboardOrders={dashboardOrders}
         stats={adminStats}
+        ordersStats={ordersStats}
         logs={adminLogs}
         categories={adminCategories}
         products={adminProducts}

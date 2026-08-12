@@ -213,7 +213,9 @@ function clearOtpDraft() {
 
 export default function AdminDashboard({ 
   activeOrders = [], 
+  dashboardOrders = [],
   stats = null,
+  ordersStats = null,
   logs = [],
   categories = [],
   products = [],
@@ -414,13 +416,8 @@ export default function AdminDashboard({
     prevTabRef.current = activeTab;
     if (!dateRangeSections.has(activeTab)) return;
     
-    const todayRange = { preset: "today", from: "", to: "" };
-    setSectionDateRanges((prev) => ({
-      ...prev,
-      [activeTab]: todayRange
-    }));
-    
-    onRefreshData(activeTab, todayRange);
+    const range = sectionDateRanges[activeTab] || { preset: "all", from: "", to: "" };
+    onRefreshData(activeTab, range);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch only when switching tabs
   }, [activeTab, isAuthenticated, onRefreshData, dateRangeSections]);
   const [settingsState, setSettingsState] = useState({
@@ -1122,7 +1119,8 @@ export default function AdminDashboard({
     return s === "delivered & plated" || s === "delivered" || s === "cancelled";
   };
 
-  const pendingOrdersList = activeOrders.filter((o) => isPendingOrderStatus(o.status));
+  const dashOrdersSource = dashboardOrders.length > 0 ? dashboardOrders : activeOrders;
+  const pendingOrdersList = dashOrdersSource.filter((o) => isPendingOrderStatus(o.status));
 
   const markOrderDelivered = async (orderId) => {
     await triggerStatusUpdate(orderId, DELIVERED_STATUS, DELIVERED_CLASS);
@@ -2412,7 +2410,8 @@ export default function AdminDashboard({
 
   const getTopSellingCreations = () => {
     const itemsMap = {};
-    activeOrders.forEach((order) => {
+    const sourceOrders = dashboardOrders.length > 0 ? dashboardOrders : activeOrders;
+    sourceOrders.forEach((order) => {
       if (!order.createdAt || isOrderCancelled(order.status)) return;
       if (order.itemsList && Array.isArray(order.itemsList)) {
         order.itemsList.forEach((item) => {
@@ -2714,7 +2713,20 @@ export default function AdminDashboard({
           </div>
         </header>
 
-        {/* ========================================================
+        <div className="admin-data-container" style={{ position: "relative", flex: 1 }}>
+          {isSyncing && (
+            <div style={{
+              position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 900,
+              background: "rgba(10, 11, 9, 0.75)", backdropFilter: "blur(4px)",
+              display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", paddingTop: "15vh",
+              borderRadius: "12px"
+            }}>
+              <div className="admin-compact-loader-spinner" style={{ width: "45px", height: "45px" }} />
+              <p style={{ marginTop: "16px", color: "var(--accent-gold)", fontWeight: 600, letterSpacing: "1px", fontSize: "14px" }}>SYNCING DATA...</p>
+            </div>
+          )}
+
+          {/* ========================================================
             TAB 1: DASHBOARD OVERVIEW (HOME)
             ======================================================== */}
         {activeTab === "dashboard" && (
@@ -5094,6 +5106,7 @@ export default function AdminDashboard({
             </div>
           </div>
         )}
+        </div>
       </main>
 
       {/* ========================================================
