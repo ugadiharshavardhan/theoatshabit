@@ -2115,7 +2115,7 @@ export default function AdminDashboard({
           }
 
           .login-form-inner h3 {
-            font-family: "Playfair Display", serif;
+            font-family: var(--font-poppins)"Playfair Display", serif;
             color: #fff;
             font-size: 28px;
             margin: 0 0 10px 0;
@@ -2460,7 +2460,7 @@ export default function AdminDashboard({
       marginTop: "20px"
     }}>
       <Inbox className="text-muted" size={40} style={{ opacity: 0.5, color: "rgba(255,255,255,0.5)" }} />
-      <h5 style={{ margin: 0, fontSize: "16px", color: "rgba(255, 255, 255, 0.8)", fontFamily: "Playfair Display, serif" }}>{message}</h5>
+      <h5 style={{ margin: 0, fontSize: "16px", color: "rgba(255, 255, 255, 0.8)", fontFamily: "var(--font-poppins)" }}>{message}</h5>
       <p style={{ margin: 0, fontSize: "12px", color: "rgba(255, 255, 255, 0.4)", maxWidth: "300px", lineHeight: "1.5" }}>
         Adjust your search filters or check again later.
       </p>
@@ -4621,7 +4621,7 @@ export default function AdminDashboard({
                   <div key={item.id || item.name} className="glass-effect" style={{ borderRadius: '16px', overflow: 'hidden', display: 'flex', flexDirection: 'column', border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(1, 30, 2, 0.6)' }}>
                     <img src={item.image} alt={item.name} style={{ width: '100%', height: '220px', objectFit: 'cover', borderBottom: '1px solid rgba(255,255,255,0.1)' }} />
                     <div style={{ padding: '20px', flex: 1, display: 'flex', flexDirection: 'column' }}>
-                      <h4 style={{ fontSize: '1.25rem', color: '#fff', marginBottom: '10px', fontFamily: 'var(--font-title)' }}>{item.name}</h4>
+                      <h4 style={{ fontSize: '1.25rem', color: '#fff', marginBottom: '10px', fontFamily: "var(--font-poppins)" }}>{item.name}</h4>
                       <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: '0.9rem', marginBottom: '20px', flex: 1, lineHeight: '1.5' }}>{item.description}</p>
                       <div style={{ display: 'flex', gap: '10px' }}>
                         <button className="btn-secondary" style={{ flex: 1, borderColor: 'rgba(255,255,255,0.3)' }} onClick={() => { setUpcomingImageUploading(false); setUpcomingItemForm({ mode: "edit", ...item }); }}>Edit</button>
@@ -4646,7 +4646,7 @@ export default function AdminDashboard({
         {activeTab === "contacts" && (
           <div className="console-tab-pane">
             <div className="tab-header" style={{ marginBottom: '20px' }}>
-              <h3 className="admin-title" style={{ fontFamily: 'var(--font-title)', fontSize: '2rem', color: '#fff', margin: 0 }}>Guest Inquiries</h3>
+              <h3 className="admin-title" style={{ fontFamily: "var(--font-poppins)", fontSize: '2rem', color: '#fff', margin: 0 }}>Guest Inquiries</h3>
             </div>
             <div className="admin-table-container glass-effect" style={{ padding: '20px', borderRadius: '16px', background: 'rgba(15, 30, 20, 0.4)' }}>
               {contacts && contacts.length > 0 ? (
@@ -5279,7 +5279,7 @@ export default function AdminDashboard({
         <div className="details-overlay-backdrop form-modal-overlay" onClick={dismissAdminOverlay}>
           <div className="form-modal-box admin-form-modal glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ background: "rgba(10, 15, 12, 0.95)", border: "1px solid rgba(212, 175, 55, 0.2)", backdropFilter: "blur(20px)" }}>
             <FormModalCloseButton onClick={dismissAdminOverlay} />
-            <h4 style={{ fontFamily: "var(--font-display)" }}>{updateForm.mode === "create" ? "Create Brand Announcement" : "Modify Brand Announcement"}</h4>
+            <h4 style={{ fontFamily: "var(--font-poppins)" }}>{updateForm.mode === "create" ? "Create Brand Announcement" : "Modify Brand Announcement"}</h4>
             <form onSubmit={handleUpdateSubmit}>
               <div className="input-group" style={{ marginBottom: "15px" }}>
                 <label>Announcement Title</label>
@@ -5354,7 +5354,7 @@ export default function AdminDashboard({
         <div className="details-overlay-backdrop form-modal-overlay" onClick={dismissAdminOverlay}>
           <div className="form-modal-box admin-form-modal glass-dark-effect" onClick={(e) => e.stopPropagation()} style={{ background: "rgba(10, 15, 12, 0.95)", border: "1px solid rgba(212, 175, 55, 0.2)", backdropFilter: "blur(20px)" }}>
             <FormModalCloseButton onClick={dismissAdminOverlay} />
-            <h4 style={{ fontFamily: "var(--font-display)" }}>{eventForm.mode === "create" ? "Create Pop-up Event" : "Modify Pop-up Event"}</h4>
+            <h4 style={{ fontFamily: "var(--font-poppins)" }}>{eventForm.mode === "create" ? "Create Pop-up Event" : "Modify Pop-up Event"}</h4>
             <form onSubmit={handleEventSubmit}>
               <div className="input-group" style={{ marginBottom: "15px" }}>
                 <label>Event Title</label>
@@ -5525,7 +5525,7 @@ export default function AdminDashboard({
       {appAlert && (
         <div className="modal-overlay" style={{ zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)' }}>
           <div className="modal-content glass-effect" style={{ maxWidth: '400px', width: '90%', padding: '25px', borderRadius: '16px', border: '1px solid rgba(255,255,255,0.1)', textAlign: 'center', background: 'rgba(15,30,20,0.95)' }}>
-            <h3 style={{ color: '#fff', marginBottom: '15px', fontFamily: 'var(--font-title)' }}>Notification</h3>
+            <h3 style={{ color: '#fff', marginBottom: '15px', fontFamily: "var(--font-poppins)" }}>Notification</h3>
             <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: '0.9rem', marginBottom: '25px', lineHeight: '1.5' }}>
               {appAlert.message}
             </p>
@@ -5547,7 +5547,7 @@ export default function AdminDashboard({
       {appConfirm && (
         <div className="modal-overlay" style={{ zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)' }}>
           <div className="modal-content glass-effect" style={{ maxWidth: '400px', width: '90%', padding: '25px', borderRadius: '16px', border: '1px solid rgba(255,255,255,0.1)', textAlign: 'center', background: 'rgba(15,30,20,0.95)' }}>
-            <h3 style={{ color: '#fff', marginBottom: '15px', fontFamily: 'var(--font-title)' }}>Confirmation</h3>
+            <h3 style={{ color: '#fff', marginBottom: '15px', fontFamily: "var(--font-poppins)" }}>Confirmation</h3>
             <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: '0.9rem', marginBottom: '25px', lineHeight: '1.5' }}>
               {appConfirm.message}
             </p>
@@ -5678,7 +5678,7 @@ export default function AdminDashboard({
           border-radius: 6px !important;
           cursor: pointer !important;
           transition: all 0.2s ease !important;
-          font-family: 'Inter', sans-serif !important;
+          font-family: var(--font-poppins)'Inter', sans-serif !important;
           letter-spacing: 0.3px !important;
         }
         .admin-console-layout :global(.btn-secondary:hover),
@@ -5692,7 +5692,7 @@ export default function AdminDashboard({
           min-height: 100vh;
           background: #0A0B09;
           color: #fff;
-          font-family: 'Inter', sans-serif;
+          font-family: var(--font-poppins)'Inter', sans-serif;
         }
         .console-sidebar {
           width: 260px;
@@ -5809,7 +5809,7 @@ export default function AdminDashboard({
           letter-spacing: 2px;
         }
         .header-title {
-          font-family: "Playfair Display", serif;
+          font-family: var(--font-poppins)"Playfair Display", serif;
           font-size: 24px;
           margin-top: 2px;
           color: #fff;
@@ -5838,13 +5838,13 @@ export default function AdminDashboard({
         .metric-panel .value {
           font-size: 22px;
           font-weight: 700;
-          font-family: 'Poppins', 'Inter', sans-serif;
+          font-family: var(--font-poppins)'Poppins', 'Inter', sans-serif;
           font-variant-numeric: tabular-nums;
           letter-spacing: 0.02em;
         }
         .item-price,
         .billing-summary .bill-row span:last-child {
-          font-family: 'Poppins', 'Inter', sans-serif !important;
+          font-family: var(--font-poppins)'Poppins', 'Inter', sans-serif !important;
           font-variant-numeric: tabular-nums;
           letter-spacing: 0.02em;
         }
@@ -5862,7 +5862,7 @@ export default function AdminDashboard({
           border: 1px solid rgba(255,255,255,0.05);
         }
         .chart-card h4 {
-          font-family: "Playfair Display", serif;
+          font-family: var(--font-poppins)"Playfair Display", serif;
           font-size: 18px;
           margin-bottom: 4px;
         }
@@ -6179,7 +6179,7 @@ export default function AdminDashboard({
           padding: 20px;
           border-bottom: 1px solid rgba(255,255,255,0.08);
         }
-        .drawer-header h4 { font-family: "Playfair Display", serif; font-size: 24px; margin: 0; font-weight: 700; }
+        .drawer-header h4 { font-family: var(--font-poppins)"Playfair Display", serif; font-size: 24px; margin: 0; font-weight: 700; }
         .btn-close { border: none; background: transparent; color: #fff; font-size: 24px; cursor: pointer; }
         .drawer-body { padding: 20px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 20px; }
         .drawer-section { display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
@@ -6260,7 +6260,7 @@ export default function AdminDashboard({
           max-width: 640px;
         }
         .form-modal-box h4 {
-          font-family: "Playfair Display", serif;
+          font-family: var(--font-poppins)"Playfair Display", serif;
           font-size: 20px;
           margin-top: 0;
           margin-bottom: 20px;
@@ -6302,7 +6302,7 @@ export default function AdminDashboard({
           color: #fff;
           padding: 8px 12px;
           border-radius: 4px;
-          font-family: 'Inter', sans-serif;
+          font-family: var(--font-poppins)'Inter', sans-serif;
           outline: none;
           width: 100%;
           box-sizing: border-box;
@@ -6374,7 +6374,7 @@ export default function AdminDashboard({
           padding: 6px 10px !important;
           border-radius: 4px !important;
           outline: none !important;
-          font-family: 'Inter', sans-serif !important;
+          font-family: var(--font-poppins)'Inter', sans-serif !important;
           cursor: pointer !important;
         }
         .admin-console-layout select,
@@ -6438,7 +6438,7 @@ export default function AdminDashboard({
           border-right: 1px solid rgba(255, 255, 255, 0.08);
           background: rgba(255, 255, 255, 0.08);
           color: #fff;
-          font-family: 'Inter', sans-serif;
+          font-family: var(--font-poppins)'Inter', sans-serif;
           font-size: 12px;
           font-weight: 600;
           padding: 0 16px;

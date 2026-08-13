@@ -1045,7 +1045,7 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
           color: #1f2937;
           font-size: 14px;
           font-weight: 600;
-          font-family: var(--font-body, inherit);
+          font-family: var(--font-poppins);
           cursor: pointer;
           box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
           transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;

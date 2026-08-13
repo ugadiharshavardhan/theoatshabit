@@ -20,10 +20,11 @@ const config: Config = {
         charcoal: "#1E1E1E",
       },
       fontFamily: {
-        title: ["Playfair Display", "serif"],
-        subtitle: ["Cormorant Garamond", "serif"],
-        body: ["Inter", "sans-serif"],
+        title: ["Poppins", "sans-serif"],
+        subtitle: ["Poppins", "sans-serif"],
+        body: ["Poppins", "sans-serif"],
         action: ["Poppins", "sans-serif"],
+        poppins: ["Poppins", "sans-serif"],
       }
     },
   },

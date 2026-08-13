@@ -73,7 +73,7 @@
 }
 
 .logo-main-text {
-  font-family: var(--font-cinzel), 'Cinzel', serif;
+  font-family: var(--font-poppins);
   font-weight: 600;
   font-size: 1.55rem;
   letter-spacing: 0.05em;
@@ -84,7 +84,7 @@
 
 .navbar-logo-text .logo-main-text,
 .footer-logo .logo-main-text {
-  font-family: var(--font-dream-avenue), "Dream Avenue", serif;
+  font-family: var(--font-poppins);
   font-weight: 400;
   font-style: normal;
   font-synthesis: none;
@@ -108,7 +108,7 @@
 }
 
 .logo-telugu-text {
-  font-family: var(--font-peddana), 'Peddana', serif;
+  font-family: var(--font-poppins);
   font-size: 0.8rem;
   color: var(--accent-gold);
   letter-spacing: 0.01em;
@@ -158,7 +158,7 @@
 }
 
 .admin-console-layout .admin-sidebar-logo .logo-main-text {
-  font-family: var(--font-dream-avenue), "Dream Avenue", serif !important;
+  font-family: var(--font-poppins);
   font-weight: 400 !important;
   font-style: normal !important;
   font-synthesis: none !important;
@@ -171,7 +171,7 @@
 }
 
 .admin-console-layout .admin-sidebar-logo .logo-telugu-text {
-  font-family: var(--font-peddana), "Peddana", serif !important;
+  font-family: var(--font-poppins);
   font-size: 0.68rem !important;
   letter-spacing: 0.01em !important;
   line-height: 1.05 !important;
@@ -188,7 +188,7 @@
 
 .brand-name-inline .logo-main-text {
   display: inline;
-  font-family: var(--font-dream-avenue), "Dream Avenue", serif;
+  font-family: var(--font-poppins);
   font-weight: 400;
   font-style: normal;
   font-synthesis: none;
@@ -242,7 +242,7 @@
 }
 
 .nav-link {
-  font-family: var(--font-cinzel), 'Cinzel', serif;
+  font-family: var(--font-poppins);
   font-size: 0.9rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -306,7 +306,7 @@
 }
 
 .coin-count {
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.75rem;
   font-weight: 600;
   color: inherit;
@@ -444,7 +444,7 @@
     gap: 24px;
   }
   .mobile-nav-link {
-    font-family: var(--font-cinzel), 'Cinzel', serif;
+    font-family: var(--font-poppins);
     font-size: 1.2rem;
     font-weight: 600;
     color: rgba(248, 246, 242, 0.8);
@@ -465,7 +465,7 @@
     align-items: center;
     gap: 12px;
     color: var(--background-ivory);
-    font-family: var(--font-action);
+    font-family: var(--font-poppins);
     font-size: 1rem;
     text-align: left;
   }
@@ -670,7 +670,7 @@
 .quick-view-action-btn {
   background-color: #ffffff;
   color: var(--text-charcoal);
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.75rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -822,14 +822,14 @@
 }
 
 .card-price {
-  font-family: var(--font-body);
+  font-family: var(--font-poppins);
   font-size: 1.3rem;
   font-weight: 600;
   color: var(--primary-brand);
 }
 
 .card-add-btn {
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.75rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -879,14 +879,14 @@
 }
 
 .menu-size-price {
-  font-family: var(--font-body);
+  font-family: var(--font-poppins);
   font-size: 1rem;
   font-weight: 600;
   color: var(--primary-brand);
 }
 
 .menu-size-add-btn {
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.72rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -1180,7 +1180,7 @@
 }
 
 .card-sold-out-label {
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.72rem;
   font-weight: 700;
   color: #C62828;
@@ -1214,7 +1214,7 @@
 .out-of-stock-badge {
   background: rgba(198, 40, 40, 0.92);
   color: #fff;
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -1536,7 +1536,7 @@
 }
 
 .details-tag {
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.7rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -1586,7 +1586,7 @@
 }
 
 .details-base-price {
-  font-family: var(--font-body);
+  font-family: var(--font-poppins);
   font-size: 2rem;
   font-weight: 700;
   color: var(--primary-brand);
@@ -1694,7 +1694,7 @@
 }
 
 .details-size-btn strong {
-  font-family: var(--font-body);
+  font-family: var(--font-poppins);
   font-size: 1rem;
   color: var(--primary-brand);
 }
@@ -1746,7 +1746,7 @@
 }
 
 .section-title {
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.8rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -2326,7 +2326,7 @@
 }
 
 .qty-value {
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-weight: 600;
   font-size: 0.9rem;
   min-width: 30px;
@@ -2836,12 +2836,12 @@
 
 .admin-title {
   margin: 0 0 5px 0;
-  font-family: var(--font-title);
+  font-family: var(--font-poppins);
   color: #ffffff !important;
 }
 
 .empty-title {
-  font-family: var(--font-title);
+  font-family: var(--font-poppins);
   font-size: 1.4rem;
   font-weight: 500;
   margin-bottom: 8px;
@@ -2922,7 +2922,7 @@
   font-weight: 600;
   cursor: pointer;
   text-decoration: underline;
-  font-family: var(--font-body);
+  font-family: var(--font-poppins);
 }
 
 .cart-view-item-btn:hover {
@@ -2981,7 +2981,7 @@
 }
 
 .cart-item-total-price {
-  font-family: var(--font-body);
+  font-family: var(--font-poppins);
   font-weight: 600;
   font-size: 1.1rem;
 }
@@ -3034,7 +3034,7 @@
 }
 
 .coin-discount-val {
-  font-family: var(--font-body);
+  font-family: var(--font-poppins);
   font-size: 1rem;
   color: var(--accent-gold);
   font-weight: 600;
@@ -3067,7 +3067,7 @@
   border-radius: var(--radius-pill);
   padding: 0 12px;
   color: #ffffff;
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.75rem;
   letter-spacing: 0.05em;
   text-align: center;
@@ -3090,7 +3090,7 @@
   border-radius: var(--radius-pill);
   background-color: var(--accent-gold);
   color: var(--text-charcoal);
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.75rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -3142,7 +3142,7 @@
 }
 
 .summary-row.grand-total {
-  font-family: var(--font-body);
+  font-family: var(--font-poppins);
   font-size: 1.4rem;
   color: var(--background-ivory);
   font-weight: 600;
@@ -3258,7 +3258,7 @@
 }
 
 .indicator-label {
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.7rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -3302,7 +3302,7 @@
 }
 
 .stepper-title {
-  font-family: var(--font-title);
+  font-family: var(--font-poppins);
   font-size: 1.5rem;
   color: var(--primary-brand);
   margin-bottom: 24px;
@@ -3352,7 +3352,7 @@
   font-weight: 600;
   cursor: pointer;
   text-decoration: underline;
-  font-family: var(--font-body);
+  font-family: var(--font-poppins);
 }
 
 .checkout-item-detail-link:hover {
@@ -3384,7 +3384,7 @@
 
 .order-summary-modal h3 {
   margin: 0 0 8px;
-  font-family: var(--font-title);
+  font-family: var(--font-poppins);
   color: var(--primary-brand);
   font-size: 1.35rem;
 }
@@ -3531,7 +3531,7 @@
   text-decoration: underline;
   cursor: pointer;
   font-size: inherit;
-  font-family: inherit;
+  font-family: var(--font-poppins);
 }
 
 .order-summary-actions .btn-primary:disabled {
@@ -3573,7 +3573,7 @@
 
 .terms-checkout-modal-header h3 {
   margin: 0;
-  font-family: var(--font-title);
+  font-family: var(--font-poppins);
   font-size: 1.15rem;
   color: var(--primary-brand);
 }
@@ -3676,7 +3676,7 @@
 }
 
 .math-row.total {
-  font-family: var(--font-body);
+  font-family: var(--font-poppins);
   font-size: 1.3rem;
   font-weight: 600;
   color: var(--primary-brand);
@@ -3775,7 +3775,7 @@
 }
 
 .input-group label {
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.75rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -3790,7 +3790,7 @@
   padding: 0 16px;
   border-radius: 10px;
   border: 1px solid var(--border-color);
-  font-family: var(--font-body);
+  font-family: var(--font-poppins);
   font-size: 0.9rem;
   background-color: #ffffff;
   transition: var(--transition-fast);
@@ -3909,7 +3909,7 @@
 }
 
 .checkout-datetime-sublabel {
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.65rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -3928,7 +3928,7 @@
   pointer-events: none;
   z-index: 1;
   color: #9a9a9a;
-  font-family: var(--font-body);
+  font-family: var(--font-poppins);
   font-size: 0.88rem;
   line-height: 1;
 }
@@ -3956,7 +3956,7 @@
   border: 1px solid var(--border-color);
   background-color: #ffffff;
   color: var(--text-charcoal);
-  font-family: var(--font-body);
+  font-family: var(--font-poppins);
   font-size: 0.88rem;
   line-height: normal;
   box-sizing: border-box;
@@ -4168,7 +4168,7 @@ textarea {
   flex-direction: column;
   gap: 4px;
   box-sizing: border-box;
-  font-family: var(--font-body);
+  font-family: var(--font-poppins);
 }
 
 .checkout-coupon-card.selected {
@@ -4262,7 +4262,7 @@ textarea {
   width: 100%;
   outline: none;
   font-size: 0.8rem;
-  font-family: var(--font-body);
+  font-family: var(--font-poppins);
   margin-bottom: 10px;
 }
 
@@ -4481,7 +4481,7 @@ textarea {
 }
 
 .razorpay-logo {
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-weight: 700;
   font-size: 1.25rem;
   letter-spacing: -0.03em;
@@ -4611,7 +4611,7 @@ textarea {
 }
 
 .success-title {
-  font-family: var(--font-title);
+  font-family: var(--font-poppins);
   font-size: 1.45rem;
   color: var(--primary-brand);
   margin-bottom: 6px;
@@ -4829,7 +4829,7 @@ textarea {
 }
 
 .dashboard-subtitle {
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.15em;
@@ -5161,7 +5161,7 @@ textarea {
 }
 
 .coins-value {
-  font-family: var(--font-title);
+  font-family: var(--font-poppins);
   font-size: 3rem;
   font-weight: 700;
   color: var(--accent-gold);
@@ -5169,7 +5169,7 @@ textarea {
 }
 
 .coins-label {
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.8rem;
   text-transform: uppercase;
   font-weight: 600;
@@ -5240,7 +5240,7 @@ textarea {
 .edit-address-btn {
   margin-top: 20px;
   align-self: flex-start;
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--primary-brand);
@@ -5262,7 +5262,7 @@ textarea {
   grid-template-columns: 0.9fr 1.1fr 2fr 0.9fr 1.1fr 1.35fr;
   padding: 12px 16px;
   background-color: rgba(15, 77, 47, 0.03);
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.7rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -5294,7 +5294,7 @@ textarea {
 
 .orders-empty-title {
   margin: 0;
-  font-family: var(--font-title);
+  font-family: var(--font-poppins);
   font-size: 1.05rem;
   font-weight: 600;
   color: var(--text-charcoal);
@@ -5333,7 +5333,7 @@ textarea {
   border: 1px solid rgba(1, 30, 2, 0.15);
   background: rgba(1, 30, 2, 0.04);
   color: var(--primary-brand);
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.64rem;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -5350,7 +5350,7 @@ textarea {
   border: 1px solid var(--primary-brand);
   background: var(--primary-brand);
   color: #fff;
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.64rem;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -5429,7 +5429,7 @@ textarea {
 
 .orders-section-title {
   margin: 0 0 12px;
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -5460,7 +5460,7 @@ textarea {
 
 .order-details-eyebrow {
   display: block;
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.62rem;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -5471,7 +5471,7 @@ textarea {
 
 .order-details-title {
   margin: 0;
-  font-family: var(--font-title);
+  font-family: var(--font-poppins);
   font-size: 1.35rem;
   color: var(--primary-brand);
   line-height: 1.2;
@@ -5798,7 +5798,7 @@ textarea {
 }
 
 .admin-subtitle {
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.15em;
@@ -5879,7 +5879,7 @@ textarea {
 }
 
 .analytics-value {
-  font-family: var(--font-body);
+  font-family: var(--font-poppins);
   font-size: 1.5rem;
   font-weight: 600;
   color: var(--text-charcoal);
@@ -5932,7 +5932,7 @@ textarea {
 }
 
 .add-item-toggle-btn {
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--primary-brand);
@@ -5988,7 +5988,7 @@ textarea {
 }
 
 .order-num {
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-weight: 700;
   font-size: 0.85rem;
   color: var(--primary-brand);
@@ -6031,7 +6031,7 @@ textarea {
 }
 
 .queue-action-btn {
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.7rem;
   font-weight: 600;
   padding: 6px 14px;
@@ -6260,7 +6260,7 @@ textarea {
 }
 
 .card-qty-selector .qty-val {
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.9rem;
   font-weight: 600;
   min-width: 14px;
@@ -6283,7 +6283,7 @@ textarea {
 }
 
 .cart-page-title {
-  font-family: var(--font-title);
+  font-family: var(--font-poppins);
   font-size: 1.75rem;
   color: var(--primary-brand);
   margin: 0 0 24px;
@@ -6705,7 +6705,7 @@ textarea {
 
 .upcoming-marquee-title {
   color: #fff;
-  font-family: var(--font-title);
+  font-family: var(--font-poppins);
   font-size: 2.2rem;
   letter-spacing: 0.05em;
   margin: 0;
@@ -6768,7 +6768,7 @@ textarea {
 }
 
 .upcoming-item-title {
-  font-family: var(--font-title);
+  font-family: var(--font-poppins);
   font-size: 1.3rem;
   margin: 0;
   color: #ffffff;
@@ -6787,7 +6787,7 @@ textarea {
 }
 
 .upcoming-item-desc {
-  font-family: var(--font-body);
+  font-family: var(--font-poppins);
   font-size: 0.9rem;
   margin: 0;
   color: rgba(255,255,255,0.7);
@@ -6822,7 +6822,7 @@ textarea {
   padding: 8px 12px;
   border-radius: 6px;
   font-size: 13px;
-  font-family: Inter, sans-serif;
+  font-family: var(--font-poppins);
   box-sizing: border-box;
   text-align: left;
   line-height: calc(38px - 2px);
@@ -7610,7 +7610,7 @@ textarea {
   border-radius: var(--radius-pill);
   background: rgba(1, 30, 2, 0.06);
   color: var(--primary-brand);
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.75rem;
   font-weight: 600;
   cursor: pointer;
@@ -7685,7 +7685,7 @@ textarea {
 
 .location-modal-header h3 {
   margin: 0;
-  font-family: var(--font-title);
+  font-family: var(--font-poppins);
   font-size: 1.25rem;
   color: var(--primary-brand);
   display: flex;
@@ -7734,7 +7734,7 @@ textarea {
   padding: 10px 12px;
   border: 1px solid rgba(0, 0, 0, 0.12);
   border-radius: 8px;
-  font-family: var(--font-body);
+  font-family: var(--font-poppins);
   font-size: 0.85rem;
   outline: none;
 }
@@ -7936,7 +7936,7 @@ textarea {
   padding: 12px 14px;
   border: 1px solid rgba(0, 0, 0, 0.12);
   border-radius: 8px;
-  font-family: var(--font-body);
+  font-family: var(--font-poppins);
   font-size: 0.9rem;
   outline: none;
 }
@@ -8360,7 +8360,7 @@ textarea {
   min-width: 108px;
   cursor: pointer;
   line-height: 1.25;
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   -webkit-text-fill-color: currentColor;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
 }

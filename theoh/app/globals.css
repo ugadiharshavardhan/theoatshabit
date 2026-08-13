@@ -18,12 +18,19 @@
   --success-color: #011E02;
   --error-color: #C62828;
 
-  /* Typography Fonts */
-  --font-title: var(--font-playfair), 'Playfair Display', serif;
-  --font-subtitle: var(--font-cormorant), 'Cormorant Garamond', serif;
-  --font-body: var(--font-inter), 'Inter', sans-serif;
-  --font-action: var(--font-poppins), 'Poppins', sans-serif;
-  --font-price: var(--font-body);
+  /* Universal Poppins Font Family Definition */
+  --font-poppins: var(--font-poppins, 'Poppins'), 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-title: var(--font-poppins);
+  --font-subtitle: var(--font-poppins);
+  --font-body: var(--font-poppins);
+  --font-action: var(--font-poppins);
+  --font-price: var(--font-poppins);
+  --font-cinzel: var(--font-poppins);
+  --font-dream-avenue: var(--font-poppins);
+  --font-playfair: var(--font-poppins);
+  --font-cormorant: var(--font-poppins);
+  --font-inter: var(--font-poppins);
+  --font-peddana: var(--font-poppins);
 
   /* Shadows & Radius */
   --shadow-soft: 0 10px 40px rgba(15, 77, 47, 0.04);
@@ -36,70 +43,87 @@
   --transition-fast: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-@font-face {
-  font-family: "Dream Avenue";
-  src:
-    url("/fonts/FontsFree-Net-Dream-Avenue.ttf") format("truetype"),
-    url("/fonts/DreamAvenue.ttf") format("truetype");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-/* Clear, readable typography for currency and numeric prices */
-.price-text,
-.card-price,
-.menu-size-price,
-.details-base-price,
-.details-size-btn strong,
-.cart-item-total-price,
-.coin-discount-val,
-.summary-row.grand-total,
-.math-row.total,
-.order-summary-item-price,
-.order-summary-price-row span:last-child,
-.enjoy-item-price,
-.order-details-item-price,
-.order-total,
-.analytics-value,
-.addon-price,
-.menu-card-cart-size-price,
-.row-price,
-.item-price,
-.bill-row span:last-child,
-.billing-summary span:last-child,
-.pricing-summary-table .summary-row span:last-child,
-.checkout-math-summary .math-row span:last-child,
-.order-details-bill-row span:last-child {
-  font-family: var(--font-price);
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum";
-  letter-spacing: 0.02em;
-}
-
-/* Base resets & styling */
-* {
+/* Base Resets & Global Responsive Sizing System */
+*, *::before, *::after {
   box-sizing: border-box;
   padding: 0;
   margin: 0;
+  font-family: var(--font-poppins) !important;
 }
 
 html {
   scroll-behavior: smooth;
   height: 100%;
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: hidden !important;
+  font-size: 16px;
 }
 
 body {
   background-color: var(--background-ivory);
   color: var(--text-charcoal);
-  font-family: var(--font-body);
-  font-size: 16px;
+  font-family: var(--font-poppins) !important;
+  font-size: clamp(0.875rem, 0.95vw + 0.5rem, 1.05rem);
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  overflow-x: hidden;
+  overflow-x: hidden !important;
+  width: 100%;
+  max-width: 100vw;
   min-height: 100%;
   position: relative;
+}
+
+/* Global Responsive Images, Videos, Canvas & SVG */
+img, video, canvas, svg, picture, iframe {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Typography Fluid Scale with Clamp */
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-poppins) !important;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: inherit;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+h1 {
+  font-size: clamp(2rem, 5.5vw + 0.5rem, 4.25rem);
+  line-height: 1.12;
+  font-weight: 700;
+}
+
+h2 {
+  font-size: clamp(1.5rem, 3.8vw + 0.4rem, 2.75rem);
+  line-height: 1.2;
+  font-weight: 600;
+}
+
+h3 {
+  font-size: clamp(1.15rem, 2.2vw + 0.4rem, 1.75rem);
+  line-height: 1.28;
+  font-weight: 600;
+}
+
+h4 {
+  font-size: clamp(1rem, 1.5vw + 0.3rem, 1.35rem);
+  line-height: 1.35;
+  font-weight: 600;
+}
+
+p, span, label, input, button, select, textarea {
+  font-family: var(--font-poppins) !important;
+}
+
+p {
+  font-size: clamp(0.875rem, 1vw + 0.4rem, 1.05rem);
+  line-height: 1.6;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 /* Pointer cursor for interactive controls */
@@ -298,7 +322,7 @@ select:user-invalid:focus,
 
 /* Typography styles */
 h1, h2, h3, h4, h5, h6 {
-  font-family: var(--font-title);
+  font-family: var(--font-poppins);
   font-weight: 600;
   letter-spacing: -0.02em;
 }
@@ -313,7 +337,7 @@ button {
   background: none;
   border: none;
   cursor: pointer;
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   transition: var(--transition-fast);
 }
 
@@ -420,7 +444,7 @@ button {
 
 /* Luxury button styling */
 .btn-primary {
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-weight: 600;
   padding: 16px 36px;
   background: #0F4D2F;
@@ -462,7 +486,7 @@ button {
 }
 
 .btn-secondary {
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-weight: 600;
   padding: 16px 36px;
   background-color: transparent;
@@ -741,7 +765,7 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.75rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -755,7 +779,7 @@ button {
 }
 
 .hero-title {
-  font-family: var(--font-title);
+  font-family: var(--font-poppins);
   font-size: 4rem;
   font-weight: 600;
   line-height: 1.1;
@@ -775,7 +799,7 @@ button {
 .hero-rotate-word {
   display: inline-block;
   color: var(--accent-gold);
-  font-family: var(--font-subtitle);
+  font-family: var(--font-poppins);
   font-style: italic;
   font-weight: 400;
   animation: heroWordIn 0.55s ease forwards;
@@ -783,14 +807,14 @@ button {
 
 .hero-title-em {
   color: #ffffff;
-  font-family: var(--font-title);
+  font-family: var(--font-poppins);
   font-style: normal;
   font-weight: 600;
 }
 
 .hero-oh-mark {
   color: var(--accent-gold);
-  font-family: var(--font-title);
+  font-family: var(--font-poppins);
   font-weight: 700;
   letter-spacing: 0.02em;
 }
@@ -819,7 +843,7 @@ button {
 
 .hero-title span {
   color: var(--accent-gold);
-  font-family: var(--font-subtitle);
+  font-family: var(--font-poppins);
   font-style: italic;
   font-weight: 400;
 }
@@ -1056,7 +1080,7 @@ button {
 }
 
 .section-subtitle {
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.2em;
@@ -1124,7 +1148,7 @@ button {
   right: 30px;
   background-color: var(--primary-brand);
   color: var(--background-ivory);
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.75rem;
   font-weight: 600;
   padding: 6px 14px;
@@ -1147,7 +1171,7 @@ button {
 }
 
 .offer-footer {
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.1em;
@@ -1169,7 +1193,7 @@ button {
   padding: 14px 34px;
   border-radius: var(--radius-pill);
   border: 1.5px solid var(--border-color);
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 1.15rem;
   font-weight: 700;
   color: var(--text-gray);
@@ -1204,7 +1228,7 @@ button {
   font-size: 2.9rem;
   line-height: 1.08;
   color: #0f3020;
-  font-family: var(--font-title);
+  font-family: var(--font-poppins);
   font-weight: 600;
   text-transform: none;
   letter-spacing: 0.02em;
@@ -1213,7 +1237,7 @@ button {
 }
 
 .menu-section .catalog-title {
-  font-family: var(--font-cinzel), var(--font-title), serif;
+  font-family: var(--font-poppins);
 }
 
 .catalog-products-grid {
@@ -1437,7 +1461,7 @@ button {
 }
 
 .story-subtitle {
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -1580,7 +1604,7 @@ button {
 .faq-accordion-header h4 {
   font-size: 1.05rem;
   color: var(--primary-brand);
-  font-family: var(--font-body);
+  font-family: var(--font-poppins);
   font-weight: 600;
 }
 
@@ -1739,7 +1763,7 @@ button {
 }
 
 .form-group-contact label {
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.75rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -1753,7 +1777,7 @@ button {
   border: 1px solid var(--border-color);
   border-radius: 8px;
   background-color: #ffffff;
-  font-family: var(--font-body);
+  font-family: var(--font-poppins);
   font-size: 0.85rem;
 }
 
@@ -1775,7 +1799,7 @@ button {
 }
 
 .form-success-alert p {
-  font-family: var(--font-title);
+  font-family: var(--font-poppins);
   font-size: 1.3rem;
   color: var(--primary-brand);
   margin-top: 15px;
@@ -1968,7 +1992,7 @@ button {
 }
 
 .footer-heading {
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.8rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -1990,7 +2014,7 @@ button {
 }
 
 .footer-btn {
-  font-family: var(--font-body);
+  font-family: var(--font-poppins);
   font-size: 0.85rem;
   color: rgba(248, 246, 242, 0.6);
   background: none;
@@ -2169,7 +2193,7 @@ a.footer-contact-location:hover {
 }
 
 .terms-block-title {
-  font-family: var(--font-title);
+  font-family: var(--font-poppins);
   font-size: 1.25rem;
   color: var(--background-ivory);
   margin: 0 0 10px;
@@ -2295,7 +2319,7 @@ a.footer-contact-location:hover {
 }
 
 .terms-page-title {
-  font-family: var(--font-title);
+  font-family: var(--font-poppins);
   font-size: 2rem;
   color: var(--primary-brand);
   margin: 0 0 10px;
@@ -2451,7 +2475,7 @@ a.footer-contact-location:hover {
 }
 
 .payment-badge {
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.6rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -2608,7 +2632,7 @@ a.footer-contact-location:hover {
 }
 
 .splash-brand-title {
-  font-family: var(--font-dream-avenue), "Dream Avenue", serif;
+  font-family: var(--font-poppins);
   font-size: 2.8rem;
   font-weight: 400;
   font-style: normal;
@@ -2639,7 +2663,7 @@ a.footer-contact-location:hover {
 }
 
 .splash-brand-telugu {
-  font-family: var(--font-peddana), "Peddana", serif;
+  font-family: var(--font-poppins);
   font-size: 1.35rem;
   color: rgba(255, 255, 255, 0.92);
   margin: 0;
@@ -2697,7 +2721,7 @@ a.footer-contact-location:hover {
 }
 
 .admin-boot-subtitle {
-  font-family: var(--font-peddana), "Peddana", serif;
+  font-family: var(--font-poppins);
   font-size: 1.15rem;
   color: rgba(255, 255, 255, 0.92);
   margin: 0 0 20px;
@@ -2843,7 +2867,7 @@ a.footer-contact-location:hover {
 }
 
 .splash-logo-title {
-  font-family: var(--font-cinzel), 'Cinzel', serif;
+  font-family: var(--font-poppins);
   font-weight: 600;
   font-size: 3.2rem;
   color: var(--background-ivory);
@@ -2866,7 +2890,7 @@ a.footer-contact-location:hover {
 }
 
 .splash-logo-telugu {
-  font-family: var(--font-peddana), 'Peddana', serif;
+  font-family: var(--font-poppins);
   font-size: 1.6rem;
   color: var(--background-ivory);
   letter-spacing: 0.05em;
@@ -2964,7 +2988,7 @@ a.footer-contact-location:hover {
 }
 
 .oats-subsection-title {
-  font-family: 'Playfair Display', serif;
+  font-family: var(--font-poppins);
   font-size: 1.6rem;
   color: var(--text-dark);
   margin-bottom: 20px;
@@ -2998,7 +3022,7 @@ a.footer-contact-location:hover {
 }
 
 .catalog-empty-title {
-  font-family: var(--font-title);
+  font-family: var(--font-poppins);
   font-size: 1.15rem;
   color: var(--primary-brand);
   margin: 0 0 8px;
@@ -3025,7 +3049,7 @@ a.footer-contact-location:hover {
   padding: 10px 24px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-color);
-  font-family: var(--font-action);
+  font-family: var(--font-poppins);
   font-size: 0.95rem;
   font-weight: 600;
   color: var(--text-gray);
@@ -3121,7 +3145,7 @@ a.footer-contact-location:hover {
 }
 
 .why-us-page-title {
-  font-family: var(--font-title);
+  font-family: var(--font-poppins);
   font-size: 2.4rem;
   color: #011E02;
   margin: 0;
@@ -3152,7 +3176,7 @@ a.footer-contact-location:hover {
 }
 
 .why-us-section-title {
-  font-family: var(--font-title);
+  font-family: var(--font-poppins);
   font-size: 2rem;
   color: #011E02;
   margin: 8px 0 0;
@@ -3277,7 +3301,7 @@ a.footer-contact-location:hover {
   color: #011E02;
   font-size: 0.95rem;
   margin: 0 0 4px;
-  font-family: var(--font-title);
+  font-family: var(--font-poppins);
   line-height: 1.25;
 }
 
@@ -3370,3 +3394,215 @@ a.footer-contact-location:hover {
 .icon-primary {
   color: var(--primary-brand);
 }
+
+/* ==========================================================================
+   THE OH ! MASTER RESPONSIVE SYSTEM (320px to 1440px+)
+   ========================================================================== */
+
+/* 1. Prevent Unwanted Horizontal Scroll Globally */
+html, body {
+  width: 100% !important;
+  max-width: 100vw !important;
+  overflow-x: hidden !important;
+  position: relative;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+/* 2. Responsive Images & Video Safeguards */
+img, video, canvas, svg, picture, iframe {
+  max-width: 100% !important;
+  height: auto;
+}
+
+/* 3. Category Filter Tabs Touch Scroll */
+.category-tabs, .filter-tabs-container, .oats-sub-tabs {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  gap: 8px;
+  padding-bottom: 6px;
+}
+.category-tabs::-webkit-scrollbar,
+.filter-tabs-container::-webkit-scrollbar,
+.oats-sub-tabs::-webkit-scrollbar {
+  display: none;
+}
+.category-tab-btn, .oats-sub-tab-btn {
+  flex-shrink: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* 4. BREAKPOINT 1: Large Desktop (1440px+) */
+@media (min-width: 1440px) {
+  .navbar-container, .hero-grid, .catalog-section, .footer-grid, .checkout-container, .profile-container {
+    max-width: 1440px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+  .menu-grid, .catalog-grid {
+    grid-template-columns: repeat(4, 1fr) !important;
+    gap: 28px !important;
+  }
+}
+
+/* 5. BREAKPOINT 2: Standard Desktop (1200px–1439px) */
+@media (max-width: 1439px) and (min-width: 1200px) {
+  .menu-grid, .catalog-grid {
+    grid-template-columns: repeat(3, 1fr) !important;
+    gap: 24px !important;
+  }
+  .hero-grid {
+    gap: 32px;
+  }
+}
+
+/* 6. BREAKPOINT 3: Laptop (1024px–1199px) */
+@media (max-width: 1199px) and (min-width: 1024px) {
+  .menu-grid, .catalog-grid {
+    grid-template-columns: repeat(3, 1fr) !important;
+    gap: 20px !important;
+  }
+  .hero-grid {
+    gap: 24px;
+  }
+  .section-padding {
+    padding: 80px 5% !important;
+  }
+}
+
+/* 7. BREAKPOINT 4: Tablet (768px–1023px) */
+@media (max-width: 1023px) {
+  .desktop-nav {
+    display: none !important;
+  }
+  .mobile-toggle {
+    display: flex !important;
+  }
+  .hero-grid {
+    grid-template-columns: 1fr !important;
+    gap: 32px !important;
+    padding-top: 80px;
+  }
+  .hero-left {
+    max-width: 100% !important;
+  }
+  .menu-grid, .catalog-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 18px !important;
+  }
+  .footer-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 32px !important;
+  }
+  .checkout-grid, .checkout-main {
+    grid-template-columns: 1fr !important;
+  }
+  .cart-drawer-panel {
+    width: min(440px, 92vw) !important;
+  }
+}
+
+/* 8. BREAKPOINT 5: Large Mobile (480px–767px) */
+@media (max-width: 767px) {
+  html, body {
+    font-size: 15px;
+  }
+  .section-padding {
+    padding: 48px 16px !important;
+  }
+  .menu-grid, .catalog-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 14px !important;
+  }
+  .card-image-container {
+    padding-top: 68% !important;
+  }
+  .hero-section {
+    padding: 80px 16px 32px !important;
+    min-height: auto !important;
+  }
+  .hero-left h1 {
+    font-size: clamp(1.8rem, 6vw + 0.2rem, 2.75rem) !important;
+  }
+  .cta-group, .hero-actions {
+    flex-direction: column !important;
+    width: 100% !important;
+    gap: 10px !important;
+  }
+  .btn-primary, .btn-secondary {
+    width: 100% !important;
+    justify-content: center !important;
+    padding: 12px 20px !important;
+    min-height: 44px !important;
+  }
+  .footer-grid {
+    grid-template-columns: 1fr !important;
+    gap: 28px !important;
+  }
+  .product-details-panel, .modal-container {
+    max-width: 96vw !important;
+    border-radius: 16px !important;
+  }
+}
+
+/* 9. BREAKPOINT 6: Standard Mobile (375px–479px) */
+@media (max-width: 479px) {
+  html, body {
+    font-size: 14.5px;
+  }
+  .section-padding {
+    padding: 36px 14px !important;
+  }
+  .menu-grid, .catalog-grid {
+    grid-template-columns: 1fr !important;
+    gap: 16px !important;
+  }
+  .card-image-container {
+    padding-top: 62% !important;
+  }
+  .hero-section {
+    padding: 76px 14px 24px !important;
+  }
+  .navbar-container {
+    padding: 0 12px !important;
+  }
+  .cart-drawer-panel {
+    width: 100vw !important;
+  }
+}
+
+/* 10. BREAKPOINT 7: Small Mobile (320px–374px) */
+@media (max-width: 374px) {
+  html, body {
+    font-size: 14px;
+  }
+  .section-padding {
+    padding: 28px 10px !important;
+  }
+  .navbar-container {
+    padding: 0 8px !important;
+  }
+  .navbar-logo-text .logo-main-text {
+    font-size: 0.95rem !important;
+  }
+  .action-btn {
+    width: 30px !important;
+    height: 30px !important;
+  }
+  .menu-card-wrapper {
+    border-radius: 14px !important;
+  }
+  .card-content {
+    padding: 12px !important;
+  }
+  .btn-primary, .btn-secondary {
+    padding: 10px 14px !important;
+    font-size: 0.75rem !important;
+  }
+}
+
