@@ -73,8 +73,8 @@
 }
 
 .logo-main-text {
-  font-family: var(--font-poppins);
-  font-weight: 600;
+  font-family: 'Dream Avenue', var(--font-dream-avenue), serif !important;
+  font-weight: 400;
   font-size: 1.55rem;
   letter-spacing: 0.05em;
   line-height: 1;
@@ -84,7 +84,7 @@
 
 .navbar-logo-text .logo-main-text,
 .footer-logo .logo-main-text {
-  font-family: var(--font-poppins);
+  font-family: 'Dream Avenue', var(--font-dream-avenue), serif !important;
   font-weight: 400;
   font-style: normal;
   font-synthesis: none;
@@ -6733,7 +6733,7 @@ textarea {
 
 .marquee-track {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: 32px;
   width: max-content;
   animation: scroll-marquee 30s linear infinite;
@@ -6754,7 +6754,8 @@ textarea {
   gap: 20px;
   flex-shrink: 0;
   width: 440px;
-  height: 155px;
+  min-height: 155px;
+  height: auto;
   padding: 16px 24px;
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -6807,35 +6808,89 @@ textarea {
   font-family: var(--font-poppins);
   font-size: 0.84rem;
   margin: 0;
-  color: rgba(255, 255, 255, 0.75);
-  white-space: normal;
-  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.78);
+  line-height: 1.45;
   display: block;
+  white-space: normal;
+  word-break: break-word;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 768px) {
+  .marquee-track {
+    gap: 20px;
+  }
+
   .upcoming-item-card {
-    width: 320px;
-    height: 135px;
-    gap: 14px;
-    padding: 12px 16px;
+    width: 360px;
+    min-height: 140px;
+    height: auto;
+    gap: 16px;
+    padding: 14px 18px;
   }
 
   .upcoming-item-img {
-    width: 76px;
-    height: 76px;
-    min-width: 76px;
-    min-height: 76px;
+    width: 86px;
+    height: 86px;
+    min-width: 86px;
+    min-height: 86px;
+    border-radius: 10px;
+  }
+}
+
+@media (max-width: 480px) {
+  .marquee-track {
+    gap: 16px;
+  }
+
+  .upcoming-item-card {
+    width: min(320px, calc(85vw - 16px));
+    min-height: 125px;
+    height: auto;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 14px;
+  }
+
+  .upcoming-item-img {
+    width: 72px;
+    height: 72px;
+    min-width: 72px;
+    min-height: 72px;
     border-radius: 10px;
   }
 
   .upcoming-item-title {
-    font-size: 0.98rem;
+    font-size: 0.95rem;
   }
 
   .upcoming-item-desc {
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     line-height: 1.35;
+  }
+}
+
+@media (max-width: 360px) {
+  .upcoming-item-card {
+    width: min(280px, calc(88vw - 12px));
+    min-height: 115px;
+    padding: 10px 12px;
+    gap: 10px;
+  }
+
+  .upcoming-item-img {
+    width: 62px;
+    height: 62px;
+    min-width: 62px;
+    min-height: 62px;
+  }
+
+  .upcoming-item-title {
+    font-size: 0.88rem;
+  }
+
+  .upcoming-item-desc {
+    font-size: 0.72rem;
+    line-height: 1.3;
   }
 }
 

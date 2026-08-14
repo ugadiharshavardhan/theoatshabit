@@ -110,17 +110,6 @@ export default function ProfileClient() {
           <div className="menu-catalog-loading" aria-live="polite" aria-busy="true">
             <div className="loading-spinner-luxury" aria-hidden="true" />
           </div>
-        ) : !isLoggedIn && !isProfileComplete && !authLoading ? (
-          <ErrorPage
-            statusCode="401"
-            title="Please Sign In"
-            description="You need to sign in to access your profile."
-            illustration="unauthorized"
-            actions={[
-              { label: "Sign In", icon: "login", href: "/", variant: "primary" },
-              { label: "Go Home", icon: "home", href: "/", variant: "secondary" },
-            ]}
-          />
         ) : profileError && !profileBootReady ? (
           <ErrorState
             title="Unable to Load Profile"

@@ -784,6 +784,14 @@ export default function Home() {
     }, SPLASH_TELUGU_DELAY_MS + SPLASH_HOLD_AFTER_ANIMATION_MS);
   }, []);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("login") === "true" || params.get("signin") === "true") {
+      setShowLoginModal(true);
+    }
+  }, []);
+
   // Hard cap so a slow network never leaves the first loader on screen too long.
   useEffect(() => {
     if (!bootVisible) return undefined;

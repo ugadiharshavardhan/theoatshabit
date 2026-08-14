@@ -1,4 +1,5 @@
 import { Poppins } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import "./components.css";
 import AppProviders from "./components/AppProviders";
@@ -11,6 +12,12 @@ const poppins = Poppins({
   subsets: ["latin"],
   variable: "--font-poppins",
   weight: ["400", "500", "600", "700"],
+  display: "swap",
+});
+
+const dreamAvenue = localFont({
+  src: "./fonts/DreamAvenue.ttf",
+  variable: "--font-dream-avenue",
   display: "swap",
 });
 
@@ -123,7 +130,7 @@ const localBusinessSchema = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" className={poppins.variable}>
+    <html lang="en" className={`${poppins.variable} ${dreamAvenue.variable}`}>
       <head>
         <link rel="preload" as="video" href={heroPreloadVideoUrl} type="video/mp4" />
         <script

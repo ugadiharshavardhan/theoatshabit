@@ -1,6 +1,15 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+  font-family: 'Dream Avenue';
+  src: url('/fonts/DreamAvenue.ttf') format('truetype'),
+       url('/fonts/FontsFree-Net-Dream-Avenue.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* THE OH ! Global Design System */
 
 :root {
@@ -26,7 +35,7 @@
   --font-action: var(--font-poppins);
   --font-price: var(--font-poppins);
   --font-cinzel: var(--font-poppins);
-  --font-dream-avenue: var(--font-poppins);
+  --font-dream-avenue: 'Dream Avenue', serif;
   --font-playfair: var(--font-poppins);
   --font-cormorant: var(--font-poppins);
   --font-inter: var(--font-poppins);
@@ -2665,7 +2674,7 @@ a.footer-contact-location:hover {
 }
 
 .splash-brand-title {
-  font-family: var(--font-poppins);
+  font-family: 'Dream Avenue', var(--font-dream-avenue), serif !important;
   font-size: 2.8rem;
   font-weight: 400;
   font-style: normal;
