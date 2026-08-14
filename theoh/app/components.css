@@ -6753,6 +6753,8 @@ textarea {
   align-items: center;
   gap: 20px;
   flex-shrink: 0;
+  width: 440px;
+  height: 155px;
   padding: 16px 24px;
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -6792,25 +6794,49 @@ textarea {
 
 .upcoming-item-title {
   font-family: var(--font-poppins);
-  font-size: 1.2rem;
+  font-size: 1.15rem;
   font-weight: 600;
   margin: 0;
   color: #ffffff;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .upcoming-item-desc {
   font-family: var(--font-poppins);
-  font-size: 0.88rem;
+  font-size: 0.84rem;
   margin: 0;
   color: rgba(255, 255, 255, 0.75);
   white-space: normal;
-  max-width: 280px;
-  line-height: 1.45;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  line-height: 1.4;
+  display: block;
+}
+
+@media (max-width: 480px) {
+  .upcoming-item-card {
+    width: 320px;
+    height: 135px;
+    gap: 14px;
+    padding: 12px 16px;
+  }
+
+  .upcoming-item-img {
+    width: 76px;
+    height: 76px;
+    min-width: 76px;
+    min-height: 76px;
+    border-radius: 10px;
+  }
+
+  .upcoming-item-title {
+    font-size: 0.98rem;
+  }
+
+  .upcoming-item-desc {
+    font-size: 0.78rem;
+    line-height: 1.35;
+  }
 }
 
 /* ==========================================================================

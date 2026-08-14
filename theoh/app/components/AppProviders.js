@@ -2,12 +2,18 @@
 
 import SiteAudioProvider from "./SiteAudioProvider";
 import CartFloatingBar from "./CartFloatingBar";
+import ToastProvider from "./errors/ToastProvider";
+import NetworkStatusProvider from "./errors/NetworkError";
 
 export default function AppProviders({ children }) {
   return (
-    <SiteAudioProvider>
-      {children}
-      <CartFloatingBar />
-    </SiteAudioProvider>
+    <ToastProvider>
+      <NetworkStatusProvider>
+        <SiteAudioProvider>
+          {children}
+          <CartFloatingBar />
+        </SiteAudioProvider>
+      </NetworkStatusProvider>
+    </ToastProvider>
   );
 }

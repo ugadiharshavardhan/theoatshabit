@@ -28,6 +28,8 @@ import {
   clearCheckoutResumeDraft,
   buildCheckoutOrderSummary,
 } from "../lib/checkoutResume";
+import EmptyState from "../components/errors/EmptyState";
+import ErrorState from "../components/errors/ErrorState";
 
 export default function CartClient() {
   const router = useRouter();
@@ -59,8 +61,11 @@ export default function CartClient() {
   const [pendingCheckout, setPendingCheckout] = useState(null);
   const skipInitialCartPersist = useRef(true);
 
+  const [menuError, setMenuError] = useState(false);
+
   // Load menu from database only
   useEffect(() => {
+    setMenuError(false);
     fetch("/api/menu", { cache: "no-store" })
       .then((res) => parseJsonResponse(res))
       .then((data) => {
@@ -70,7 +75,10 @@ export default function CartClient() {
         if (data.success && data.settings) setSettings(data.settings);
         if (data.success && data.coupons) setActiveCoupons(data.coupons);
       })
-      .catch((err) => console.error("Error fetching menu:", err))
+      .catch((err) => {
+        console.error("Error fetching menu:", err);
+        setMenuError(true);
+      })
       .finally(() => setMenuReady(true));
   }, []);
 
@@ -479,17 +487,21 @@ export default function CartClient() {
           <div className="menu-catalog-loading" aria-live="polite" aria-busy="true">
             <div className="loading-spinner-luxury" aria-hidden="true" />
           </div>
+        ) : menuError && menuItems.length === 0 ? (
+          <ErrorState
+            title="Unable to Load Menu"
+            description="We couldn't load the menu right now. Please check your connection and try again."
+            variant="api"
+            onRetry={() => window.location.reload()}
+          />
         ) : cart.length === 0 ? (
-          <div className="empty-cart-state" style={{ padding: "80px 20px", textAlign: "center" }}>
-            <div className="empty-circle" style={{ margin: "0 auto 20px" }}>
-              <ShoppingBag size={48} className="icon-primary" style={{ color: "var(--accent-gold)" }} />
-            </div>
-            <h3 className="empty-title">Your cart is empty</h3>
-            <p className="empty-desc">Begin adding luxury selections from our seasonal menu card.</p>
-            <button className="btn-primary" onClick={() => router.push("/?section=menu")} style={{ marginTop: "20px" }}>
-              Explore Menu
-            </button>
-          </div>
+          <EmptyState
+            icon="cart"
+            title="Your Cart Is Empty"
+            description="Add some items from our menu to get started."
+            actionLabel="Explore Menu"
+            onAction={() => router.push("/?section=menu")}
+          />
         ) : (
           <div className="cart-page-content">
             <h2 className="cart-page-title">Cart Selections</h2>

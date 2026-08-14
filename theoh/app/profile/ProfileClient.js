@@ -7,6 +7,8 @@ import UserDashboard from "../components/UserDashboard";
 import { useAuth } from "../hooks/useAuth";
 import { readUserCart } from "../lib/userSessionStorage";
 import { parseJsonResponse } from "../lib/fetchJson";
+import ErrorPage from "../components/errors/ErrorPage";
+import ErrorState from "../components/errors/ErrorState";
 
 export default function ProfileClient() {
   const { user, isProfileComplete, loading: authLoading, isLoggedIn } = useAuth();
@@ -16,6 +18,7 @@ export default function ProfileClient() {
   const [favorites, setFavorites] = useState([]);
   const [cart, setCart] = useState([]);
   const [profileBootReady, setProfileBootReady] = useState(false);
+  const [profileError, setProfileError] = useState(false);
 
   useEffect(() => {
     if (authLoading) return;
@@ -48,7 +51,10 @@ export default function ProfileClient() {
           setFavorites(data.wallet.favorites);
         }
       })
-      .catch((err) => console.error("Error refreshing profile:", err))
+      .catch((err) => {
+        console.error("Error refreshing profile:", err);
+        setProfileError(true);
+      })
       .finally(() => setProfileBootReady(true));
   }, [authLoading, isProfileComplete, user?.id]);
 
@@ -104,6 +110,24 @@ export default function ProfileClient() {
           <div className="menu-catalog-loading" aria-live="polite" aria-busy="true">
             <div className="loading-spinner-luxury" aria-hidden="true" />
           </div>
+        ) : !isLoggedIn && !isProfileComplete && !authLoading ? (
+          <ErrorPage
+            statusCode="401"
+            title="Please Sign In"
+            description="You need to sign in to access your profile."
+            illustration="unauthorized"
+            actions={[
+              { label: "Sign In", icon: "login", href: "/", variant: "primary" },
+              { label: "Go Home", icon: "home", href: "/", variant: "secondary" },
+            ]}
+          />
+        ) : profileError && !profileBootReady ? (
+          <ErrorState
+            title="Unable to Load Profile"
+            description="We couldn't load your profile right now. Please try again."
+            variant="api"
+            onRetry={() => window.location.reload()}
+          />
         ) : (
           <UserDashboard
             userCoins={userCoins} 
