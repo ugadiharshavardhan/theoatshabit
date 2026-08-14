@@ -337,26 +337,28 @@ export default function SiteAudioProvider({ children }) {
     >
       {children}
       {autoplayBlocked && (
-        <div className="audio-permission-popup glass-effect" style={{
+        <div className="audio-permission-popup" style={{
           position: "fixed",
           bottom: "20px",
           right: "20px",
           zIndex: 9999,
-          padding: "16px",
-          borderRadius: "8px",
+          padding: "16px 20px",
+          borderRadius: "12px",
+          background: "#ffffff",
+          color: "#000000",
           display: "flex",
           flexDirection: "column",
           gap: "10px",
-          boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
-          border: "1px solid rgba(255,255,255,0.1)"
+          boxShadow: "0 8px 24px rgba(0,0,0,0.18)",
+          border: "1px solid #E8E5DF"
         }}>
-          <p style={{ margin: 0, fontSize: "14px", fontWeight: "500", color: "#fff" }}>
+          <p className="audio-permission-title" style={{ margin: 0, fontSize: "14px", fontWeight: "700", color: "#000000", WebkitTextFillColor: "#000000" }}>
             Allow background music?
           </p>
           <div style={{ display: "flex", gap: "10px" }}>
             <button 
               className="btn-primary" 
-              style={{ padding: "6px 12px", minWidth: "0", minHeight: "0", fontSize: "13px" }}
+              style={{ padding: "6px 14px", minWidth: "0", minHeight: "0", fontSize: "13px" }}
               onClick={() => {
                 setAutoplayBlocked(false);
                 playAudible();
@@ -366,7 +368,7 @@ export default function SiteAudioProvider({ children }) {
             </button>
             <button 
               className="btn-secondary" 
-              style={{ padding: "6px 12px", minWidth: "0", minHeight: "0", fontSize: "13px" }}
+              style={{ padding: "6px 14px", minWidth: "0", minHeight: "0", fontSize: "13px" }}
               onClick={() => {
                 setAutoplayBlocked(false);
                 setMuted(true);
