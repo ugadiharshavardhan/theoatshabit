@@ -117,6 +117,17 @@ export default function Footer({ onDashboardToggle, setActiveSection, onSectionN
         <div className="copyright">
           © {new Date().getFullYear()} THE OH !. All rights reserved.
         </div>
+        <div className="footer-powered-by">
+          Powered by{" "}
+          <a
+            href="https://thecraftlance.vercel.app/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="powered-by-link"
+          >
+            TheCraftlance
+          </a>
+        </div>
       </div>
     </footer>
   );

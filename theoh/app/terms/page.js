@@ -1,53 +1,54 @@
-"use client";
+import TermsClient from "./TermsClient";
 
-import { useEffect, useState } from "react";
-import { ArrowLeft } from "lucide-react";
-import Navbar from "../components/Navbar";
-import Footer from "../components/Footer";
-import TermsOfServiceBlock from "../components/TermsOfServiceBlock";
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://theoh.in";
+
+export const metadata = {
+  title: "Terms of Service & Delivery Policies | THE OH ! Hyderabad",
+  description:
+    "Review Terms of Service, ordering terms, refund policies, and delivery rules for THE OH ! natural oats cloud kitchen in Hyderabad.",
+  keywords: [
+    "terms of service",
+    "delivery terms hyderabad",
+    "the oh ordering policies",
+  ],
+  alternates: {
+    canonical: `${siteUrl}/terms`,
+  },
+  openGraph: {
+    title: "Terms of Service & Delivery Policies | THE OH ! Hyderabad",
+    description:
+      "Operational terms and ordering policies for THE OH ! oats cloud kitchen.",
+    url: `${siteUrl}/terms`,
+  },
+};
+
+const breadcrumbSchema = {
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": siteUrl,
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Terms of Service",
+      "item": `${siteUrl}/terms`,
+    },
+  ],
+};
 
 export default function TermsPage() {
-  const [userCoins, setUserCoins] = useState(0);
-
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const storedCoins = localStorage.getItem("theoh_coins");
-      if (storedCoins) {
-        setUserCoins(parseInt(storedCoins, 10));
-      }
-    }
-  }, []);
-
   return (
-    <div className="terms-page">
-      <Navbar
-        onCartToggle={() => {
-          if (typeof window !== "undefined") window.location.href = "/cart";
-        }}
-        cartCount={0}
-        onDashboardToggle={() => {
-          if (typeof window !== "undefined") window.location.href = "/profile";
-        }}
-        activeDashboard={null}
-        userCoins={userCoins}
-        activeSection="terms"
-        setActiveSection={() => {}}
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
       />
-
-      <main className="terms-page-main section-padding">
-        <a href="/" className="terms-page-back">
-          <ArrowLeft size={16} /> Back to Home
-        </a>
-        <h1 className="terms-page-title">Terms of Service</h1>
-        <p className="terms-page-intro">
-          Please read these terms carefully before placing an order with THE OH !.
-        </p>
-        <div className="terms-page-card">
-          <TermsOfServiceBlock variant="light" />
-        </div>
-      </main>
-
-      <Footer onDashboardToggle={() => {}} setActiveSection={() => {}} />
-    </div>
+      <TermsClient />
+    </>
   );
 }
