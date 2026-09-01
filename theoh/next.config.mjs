@@ -66,7 +66,7 @@ const nextConfig = {
           },
           {
             key: "Permissions-Policy",
-            value: "camera=(), microphone=(), geolocation=(self), payment=*, otp-credentials=*, publickey-credentials-get=*, clipboard-read=*, clipboard-write=*, usb=(), bluetooth=(), accelerometer=(), gyroscope=(), magnetometer=()",
+            value: "camera=(), microphone=(), geolocation=(self), payment=*, otp-credentials=*, publickey-credentials-get=*, clipboard-read=*, clipboard-write=*, usb=(), bluetooth=(), accelerometer=*, gyroscope=*, magnetometer=*",
           },
           {
             key: "Cross-Origin-Opener-Policy",
