@@ -411,6 +411,7 @@ export async function GET(request) {
         ...baseOrder,
         packingFee: details.packingFee,
         deliveryFee: details.deliveryFee,
+        distanceKm: details.distanceKm,
         gstPercent: details.gstPercent,
         diningMode: details.diningMode
       };

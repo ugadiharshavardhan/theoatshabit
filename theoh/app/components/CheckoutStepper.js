@@ -1047,7 +1047,7 @@ export default function CheckoutStepper({
             )}
             <div className="order-summary-price-row"><span>Tax</span><span>₹{quotedTax.toFixed(2)}</span></div>
             <div className="order-summary-price-row"><span>Packing</span><span>₹{quotedPackingFee.toFixed(2)}</span></div>
-            <div className="order-summary-price-row"><span>Delivery</span><span>₹{quotedDeliveryFee.toFixed(2)}</span></div>
+            <div className="order-summary-price-row"><span>Delivery{deliveryFeeInfo.distanceKm != null ? ` (${deliveryFeeInfo.distanceKm} km)` : ""}</span><span>₹{quotedDeliveryFee.toFixed(2)}</span></div>
             <div className="order-summary-price-row total"><span>Total</span><span>₹{quotedGrandTotal.toFixed(2)}</span></div>
             {serverTotalsLoading && (
               <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "8px", textAlign: "right" }}>
@@ -2055,7 +2055,10 @@ export default function CheckoutStepper({
               </div>
               {displayAddress.diningMode === "delivery" && (
                 <div className="receipt-row">
-                  <span>Delivery Fee</span>
+                  <span>
+                    Delivery Fee
+                    {deliveryFeeInfo.distanceKm != null ? ` (${deliveryFeeInfo.distanceKm} km)` : ""}
+                  </span>
                   <span>₹{displayDelivery.toFixed(2)}</span>
                 </div>
               )}

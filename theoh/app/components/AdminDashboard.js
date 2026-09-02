@@ -5270,7 +5270,10 @@ export default function AdminDashboard({
                     </div>
                     {(!isTakeaway || details.deliveryFee > 0) && (
                       <div className="bill-row">
-                        <span>Delivery Fee</span>
+                        <span>
+                          Delivery Fee
+                          {details.distanceKm != null ? ` (${details.distanceKm} km)` : ""}
+                        </span>
                         <span>₹{formatPrice(details.deliveryFee)}</span>
                       </div>
                     )}

@@ -127,7 +127,10 @@ export default function OrderEnjoyDetails({
         </div>
         {details.diningMode === "delivery" && (
           <div className="receipt-row">
-            <span>Delivery Fee</span>
+            <span>
+              Delivery Fee
+              {details.distanceKm != null ? ` (${details.distanceKm} km)` : ""}
+            </span>
             <span>₹{details.deliveryFee.toFixed(2)}</span>
           </div>
         )}

@@ -1,4 +1,10 @@
 import { resolveProductImage } from "./productImages";
+import {
+  KITCHEN_LAT,
+  KITCHEN_LNG,
+  haversineDistanceKm,
+  parseCoordsFromMapLink
+} from "./delivery";
 
 function parseAddons(addons = []) {
   if (!addons) return [];
@@ -141,6 +147,25 @@ export function buildOrderEnjoyDetails(order = {}, settings = {}) {
     }
   }
 
+  let distanceKm = order.distanceKm ?? order.distance_km;
+  if (distanceKm == null && deliveryAddress) {
+    const coords = parseCoordsFromMapLink(deliveryAddress);
+    if (coords && Number.isFinite(coords.lat) && Number.isFinite(coords.lng)) {
+      const rawKm = haversineDistanceKm(KITCHEN_LAT, KITCHEN_LNG, coords.lat, coords.lng);
+      distanceKm = Math.round(rawKm * 10) / 10;
+    }
+  }
+  if (distanceKm == null && deliveryFee > 0 && diningMode === "delivery") {
+    const baseKm = parseFloat(settings.delivery_base_km ?? 3);
+    const baseFee = parseFloat(settings.delivery_base_fee ?? 100);
+    const extraKmPrice = parseFloat(settings.delivery_extra_km_price ?? 15);
+    if (deliveryFee > baseFee && extraKmPrice > 0) {
+      distanceKm = Math.round((baseKm + (deliveryFee - baseFee) / extraKmPrice) * 10) / 10;
+    } else if (deliveryFee === baseFee) {
+      distanceKm = baseKm;
+    }
+  }
+
   const itemsList =
     normalizeOrderItems(order.itemsList).length > 0
       ? normalizeOrderItems(order.itemsList)
@@ -168,6 +193,7 @@ export function buildOrderEnjoyDetails(order = {}, settings = {}) {
     tax,
     packingFee: parseFloat(packingFee || 0),
     deliveryFee: parseFloat(deliveryFee || 0),
+    distanceKm: distanceKm != null && Number.isFinite(Number(distanceKm)) ? parseFloat(Number(distanceKm).toFixed(1)) : null,
     grandTotal,
     coinsEarned: parseInt(order.coinsEarned ?? order.coins_earned ?? 0, 10),
     gstPercent,
