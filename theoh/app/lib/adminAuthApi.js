@@ -55,13 +55,15 @@ export async function handleAdminAuthPost(request) {
         await sendAdminOtpEmail(normalized, code);
       } catch (mailError) {
         console.error("Failed to send admin OTP email:", mailError);
-        return NextResponse.json(
-          {
-            success: false,
-            error: mailError.message || "Failed to send OTP email. Check SMTP settings."
-          },
-          { status: 500 }
-        );
+        if (process.env.NODE_ENV === "production") {
+          return NextResponse.json(
+            {
+              success: false,
+              error: "Failed to send OTP email. Please ensure your Google App Password in SMTP_PASS is valid."
+            },
+            { status: 500 }
+          );
+        }
       }
 
       return NextResponse.json({
@@ -69,8 +71,8 @@ export async function handleAdminAuthPost(request) {
         expiresIn: OTP_TTL_SECONDS,
         message:
           action === "resend-otp"
-            ? "A new 6-digit code has been sent. Use the latest email."
-            : "A 6-digit code has been sent. Check your inbox."
+            ? "A new 6-digit code has been generated. Check your inbox (or terminal in dev mode)."
+            : "A 6-digit code has been generated. Check your inbox (or terminal in dev mode)."
       });
     }
 

@@ -51,7 +51,8 @@ import {
 import {
   parseAdditionalRequests,
   parseScheduleFromInstructions,
-  parsePickupTable
+  parsePickupTable,
+  buildOrderEnjoyDetails
 } from "../lib/orderEnjoyDetails";
 import AdminDateRangeFilter from "./AdminDateRangeFilter";
 import AdminBootLoader from "./AdminBootLoader";
@@ -5246,29 +5247,39 @@ export default function AdminDashboard({
                 </div>
               </div>
 
-              <div className="drawer-section billing-summary">
-                <div className="bill-row"><span>Subtotal</span><span>₹{formatPrice(selectedOrder?.subtotal)}</span></div>
-                {selectedOrder.coinDiscount > 0 && <div className="bill-row saving"><span>Coins Redeemed</span><span>-₹{formatPrice(selectedOrder?.coinDiscount)}</span></div>}
-                {selectedOrder.promoDiscount > 0 && <div className="bill-row saving"><span>Promo Deduction</span><span>-₹{formatPrice(selectedOrder?.promoDiscount)}</span></div>}
-                <div className="bill-row">
-                  <span>
-                    Service Tax / GST
-                    {(() => {
-                      const gstPct =
-                        selectedOrder?.gstPercent ??
-                        selectedOrder?.gst_percent ??
-                        settingsState.gst_percent ??
-                        settings?.gst_percent;
-                      const parsed = parseFloat(gstPct);
-                      return Number.isFinite(parsed) ? ` (${parsed}%)` : "";
-                    })()}
-                  </span>
-                  <span>₹{formatPrice(selectedOrder?.tax)}</span>
-                </div>
-                <div className="divider"></div>
-                <div className="bill-row total"><span>Grand Total Bill</span><span className="font-gold">₹{formatPrice(selectedOrder?.grandTotal)}</span></div>
-                <div className="bill-row coins-earned"><span style={{ color: "rgba(255,255,255,0.5)", fontSize: "11px" }}>★ Earned {selectedOrder.coinsEarned} Reserve coins</span></div>
-              </div>
+              {(() => {
+                const details = buildOrderEnjoyDetails(selectedOrder, settingsState || settings);
+                const isTakeaway = details.diningMode === "takeaway" || 
+                  (selectedOrder?.location && (selectedOrder.location.toLowerCase().includes("takeaway") || selectedOrder.location.toLowerCase().includes("pickup")));
+
+                return (
+                  <div className="drawer-section billing-summary">
+                    <div className="bill-row"><span>Subtotal</span><span>₹{formatPrice(details.subtotal)}</span></div>
+                    {details.coinDiscount > 0 && <div className="bill-row saving"><span>Coins Redeemed</span><span>-₹{formatPrice(details.coinDiscount)}</span></div>}
+                    {details.promoDiscount > 0 && <div className="bill-row saving"><span>Promo Deduction{details.promoCode ? ` (${details.promoCode})` : ""}</span><span>-₹{formatPrice(details.promoDiscount)}</span></div>}
+                    <div className="bill-row">
+                      <span>
+                        Service Tax / GST
+                        {details.gstPercent != null && Number.isFinite(parseFloat(details.gstPercent)) ? ` (${parseFloat(details.gstPercent)}%)` : ""}
+                      </span>
+                      <span>₹{formatPrice(details.tax)}</span>
+                    </div>
+                    <div className="bill-row">
+                      <span>Packing Fee</span>
+                      <span>₹{formatPrice(details.packingFee)}</span>
+                    </div>
+                    {(!isTakeaway || details.deliveryFee > 0) && (
+                      <div className="bill-row">
+                        <span>Delivery Fee</span>
+                        <span>₹{formatPrice(details.deliveryFee)}</span>
+                      </div>
+                    )}
+                    <div className="divider"></div>
+                    <div className="bill-row total"><span>Grand Total Bill</span><span className="font-gold">₹{formatPrice(details.grandTotal)}</span></div>
+                    <div className="bill-row coins-earned"><span style={{ color: "rgba(255,255,255,0.5)", fontSize: "11px" }}>★ Earned {details.coinsEarned} Reserve coins</span></div>
+                  </div>
+                );
+              })()}
             </div>
           </div>
         </div>

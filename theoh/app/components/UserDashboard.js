@@ -96,11 +96,16 @@ export default function UserDashboard({ userCoins, orderHistory, onFetchProfile,
   onFetchProfileRef.current = onFetchProfile;
 
   const validateRegisteredSession = useCallback(async () => {
-    const res = await fetch("/api/auth/validate-session", {
-      method: "POST",
-      cache: "no-store",
-    });
-    return parseJsonResponse(res);
+    try {
+      const res = await fetch("/api/auth/validate-session", {
+        method: "POST",
+        cache: "no-store",
+      });
+      return parseJsonResponse(res);
+    } catch (err) {
+      console.warn("Failed to validate session in UserDashboard:", err?.message || err);
+      return { success: false, error: err?.message || "Session validation failed." };
+    }
   }, []);
 
   const signOutIfUnregistered = useCallback(async () => {

@@ -192,11 +192,16 @@ export default function UserAuthPanel({ onAuthenticated, variant = "page" }) {
   };
 
   const validateRegisteredSession = async () => {
-    const res = await fetch("/api/auth/validate-session", {
-      method: "POST",
-      cache: "no-store",
-    });
-    return parseJsonResponse(res);
+    try {
+      const res = await fetch("/api/auth/validate-session", {
+        method: "POST",
+        cache: "no-store",
+      });
+      return parseJsonResponse(res);
+    } catch (err) {
+      console.warn("Failed to validate session in UserAuthPanel:", err?.message || err);
+      return { success: false, error: err?.message || "Session validation failed." };
+    }
   };
 
   const signOutIfUnregistered = async () => {

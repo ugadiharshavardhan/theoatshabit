@@ -157,7 +157,7 @@ export function buildOrderEnjoyDetails(order = {}, settings = {}) {
     ...order,
     diningMode,
     tableNo,
-    location: diningMode === "delivery" ? deliveryAddress : "",
+    location: diningMode === "delivery" ? deliveryAddress : (order.location || deliveryAddress),
     deliveryAddress,
     customerName: order.customerName || order.customer_name || order.receiverName || "Guest",
     customerPhone: order.customerPhone || order.customer_phone || order.receiverPhone || "Not available",

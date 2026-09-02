@@ -55,13 +55,15 @@ export async function POST(request) {
       await sendSignupOtpEmail(email, otp);
     } catch (mailError) {
       console.error("Failed to send signup OTP email:", mailError);
-      return NextResponse.json(
-        {
-          success: false,
-          error: mailError.message || "Failed to send verification email. Check SMTP settings.",
-        },
-        { status: 500 }
-      );
+      if (process.env.NODE_ENV === "production") {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Failed to send verification email. Check SMTP settings.",
+          },
+          { status: 500 }
+        );
+      }
     }
 
     return NextResponse.json({

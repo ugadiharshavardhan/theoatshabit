@@ -18,7 +18,7 @@ import { getSectionFetchNeeds, pickSectionPayload } from "@/app/lib/adminSyncSec
 import { resolveDateRangeBounds, getQueryTimestampBounds } from "@/app/lib/adminDateRange";
 import { formatOrderNumber } from "@/app/lib/orderNumber";
 import { getTodayDateKey, formatAdminDateTime, formatAdminDateLabel, ADMIN_TIMEZONE } from "@/app/lib/dates";
-import { parsePickupTable } from "@/app/lib/orderEnjoyDetails";
+import { parsePickupTable, buildOrderEnjoyDetails } from "@/app/lib/orderEnjoyDetails";
 import {
   updateOrderStatus,
   getAdminLogs,
@@ -372,7 +372,7 @@ export async function GET(request) {
         ? order.order_items.map((item) => formatOrderItemSummary(item)).join(", ")
         : "No items";
 
-      return {
+      const baseOrder = {
         id: order.id,
         orderNumber: order.order_number ?? null,
         displayOrderId: formatOrderNumber(order.order_number),
@@ -389,16 +389,30 @@ export async function GET(request) {
         subtotal: parseFloat(order.subtotal || 0),
         coinDiscount: parseFloat(order.coin_discount || 0),
         promoDiscount: parseFloat(order.promo_discount || 0),
+        couponCode: order.coupon_code || "",
+        promoCode: order.coupon_code || "",
         tax: parseFloat(order.tax || 0),
+        packingFee: order.packing_fee != null ? parseFloat(order.packing_fee) : undefined,
+        deliveryFee: order.delivery_fee != null ? parseFloat(order.delivery_fee) : undefined,
         grandTotal: parseFloat(order.grand_total || 0),
         coinsEarned: order.coins_earned || 0,
         items: itemsString,
         itemsList: order.order_items || [],
         location: order.delivery_address,
+        deliveryAddress: order.delivery_address,
         status: order.status,
         statusClass: order.status_class,
         createdAt: order.created_at,
         date: formatAdminDateTime(order.created_at),
+      };
+
+      const details = buildOrderEnjoyDetails(baseOrder, settings);
+      return {
+        ...baseOrder,
+        packingFee: details.packingFee,
+        deliveryFee: details.deliveryFee,
+        gstPercent: details.gstPercent,
+        diningMode: details.diningMode
       };
     });
 
