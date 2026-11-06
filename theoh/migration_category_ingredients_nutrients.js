@@ -7,7 +7,7 @@ require("dotenv").config({ path: ".env.local" });
 const { Client } = require("pg");
 
 const pw = process.env.SUPABASE_DB_PASSWORD;
-const ref = process.env.SUPABASE_PROJECT_REF || "kayfumqctqnwjafgxoau";
+const ref = process.env.SUPABASE_PROJECT_REF || (process.env.NEXT_PUBLIC_SUPABASE_URL ? process.env.NEXT_PUBLIC_SUPABASE_URL.replace("https://", "").split(".")[0] : "");
 
 async function main() {
   if (!pw) {

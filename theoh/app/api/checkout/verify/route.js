@@ -17,7 +17,22 @@ export async function POST(request) {
     }
 
     const keySecret = process.env.RAZORPAY_KEY_SECRET;
-    const isMock = !keySecret || keySecret === "your_razorpay_key" || keySecret === "mock_key_secret" || razorpay_order_id.startsWith("order_mock");
+    const isProduction = process.env.NODE_ENV === "production";
+
+    if (isProduction && (!keySecret || keySecret === "your_razorpay_key" || keySecret === "mock_key_secret")) {
+      console.error("Razorpay key secret is not configured in production.");
+      return NextResponse.json(
+        { success: false, error: "Payment processing error. Gateway not configured." },
+        { status: 500 }
+      );
+    }
+
+    const isMock = !isProduction && (
+      !keySecret ||
+      keySecret === "your_razorpay_key" ||
+      keySecret === "mock_key_secret" ||
+      razorpay_order_id.startsWith("order_mock")
+    );
 
     let verified = false;
 

@@ -24,14 +24,18 @@
 .DS_Store
 *.pem
 
-# debug
+# debug & logs
+*.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
+dev.log
+install.log
 
-# env files (can opt-in for committing if needed)
+# env files
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -54,7 +58,8 @@ find_*.js
 get_*.js
 lookup_*.js
 resolve_*.js
-install.log
 
-.vercel
-.env*
+# database migration dumps & user data
+migration_dump/
+*.dump
+users_migration.json

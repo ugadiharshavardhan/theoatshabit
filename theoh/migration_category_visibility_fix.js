@@ -2,11 +2,12 @@ require("dotenv").config({ path: ".env.local" });
 const { Client } = require("pg");
 
 async function main() {
+  const ref = process.env.SUPABASE_PROJECT_REF || (process.env.NEXT_PUBLIC_SUPABASE_URL ? process.env.NEXT_PUBLIC_SUPABASE_URL.replace("https://", "").split(".")[0] : "");
   const client = new Client({
-    host: "aws-1-ap-northeast-2.pooler.supabase.com",
+    host: process.env.SUPABASE_POOLER_HOST || "aws-1-ap-northeast-2.pooler.supabase.com",
     port: 6543,
     database: "postgres",
-    user: "postgres.kayfumqctqnwjafgxoau",
+    user: `postgres.${ref}`,
     password: process.env.SUPABASE_DB_PASSWORD,
     ssl: { rejectUnauthorized: false },
   });

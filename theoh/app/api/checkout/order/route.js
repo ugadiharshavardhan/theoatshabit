@@ -67,12 +67,23 @@ export async function POST(request) {
 
     const keyId = process.env.RAZORPAY_KEY_ID;
     const keySecret = process.env.RAZORPAY_KEY_SECRET;
+    const isProduction = process.env.NODE_ENV === "production";
+
+    if (isProduction && (!keyId || !keySecret || keyId === "your_razorpay_key" || keySecret === "your_razorpay_secret")) {
+      console.error("Razorpay keys are not configured in production.");
+      return NextResponse.json(
+        { success: false, error: "Payment processor not configured." },
+        { status: 500 }
+      );
+    }
+
     const isMock =
-      !keyId ||
-      keyId === "your_razorpay_key" ||
-      !keySecret ||
-      keySecret === "your_razorpay_secret" ||
-      razorpayAmount < 100;
+      !isProduction &&
+      (!keyId ||
+        keyId === "your_razorpay_key" ||
+        !keySecret ||
+        keySecret === "your_razorpay_secret" ||
+        razorpayAmount < 100);
 
     let orderId = `order_mock_${Date.now()}`;
     let amount = razorpayAmount;

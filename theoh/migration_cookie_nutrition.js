@@ -7,7 +7,7 @@ const { Client } = require("pg");
 const { createClient } = require("@supabase/supabase-js");
 
 const pw = process.env.SUPABASE_DB_PASSWORD;
-const ref = "kayfumqctqnwjafgxoau";
+const ref = process.env.SUPABASE_PROJECT_REF || (process.env.NEXT_PUBLIC_SUPABASE_URL ? process.env.NEXT_PUBLIC_SUPABASE_URL.replace("https://", "").split(".")[0] : "");
 const regions = [
   "ap-northeast-2",
   "ap-south-1",

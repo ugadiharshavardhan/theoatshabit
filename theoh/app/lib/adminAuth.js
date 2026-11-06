@@ -1,11 +1,13 @@
 import crypto from "crypto";
 import { cookies } from "next/headers";
 
-export const ADMIN_EMAILS = [
-  "ugadiharshavardhan@gmail.com",
-  "videshthota889@gmail.com",
-  "theoh2026hyd@gmail.com"
-];
+export const ADMIN_EMAILS = process.env.ADMIN_EMAILS
+  ? process.env.ADMIN_EMAILS.split(",").map((e) => e.trim().toLowerCase()).filter(Boolean)
+  : [
+      "ugadiharshavardhan@gmail.com",
+      "videshthota889@gmail.com",
+      "theoh2026hyd@gmail.com"
+    ];
 
 /** Primary admin inbox (legacy export) */
 export const ADMIN_EMAIL = ADMIN_EMAILS[0];
@@ -17,7 +19,11 @@ const SESSION_COOKIE = "theoh_admin_session";
 const OTP_PENDING_COOKIE = "theoh_admin_otp_pending";
 
 function getSecret() {
-  return process.env.ADMIN_SESSION_SECRET || "theoh-dev-admin-secret-change-me";
+  const secret = process.env.ADMIN_SESSION_SECRET;
+  if (!secret && process.env.NODE_ENV === "production") {
+    throw new Error("ADMIN_SESSION_SECRET environment variable is required in production.");
+  }
+  return secret || "theoh-dev-admin-secret-change-me";
 }
 
 function normalizeEmail(email) {

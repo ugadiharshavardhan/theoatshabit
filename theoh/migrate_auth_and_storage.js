@@ -1,182 +1,32 @@
 /**
  * Migrate auth.users + product-images bucket into the new Supabase project.
- * Uses OLD public storage URLs + NEW service role / DB password from .env.local
+ * Uses OLD_SUPABASE_URL + NEW service role / DB password from .env.local
  */
 require("dotenv").config({ path: ".env.local" });
+const fs = require("fs");
+const path = require("path");
 const { createClient } = require("@supabase/supabase-js");
 const { Client } = require("pg");
 
 const NEW_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const DB_PASSWORD = process.env.SUPABASE_DB_PASSWORD;
-const OLD_URL = "https://xyooeardwkcheydfxwcr.supabase.co";
-const ref = NEW_URL.replace("https://", "").split(".")[0];
+const OLD_URL = process.env.OLD_SUPABASE_URL || "";
+const ref = NEW_URL ? NEW_URL.replace("https://", "").split(".")[0] : "";
 
-const USERS = [
-  {
-    id: "4f17d595-98dc-4269-88fe-ad35feef757a",
-    email: "ugadiharshavardhan@gmail.com",
-    encrypted_password: "$2a$10$3tdVkRyQqP0T0oavQPUU8.5kAXYapy9x3EZwa.BeS.5Atd19EheR.",
-    email_confirmed_at: "2026-07-10 06:17:55.64712+00",
-    raw_app_meta_data: { provider: "email", providers: ["email"] },
-    raw_user_meta_data: {
-      sub: "4f17d595-98dc-4269-88fe-ad35feef757a",
-      email: "ugadiharshavardhan@gmail.com",
-      full_name: "ugadi harsha vardhan",
-      auth_provider: "email",
-      email_verified: true,
-      phone_verified: false
-    },
-    created_at: "2026-07-09 06:01:31.983318+00",
-    updated_at: "2026-07-10 16:06:27.850775+00",
-    last_sign_in_at: "2026-07-10 07:16:14.125784+00",
-    identity_id: "782988fb-e511-4723-be18-83812f67ac81"
-  },
-  {
-    id: "f740dae4-5e3f-47c7-84f2-72a438b466bf",
-    email: "ugadiharshavardhan99@gmail.com",
-    encrypted_password: "$2a$10$prSlrKBR/mi6hM60zkP2DuaLTNk1UBW.fvwWbHo1jLeUwRfYuv.6u",
-    email_confirmed_at: "2026-07-09 08:13:15.12764+00",
-    raw_app_meta_data: { provider: "email", providers: ["email"] },
-    raw_user_meta_data: {
-      full_name: "ugadi harsha vardhan",
-      auth_provider: "email",
-      email_verified: true
-    },
-    created_at: "2026-07-09 08:13:15.122823+00",
-    updated_at: "2026-07-10 05:32:22.128281+00",
-    last_sign_in_at: "2026-07-09 19:02:40.343158+00",
-    identity_id: "474e5ea3-4f2b-4b2c-b367-b6d2d1826123"
-  },
-  {
-    id: "2d95a3d6-a9fd-4d93-9c97-d314bad9699e",
-    email: "videshthota889@gmail.com",
-    encrypted_password: "$2a$10$8teJ2JVXgjZTfSore1W5y.ED59GX2YTZJk74l4QDMEXP/X8J6npSi",
-    email_confirmed_at: "2026-07-09 08:25:00.856212+00",
-    raw_app_meta_data: { provider: "email", providers: ["email"] },
-    raw_user_meta_data: {
-      full_name: "Videsh Thota",
-      auth_provider: "email",
-      email_verified: true
-    },
-    created_at: "2026-07-09 08:25:00.817265+00",
-    updated_at: "2026-07-10 16:48:48.226743+00",
-    last_sign_in_at: "2026-07-10 06:51:21.935399+00",
-    identity_id: "0509226b-7755-40ba-be4d-01cb8fd37ca4"
-  },
-  {
-    id: "329debbe-2763-4d87-a033-da3b671c77ea",
-    email: "manthenakarthikeya1@gmail.com",
-    encrypted_password: "$2a$10$73LDYFDRa0jCUK1fH38e7.8ne3MhKC3/G796SCuvQSQxZDQbHEmCi",
-    email_confirmed_at: "2026-07-09 10:20:29.25936+00",
-    raw_app_meta_data: { provider: "email", providers: ["email"] },
-    raw_user_meta_data: {
-      full_name: "Karthik",
-      auth_provider: "email",
-      email_verified: true
-    },
-    created_at: "2026-07-09 10:20:29.229789+00",
-    updated_at: "2026-07-10 09:55:50.490053+00",
-    last_sign_in_at: "2026-07-09 10:20:32.085167+00",
-    identity_id: "649921f5-d4ed-4c4c-a460-da0095d45c5e"
-  },
-  {
-    id: "4aec019c-ff2a-4e04-87ec-3234c71cf16a",
-    email: "sainandhu2406@gmail.com",
-    encrypted_password: "$2a$10$bzXk84BhU0TGsnHTIEDMF.Ti548RVYgLVMHLdIvG8YjZ77/ZO2p1K",
-    email_confirmed_at: "2026-07-10 12:21:50.665629+00",
-    raw_app_meta_data: { provider: "email", providers: ["email"] },
-    raw_user_meta_data: {
-      full_name: "Sai Nandhu",
-      auth_provider: "email",
-      email_verified: true
-    },
-    created_at: "2026-07-09 10:32:29.511209+00",
-    updated_at: "2026-07-10 12:21:53.397909+00",
-    last_sign_in_at: "2026-07-10 12:21:53.360296+00",
-    identity_id: "7ee351da-d3bf-4b71-adad-be5df7909c24"
-  },
-  {
-    id: "fc0139cb-c9ba-485e-ba30-80bfd6a2df44",
-    email: "theoh2026hyd@gmail.com",
-    encrypted_password: "$2a$10$VMthoOqiSxsP6BgAYC301eVB7whaUtvfR6IAR.TzkU7q.E91N.Yja",
-    email_confirmed_at: "2026-07-09 10:41:29.960853+00",
-    raw_app_meta_data: { provider: "email", providers: ["email"] },
-    raw_user_meta_data: {
-      full_name: "The Oh!",
-      auth_provider: "email",
-      email_verified: true
-    },
-    created_at: "2026-07-09 10:41:29.940149+00",
-    updated_at: "2026-07-10 11:07:28.092139+00",
-    last_sign_in_at: "2026-07-10 08:02:37.810756+00",
-    identity_id: "b09195e0-0654-49e7-9422-33944c728b56"
-  },
-  {
-    id: "8b516717-7f99-4166-ab90-a5839c76381e",
-    email: "h22831796@gmail.com",
-    encrypted_password: "$2a$10$MHdEb0vvHnvZXZhuuxdanuEAAERje3MMvHDd.WAwt5hpm.9LsOzLW",
-    email_confirmed_at: "2026-07-09 18:40:34.746837+00",
-    raw_app_meta_data: { provider: "email", providers: ["email"] },
-    raw_user_meta_data: {
-      full_name: "Harsha",
-      auth_provider: "email",
-      email_verified: true
-    },
-    created_at: "2026-07-09 18:40:34.713769+00",
-    updated_at: "2026-07-09 18:40:37.588276+00",
-    last_sign_in_at: "2026-07-09 18:40:37.575015+00",
-    identity_id: "039579ac-0c0a-4913-ac39-abda3173a739"
-  },
-  {
-    id: "1e5a74a3-0f09-46ab-ade8-774dfd1069dd",
-    email: "madhusethusagar576@gmail.com",
-    encrypted_password: "$2a$10$vXqKrpMJmf2/HyJiX8V9U./7xRbLBIb9JsOYSfljZ9e4uWm1itBfO",
-    email_confirmed_at: "2026-07-09 18:42:28.00814+00",
-    raw_app_meta_data: { provider: "email", providers: ["email"] },
-    raw_user_meta_data: {
-      full_name: "Madhu",
-      auth_provider: "email",
-      email_verified: true
-    },
-    created_at: "2026-07-09 18:42:27.993042+00",
-    updated_at: "2026-07-09 19:01:19.439849+00",
-    last_sign_in_at: "2026-07-09 19:01:19.431304+00",
-    identity_id: "b8e873d2-b7be-47a4-9914-c3108b8fe0ab"
-  },
-  {
-    id: "9e702b61-36bf-4b25-9a57-0909c4ceca34",
-    email: "ugadiharsha@gmail.com",
-    encrypted_password: "$2a$10$Gn88WHW9cpxXg9kTTxLgDecOmBUb5R8kxn4WgtP0oB4/.uJqqwtre",
-    email_confirmed_at: "2026-07-09 18:43:46.974934+00",
-    raw_app_meta_data: { provider: "email", providers: ["email"] },
-    raw_user_meta_data: {
-      full_name: "U. HARSHA VARDHAN",
-      auth_provider: "google",
-      email_verified: true
-    },
-    created_at: "2026-07-09 18:43:46.969034+00",
-    updated_at: "2026-07-09 18:43:48.197322+00",
-    last_sign_in_at: "2026-07-09 18:43:48.193702+00",
-    identity_id: "2128e625-3f8c-4364-b0ff-10a2dedd8f73"
-  },
-  {
-    id: "44596a51-06a7-4643-9a31-79faa6e6a0e7",
-    email: "pooloo@gmail.com",
-    encrypted_password: "$2a$10$EeDrhFbzbiIxPcVqHuIx1e.Anj1EUfdkazHXfzQIwFJ6DbkkgnbPW",
-    email_confirmed_at: "2026-07-09 18:58:45.671122+00",
-    raw_app_meta_data: { provider: "email", providers: ["email"] },
-    raw_user_meta_data: {
-      full_name: "Praveen",
-      auth_provider: "email",
-      email_verified: true
-    },
-    created_at: "2026-07-09 18:58:45.653814+00",
-    updated_at: "2026-07-09 18:58:47.529408+00",
-    last_sign_in_at: "2026-07-09 18:58:47.518762+00",
-    identity_id: "f35fbf93-a9a3-453d-8d31-2a595e836a42"
+function loadUsers() {
+  const usersFile = process.env.USERS_IMPORT_FILE || path.join(__dirname, "users_migration.json");
+  if (fs.existsSync(usersFile)) {
+    try {
+      return JSON.parse(fs.readFileSync(usersFile, "utf8"));
+    } catch (e) {
+      console.warn("Failed to parse users migration file:", e.message);
+    }
   }
-];
+  return [];
+}
+
+const USERS = loadUsers();
 
 const STORAGE_FILES = [
   "products/0268c5a6-b1e0-4dce-aba3-d515779cb2e5.png",
@@ -199,7 +49,8 @@ const STORAGE_FILES = [
 
 async function connectPg() {
   const password = encodeURIComponent(DB_PASSWORD);
-  const cs = `postgresql://postgres.${ref}:${password}@aws-1-ap-northeast-2.pooler.supabase.com:6543/postgres`;
+  const host = process.env.SUPABASE_POOLER_HOST || "aws-1-ap-northeast-2.pooler.supabase.com";
+  const cs = `postgresql://postgres.${ref}:${password}@${host}:6543/postgres`;
   const client = new Client({
     connectionString: cs,
     ssl: { rejectUnauthorized: false }
@@ -209,7 +60,11 @@ async function connectPg() {
 }
 
 async function migrateAuth(client) {
-  console.log("Migrating auth.users...");
+  if (USERS.length === 0) {
+    console.log("No users found in migration file. Skipping auth.users migration.");
+    return;
+  }
+  console.log(`Migrating ${USERS.length} auth.users...`);
   const { rows: instances } = await client.query(
     "SELECT id FROM auth.instances LIMIT 1"
   );
@@ -286,6 +141,10 @@ async function migrateAuth(client) {
 }
 
 async function migrateStorage(supabase) {
+  if (!OLD_URL) {
+    console.log("OLD_SUPABASE_URL not configured. Skipping storage copy.");
+    return;
+  }
   console.log("Creating product-images bucket...");
   const { error: bucketError } = await supabase.storage.createBucket("product-images", {
     public: true,
@@ -302,50 +161,45 @@ async function migrateStorage(supabase) {
   }
 
   let copied = 0;
-  for (const path of STORAGE_FILES) {
-    const oldUrl = `${OLD_URL}/storage/v1/object/public/product-images/${path}`;
+  for (const filePath of STORAGE_FILES) {
+    const oldUrl = `${OLD_URL}/storage/v1/object/public/product-images/${filePath}`;
     try {
       const res = await fetch(oldUrl);
       if (!res.ok) {
-        console.log("  skip missing", path, res.status);
+        console.log("  skip missing", filePath, res.status);
         continue;
       }
       const buf = Buffer.from(await res.arrayBuffer());
       const contentType = res.headers.get("content-type") || "application/octet-stream";
-      const { error } = await supabase.storage.from("product-images").upload(path, buf, {
+      const { error } = await supabase.storage.from("product-images").upload(filePath, buf, {
         contentType,
         upsert: true
       });
       if (error) {
-        console.log("  upload fail", path, error.message);
+        console.log("  upload fail", filePath, error.message);
       } else {
         copied += 1;
-        console.log("  copied", path);
+        console.log("  copied", filePath);
       }
     } catch (err) {
-      console.log("  error", path, err.message);
+      console.log("  error", filePath, err.message);
     }
   }
   console.log(`Copied ${copied}/${STORAGE_FILES.length} files`);
 
   // Rewrite image URLs in products / upcoming_items
+  const oldHost = new URL(OLD_URL).hostname;
   const { data: products } = await supabase.from("products").select("id, image");
   for (const p of products || []) {
-    if (p.image && String(p.image).includes("xyooeardwkcheydfxwcr.supabase.co")) {
-      const next = String(p.image).replace(
-        "https://xyooeardwkcheydfxwcr.supabase.co",
-        NEW_URL
-      );
+    if (p.image && String(p.image).includes(oldHost)) {
+      const next = String(p.image).replace(OLD_URL, NEW_URL);
       await supabase.from("products").update({ image: next }).eq("id", p.id);
     }
   }
   const { data: upcoming } = await supabase.from("upcoming_items").select("id, image");
   for (const item of upcoming || []) {
-    if (item.image && String(item.image).includes("xyooeardwkcheydfxwcr.supabase.co")) {
-      const next = String(item.image).replace(
-        "https://xyooeardwkcheydfxwcr.supabase.co",
-        NEW_URL
-      );
+    if (item.image && String(item.image).includes(oldHost)) {
+      const next = String(item.image).replace(OLD_URL, NEW_URL);
       await supabase.from("upcoming_items").update({ image: next }).eq("id", item.id);
     }
   }

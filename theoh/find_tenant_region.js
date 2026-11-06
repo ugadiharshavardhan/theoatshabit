@@ -19,8 +19,13 @@ const regions = [
 ];
 
 async function findTenantRegion() {
-  const user = 'postgres.xyooeardwkcheydfxwcr';
-  const pw = 'some_dummy_pw'; // We just want to check if the tenant is found (which will give password authentication failed instead of tenant not found)
+  const ref = process.env.SUPABASE_PROJECT_REF || (process.env.NEXT_PUBLIC_SUPABASE_URL ? process.env.NEXT_PUBLIC_SUPABASE_URL.replace('https://', '').split('.')[0] : '');
+  if (!ref) {
+    console.error('Missing SUPABASE_PROJECT_REF or NEXT_PUBLIC_SUPABASE_URL');
+    process.exit(1);
+  }
+  const user = `postgres.${ref}`;
+  const pw = 'probe_dummy_pw'; // We just want to check if the tenant is found (which will give password authentication failed instead of tenant not found)
   
   for (const region of regions) {
     const host = `aws-0-${region}.pooler.supabase.com`;

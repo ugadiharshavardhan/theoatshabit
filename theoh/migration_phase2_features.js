@@ -16,35 +16,32 @@ const DEFAULT_DELIVERY_TIME_SLOTS_JSON = JSON.stringify([
   { label: "10:00 PM - 11:00 PM", startHour: 22 }
 ]);
 
-const passwords = [
-  process.env.SUPABASE_DB_PASSWORD,
-  "sb_secret_3IilT6rOTPOKSYDlenKX1A_rYuGXNPX",
-  "3IilT6rOTPOKSYDlenKX1A_rYuGXNPX",
-  "xyooeardwkcheydfxwcr",
-  "postgres",
-  "admin",
-  "password"
-].filter(Boolean);
+const pw = process.env.SUPABASE_DB_PASSWORD;
+const ref = process.env.SUPABASE_PROJECT_REF || (process.env.NEXT_PUBLIC_SUPABASE_URL ? process.env.NEXT_PUBLIC_SUPABASE_URL.replace("https://", "").split(".")[0] : "");
+
+if (!pw || !ref) {
+  console.error("Missing SUPABASE_DB_PASSWORD or SUPABASE_PROJECT_REF / NEXT_PUBLIC_SUPABASE_URL");
+  process.exit(1);
+}
 
 async function migrate() {
-  const host = "aws-0-ap-northeast-2.pooler.supabase.com";
-  const user = "postgres.xyooeardwkcheydfxwcr";
+  const host = process.env.SUPABASE_POOLER_HOST || "aws-0-ap-northeast-2.pooler.supabase.com";
+  const user = `postgres.${ref}`;
 
-  for (const pw of passwords) {
-    for (const port of [5432, 6543]) {
-      const client = new Client({
-        host,
-        port,
-        database: "postgres",
-        user,
-        password: pw,
-        ssl: { rejectUnauthorized: false }
-      });
+  for (const port of [5432, 6543]) {
+    const client = new Client({
+      host,
+      port,
+      database: "postgres",
+      user,
+      password: pw,
+      ssl: { rejectUnauthorized: false }
+    });
 
-      try {
-        console.log(`Trying password on port ${port}...`);
-        await client.connect();
-        console.log("Connected. Applying migrations...");
+    try {
+      console.log(`Connecting to ${host} on port ${port}...`);
+      await client.connect();
+      console.log("Connected. Applying migrations...");
 
         await client.query(`
           CREATE TABLE IF NOT EXISTS coupon_redemptions (
@@ -115,7 +112,6 @@ async function migrate() {
         }
       }
     }
-  }
 
   console.error("Could not connect to database. Run the SQL in schema.sql manually in Supabase.");
 }

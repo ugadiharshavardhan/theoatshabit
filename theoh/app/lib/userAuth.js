@@ -4,7 +4,11 @@ const OTP_TTL_MS = 10 * 60 * 1000;
 const RESET_TOKEN_TTL_MS = 15 * 60 * 1000;
 
 function getSecret() {
-  return process.env.ADMIN_SESSION_SECRET || "theoh-dev-admin-secret-change-me";
+  const secret = process.env.AUTH_SECRET || process.env.ADMIN_SESSION_SECRET;
+  if (!secret && process.env.NODE_ENV === "production") {
+    throw new Error("AUTH_SECRET or ADMIN_SESSION_SECRET environment variable is required in production.");
+  }
+  return secret || "theoh-dev-admin-secret-change-me";
 }
 
 export function normalizeUserEmail(email) {
